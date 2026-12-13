@@ -31,7 +31,18 @@ See [PROJECT_STATUS.md](PROJECT_STATUS.md) for what's done and what's next, and 
 
 ## Getting started
 
-Requirements: Node 20+ (22 recommended), PostgreSQL 14+, and optionally Redis 6+.
+### Quick start (nothing else to install)
+
+Requirements: Node 20+.
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://localhost:5173. With no `DATABASE_URL` set, the API uses **PGlite**, an embedded Postgres stored in `apps/server/.data/`, and keeps live rooms in memory. It's the same schema and SQL as production, but it's for local development only.
+
+### With real PostgreSQL (and optionally Redis)
 
 ```bash
 npm install
@@ -68,7 +79,7 @@ All variables are documented in [.env.example](.env.example). The important ones
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `DATABASE_URL` | yes | Postgres connection string |
+| `DATABASE_URL` | yes in prod | Postgres connection string. Unset = embedded PGlite for local dev |
 | `WEB_ORIGIN` | yes in prod | Public URL(s) of the web app, comma-separated. Used for CORS and the Socket.IO origin check |
 | `API_URL` | yes in prod | Public URL of the API (OAuth callback) |
 | `REDIS_URL` | no | Enables restart-safe live rooms. Without it, rooms live in process memory |

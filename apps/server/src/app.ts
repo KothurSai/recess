@@ -43,8 +43,10 @@ export async function buildApp(cfg: Config, opts: { store?: EphemeralStore; migr
     trustProxy: true,
   });
 
-  const { db, pool } = createDb(cfg.DATABASE_URL, cfg.DATABASE_POOL_MAX);
-  if (opts.migrate !== false) await migrateAndSeedReference(db);
+  const handle = await createDb(cfg.DATABASE_URL, cfg.DATABASE_POOL_MAX);
+  const { db } = handle;
+  if (opts.migrate !== false) await migrateAndSeedReference(handle);
+  if (handle.kind === 'pglite') app.log.warn('Using embedded PGlite database (local development only — use PostgreSQL in production)');
   const store = opts.store ?? (await createStore(cfg.REDIS_URL, app.log));
   const deps: Deps = { cfg, db, store, mailer: createMailer(cfg, app.log), log: app.log };
   loadDictionary();
@@ -117,7 +119,7 @@ export async function buildApp(cfg: Config, opts: { store?: EphemeralStore; migr
       rt.rooms.shutdown();
       await app.close();
       await store.close();
-      await pool.end();
+      await handle.close();
     },
   };
 }

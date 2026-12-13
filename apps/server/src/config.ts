@@ -14,7 +14,8 @@ const schema = z.object({
   WEB_ORIGIN: z.string().default('http://localhost:5173'),
   /** Public URL of this API (used for OAuth callback). */
   API_URL: z.string().default('http://localhost:4000'),
-  DATABASE_URL: z.string().default('postgres://recess:recess@localhost:5432/recess'),
+  /** Postgres URL, or `pglite:<dir>` for the embedded zero-install database (default). */
+  DATABASE_URL: z.string().default('pglite:./.data/pglite'),
   DATABASE_POOL_MAX: z.coerce.number().int().default(10),
   /** Optional. Without it, ephemeral state is kept in process memory. */
   REDIS_URL: z.string().optional(),

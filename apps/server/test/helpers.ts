@@ -10,14 +10,14 @@ import { MemoryStore } from '../src/lib/store.js';
 export const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://recess:recess@localhost:5432/recess_test';
 
 export async function resetDb() {
-  const { db, pool } = createDb(TEST_DB, 1);
+  const { db, close } = await createDb(TEST_DB, 1);
   await db.execute(sql`
     do $$ begin
       if exists (select 1 from information_schema.tables where table_name = 'users') then
         truncate users, matches, game_rooms, leaderboard_entries restart identity cascade;
       end if;
     end $$;`);
-  await pool.end();
+  await close();
 }
 
 export interface TestServer {
