@@ -40,11 +40,24 @@ const schema = z.object({
 export type Config = z.infer<typeof schema>;
 
 export function loadConfig(overrides: Partial<Record<keyof Config, string>> = {}): Config {
-  const parsed = schema.safeParse({ ...process.env, ...overrides });
+  const env: Record<string, string | undefined> = { ...process.env, ...overrides };
+  // On Render, default the public URLs to the service's own onrender.com address.
+  const external = env.RENDER_EXTERNAL_URL;
+  if (external) {
+    env.WEB_ORIGIN ||= external;
+    env.API_URL ||= external;
+  }
+  const parsed = schema.safeParse(env);
   if (!parsed.success) {
     throw new Error(`Invalid environment: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join(', ')}`);
   }
-  return parsed.data;
+  const cfg = parsed.data;
+  // The embedded database lives on the container's disk, which hosts like Render wipe on
+  // every deploy or restart. Refuse to start rather than silently lose everyone's data.
+  if (cfg.NODE_ENV === 'production' && cfg.DATABASE_URL.startsWith('pglite:') && env.ALLOW_PGLITE_IN_PRODUCTION !== 'true') {
+    throw new Error('DATABASE_URL is not set. Production needs a real PostgreSQL database (for example a free Neon project).');
+  }
+  return cfg;
 }
 
 export const webOrigins = (cfg: Config) => cfg.WEB_ORIGIN.split(',').map((s) => s.trim()).filter(Boolean);

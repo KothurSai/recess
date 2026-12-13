@@ -35,10 +35,21 @@ export async function createDb(url: string, max = 10): Promise<DbHandle> {
       close: () => client.close(),
     };
   }
-  const pool = new pg.Pool({ connectionString: url, max, idleTimeoutMillis: 30_000 });
+  const pool = new pg.Pool({ connectionString: stripUnsupportedParams(url), max, idleTimeoutMillis: 30_000 });
   pool.on('error', (err) => console.error('[db] idle client error', err.message));
   const db = drizzle(pool, { schema });
   return { db, kind: 'postgres', migrate: (folder) => pgMigrate(db, { migrationsFolder: folder }), close: () => pool.end() };
+}
+
+/** Hosted providers (e.g. Neon) add parameters node-postgres doesn't understand; SSL settings are kept. */
+function stripUnsupportedParams(url: string): string {
+  try {
+    const u = new URL(url);
+    u.searchParams.delete('channel_binding');
+    return u.toString();
+  } catch {
+    return url;
+  }
 }
 
 export { schema };

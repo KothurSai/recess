@@ -5,6 +5,7 @@ async function guest(page: Page, name: string) {
   await page.goto('/login');
   await page.getByRole('tab', { name: 'Play as guest' }).click();
   await page.getByLabel('What should we call you?').fill(name);
+  await page.getByRole('checkbox', { name: /18 or older/ }).check();
   await page.getByRole('button', { name: 'Play as guest' }).click();
   await page.waitForURL('**/home');
 }

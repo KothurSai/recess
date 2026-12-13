@@ -99,6 +99,7 @@ export default function Landing() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-6 text-sm text-ink-2">
           <Logo className="text-lg" />
           <p>Made for everyone who played on the last page of their notebook.</p>
+          <Link to="/legal" className="underline">Terms and privacy</Link>
         </div>
       </footer>
       <JoinRoomModal open={joinOpen} onClose={() => setJoinOpen(false)} />

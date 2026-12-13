@@ -24,6 +24,8 @@ const username = z.string().trim().regex(usernameSchemaRule, 'Usernames are 3–
 const displayName = z.string().trim().min(1).max(24).regex(/^[\p{L}\p{N} _.'-]+$/u, 'Use letters, numbers and spaces');
 const password = z.string().min(8, 'Passwords need at least 8 characters').max(128);
 const email = z.string().trim().toLowerCase().email().max(200);
+/** Players must confirm they're 18+ (see the legal page: under-18 data needs verifiable parental consent in India). */
+const ageConfirmed = z.literal(true, { errorMap: () => ({ message: 'Please confirm you’re 18 or older' }) });
 
 export function setSessionCookie(reply: FastifyReply, deps: Deps, token: string) {
   const { cfg } = deps;
@@ -54,7 +56,7 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
   app.get('/api/auth/me', async (req) => ({ user: req.user ? await toAuthUser(db, req.user) : null }));
 
   app.post('/api/auth/guest', strict, async (req, reply) => {
-    const body = parse(z.object({ displayName, avatar: z.string().optional() }), req.body);
+    const body = parse(z.object({ displayName, avatar: z.string().optional(), ageConfirmed }), req.body);
     if (containsProfanity(body.displayName)) throw badRequest('Please pick a friendlier name');
     if (req.user) return { user: await toAuthUser(db, req.user) };
     const u = await createUser(db, {
@@ -69,7 +71,7 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
 
   app.post('/api/auth/register', strict, async (req, reply) => {
     const body = parse(
-      z.object({ username, email, password, displayName: displayName.optional(), avatar: z.string().optional() }),
+      z.object({ username, email, password, displayName: displayName.optional(), avatar: z.string().optional(), ageConfirmed }),
       req.body,
     );
     if (containsProfanity(body.username) || (body.displayName && containsProfanity(body.displayName))) throw badRequest('Please pick a friendlier name');

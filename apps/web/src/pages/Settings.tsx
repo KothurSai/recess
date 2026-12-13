@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Field, Input, PageHeader, Segmented, Toggle } from '@/components/ui';
+import { Button, Field, Input, Modal, PageHeader, Segmented, Toggle } from '@/components/ui';
 import { AvatarPicker } from '@/components/GuestForm';
 import { api, type AuthUser } from '@/lib/api';
 import { useAuthActions, useMe } from '@/stores/auth';
@@ -21,6 +21,8 @@ export default function Settings() {
   const [avatar, setAvatar] = useState(me?.avatar ?? 'fox');
   const [saving, setSaving] = useState(false);
   const [pw, setPw] = useState({ current: '', password: '' });
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     if (!me) return;
@@ -134,16 +136,43 @@ export default function Settings() {
             </form>
           </>
         )}
-        <Button
-          variant="danger"
-          onClick={async () => {
-            await logout();
-            navigate('/');
-          }}
-        >
-          Sign out
-        </Button>
+        <div className="flex flex-wrap gap-3">
+          <Button
+            variant="secondary"
+            onClick={async () => {
+              await logout();
+              navigate('/');
+            }}
+          >
+            Sign out
+          </Button>
+          <Button variant="danger" onClick={() => setDeleteOpen(true)}>Delete my account</Button>
+        </div>
       </section>
+
+      <Modal open={deleteOpen} onClose={() => setDeleteOpen(false)} title="Delete your account?">
+        <p className="text-ink-2">This permanently removes your profile, friends, statistics, achievements and match history. It can’t be undone.</p>
+        <div className="mt-6 flex justify-end gap-2">
+          <Button variant="secondary" onClick={() => setDeleteOpen(false)}>Keep my account</Button>
+          <Button
+            variant="danger"
+            loading={deleting}
+            onClick={async () => {
+              setDeleting(true);
+              try {
+                await api('/api/me', { method: 'DELETE' });
+                await logout().catch(() => undefined);
+                navigate('/');
+              } catch (err) {
+                ui.toast({ title: (err as Error).message, tone: 'bad' });
+                setDeleting(false);
+              }
+            }}
+          >
+            Delete permanently
+          </Button>
+        </div>
+      </Modal>
     </div>
   );
 }

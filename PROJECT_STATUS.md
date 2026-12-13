@@ -11,7 +11,7 @@ The MVP is complete and verified end to end: all 8 priority games are fully play
 | Suite | Command | Result |
 | --- | --- | --- |
 | Engine unit + fuzz tests | `npm test -w @recess/shared` | **55 passed** |
-| Backend integration + Socket.IO multiplayer | `npm test -w @recess/server` | **19 passed** |
+| Backend integration + Socket.IO multiplayer | `npm test -w @recess/server` | **20 passed** (on PostgreSQL and on embedded PGlite) |
 | Browser E2E (Playwright, Chrome) | `npm run test:e2e` | **7 passed** |
 | Strict TypeScript, all packages | `npm run typecheck` | clean |
 | Production builds | `npm run build` | clean |
@@ -48,6 +48,12 @@ Manually reviewed in a browser via screenshots: landing (light, dark, mobile), h
 - Notebook (light) and chalkboard (dark) themes, synthesized sounds with mute, reduced-motion support, keyboard focus states, mobile-first layout with bottom tabs
 - Security: scrypt hashing, hashed session tokens, httpOnly cookies, CORS + origin checks, Helmet headers, REST and socket rate limits, body/payload size limits, Zod validation everywhere, log redaction
 - Deployment: Dockerfile (single service), docker-compose, Vercel config for split hosting, `.env.example`, README deploy guide
+
+**Production readiness (added for public launch)**
+- `render.yaml` blueprint for a free Render web service + Neon PostgreSQL; public URL picked up automatically from `RENDER_EXTERNAL_URL`
+- Production refuses to start without a real `DATABASE_URL` (the embedded PGlite database is for local development only)
+- 18+ confirmation required for guests and accounts, enforced on the server; plain-language Terms and privacy page at `/legal`
+- Self-serve permanent account deletion in Settings
 
 ## In progress
 

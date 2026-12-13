@@ -63,7 +63,7 @@ let n = 0;
 export async function registerUser(base: string, name?: string) {
   const c = new Client(base);
   const username = name ?? `user${Date.now() % 100000}${n++}`;
-  const r = await c.post<{ user: { id: string } }>('/api/auth/register', { username, email: `${username}@example.com`, password: 'correct horse battery' });
+  const r = await c.post<{ user: { id: string } }>('/api/auth/register', { username, email: `${username}@example.com`, password: 'correct horse battery', ageConfirmed: true });
   if (r.status !== 201) throw new Error(`register failed ${r.status} ${JSON.stringify(r.body)}`);
   return { client: c, id: r.body.user.id, username };
 }

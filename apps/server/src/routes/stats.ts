@@ -89,6 +89,16 @@ export function statsRoutes(app: FastifyInstance, deps: Deps, rt: Realtime) {
     return { user: await toAuthUser(db, u!) };
   });
 
+  /** Permanently delete the signed-in user. FKs cascade to profile, sessions, friends, stats and history rows. */
+  app.delete('/api/me', async (req, reply) => {
+    const me = requireUser(req);
+    rt.rooms.leave(me.id);
+    rt.matchmaker.leave(me.id);
+    await db.delete(users).where(eq(users.id, me.id));
+    reply.clearCookie('recess_sid', { path: '/' });
+    return { ok: true };
+  });
+
   app.get('/api/me/settings', async (req) => {
     const me = requireUser(req);
     const [s] = await db.select().from(userSettings).where(eq(userSettings.userId, me.id));

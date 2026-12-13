@@ -110,7 +110,16 @@ No secrets are committed. Integrations that need credentials (Google, SMTP) are 
 
 ## Deployment
 
-### Option A — single service (recommended)
+### Free: Render + Neon (`render.yaml` included)
+
+1. Create a free Neon project at neon.com and copy its connection string.
+2. Push this repo to GitHub.
+3. On Render: **New → Blueprint**, pick the repo. Render reads `render.yaml` and asks for `DATABASE_URL`; paste the Neon string.
+4. Wait for the first build (~5–10 min). The game is live at `https://recess-xxxx.onrender.com`.
+
+Free Render services sleep after 15 idle minutes and take about a minute to wake; active games keep them awake. Live rooms are kept in memory, so a game in progress during a redeploy is lost (accounts, stats and history are in Postgres and are safe). Every push to the main branch redeploys automatically.
+
+### Option A — single service on a paid/always-on host
 
 One container serves the API, Socket.IO and the built web app on the same origin, which keeps cookies and WebSockets simple.
 

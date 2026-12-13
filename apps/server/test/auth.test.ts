@@ -15,14 +15,15 @@ describe('authentication', () => {
       username: 'Rahul_07',
       email: 'Rahul@Example.com',
       password: 'super secret pw',
+      ageConfirmed: true,
     });
     expect(reg.status).toBe(201);
     expect(reg.body.user).toMatchObject({ username: 'Rahul_07', email: 'rahul@example.com', hasPassword: true });
     expect(c.cookie).toMatch(/^recess_sid=/);
 
-    const dupe = await new Client(srv.url).post('/api/auth/register', { username: 'rahul_07', email: 'x@example.com', password: 'super secret pw' });
+    const dupe = await new Client(srv.url).post('/api/auth/register', { username: 'rahul_07', email: 'x@example.com', password: 'super secret pw', ageConfirmed: true });
     expect(dupe.status).toBe(409);
-    const dupeEmail = await new Client(srv.url).post('/api/auth/register', { username: 'other', email: 'RAHUL@example.com', password: 'super secret pw' });
+    const dupeEmail = await new Client(srv.url).post('/api/auth/register', { username: 'other', email: 'RAHUL@example.com', password: 'super secret pw', ageConfirmed: true });
     expect(dupeEmail.status).toBe(409);
 
     expect((await c.get<{ user: { username: string } }>('/api/auth/me')).body.user.username).toBe('Rahul_07');
@@ -31,7 +32,7 @@ describe('authentication', () => {
 
     const bad = await c.post('/api/auth/login', { identifier: 'rahul_07', password: 'wrong password' });
     expect(bad.status).toBe(401);
-    const ok = await c.post('/api/auth/login', { identifier: 'RAHUL@example.com', password: 'super secret pw' });
+    const ok = await c.post('/api/auth/login', { identifier: 'RAHUL@example.com', password: 'super secret pw', ageConfirmed: true });
     expect(ok.status).toBe(200);
   });
 
@@ -39,7 +40,12 @@ describe('authentication', () => {
     const c = new Client(srv.url);
     expect((await c.post('/api/auth/register', { username: 'a', email: 'bad', password: 'x' })).status).toBe(400);
     expect((await c.post('/api/auth/register', { username: 'has space', email: 'a@b.co', password: 'longenough' })).status).toBe(400);
-    expect((await c.post('/api/auth/guest', { displayName: '' })).status).toBe(400);
+    expect((await c.post('/api/auth/guest', { displayName: '', ageConfirmed: true })).status).toBe(400);
+    // Age confirmation is required for both guests and accounts.
+    const noAge = await c.post<{ error: string }>('/api/auth/guest', { displayName: 'Kid' });
+    expect(noAge.status).toBe(400);
+    expect(noAge.body.error).toMatch(/18 or older/);
+    expect((await c.post('/api/auth/register', { username: 'kiddo', email: 'k@example.com', password: 'longenough', ageConfirmed: false })).status).toBe(400);
   });
 
   it('never returns password hashes or other users’ emails', async () => {
@@ -53,7 +59,7 @@ describe('authentication', () => {
 
   it('guest mode works and upgrading keeps the same user id', async () => {
     const c = new Client(srv.url);
-    const g = await c.post<{ user: { id: string; isGuest: boolean } }>('/api/auth/guest', { displayName: 'Chotu' });
+    const g = await c.post<{ user: { id: string; isGuest: boolean } }>('/api/auth/guest', { displayName: 'Chotu', ageConfirmed: true });
     expect(g.body.user.isGuest).toBe(true);
     // Persistent/social features need an account.
     expect((await c.get('/api/friends')).status).toBe(403);
@@ -62,6 +68,7 @@ describe('authentication', () => {
       username: 'chotu_real',
       email: 'chotu@example.com',
       password: 'longpassword',
+      ageConfirmed: true,
     });
     expect(up.status).toBe(200);
     expect(up.body.user).toMatchObject({ id: g.body.user.id, isGuest: false, displayName: 'Chotu' });
@@ -84,10 +91,18 @@ describe('authentication', () => {
   });
 
   it('rejects cross-origin and non-JSON state-changing requests', async () => {
-    const res = await fetch(`${srv.url}/api/auth/guest`, { method: 'POST', headers: { origin: 'https://evil.example', 'content-type': 'application/json' }, body: '{"displayName":"x"}' });
+    const res = await fetch(`${srv.url}/api/auth/guest`, { method: 'POST', headers: { origin: 'https://evil.example', 'content-type': 'application/json' }, body: '{"displayName":"x","ageConfirmed":true}' });
     expect(res.status).toBe(403);
     const form = await fetch(`${srv.url}/api/auth/guest`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'displayName=x' });
     expect(form.status).toBe(415);
+  });
+
+  it('lets a user permanently delete their account', async () => {
+    const { client, username } = await registerUser(srv.url);
+    expect((await client.req('DELETE', '/api/me')).status).toBe(200);
+    expect((await client.get<{ user: null }>('/api/auth/me')).body.user).toBeNull();
+    expect((await new Client(srv.url).get(`/api/users/${username}`)).status).toBe(404);
+    expect((await new Client(srv.url).post('/api/auth/login', { identifier: username, password: 'correct horse battery' })).status).toBe(401);
   });
 
   it('reports Google sign-in as disabled without credentials', async () => {

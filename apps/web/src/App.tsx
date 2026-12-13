@@ -18,6 +18,7 @@ const Leaderboards = lazy(() => import('./pages/Leaderboards'));
 const Friends = lazy(() => import('./pages/Friends'));
 const Settings = lazy(() => import('./pages/Settings'));
 const NotFound = lazy(() => import('./pages/NotFound'));
+const Legal = lazy(() => import('./pages/Legal'));
 
 export function PageLoader() {
   return (
@@ -57,6 +58,7 @@ export function App() {
             <Route path="/leaderboards" element={<Leaderboards />} />
             <Route path="/friends" element={<RequireUser><Friends /></RequireUser>} />
             <Route path="/settings" element={<RequireUser><Settings /></RequireUser>} />
+            <Route path="/legal" element={<Legal />} />
             <Route path="*" element={<NotFound />} />
           </Route>
         </Routes>

@@ -1,0 +1,23 @@
+# Render Blueprint: one free web service built from the Dockerfile.
+# The database is a free Neon PostgreSQL project; paste its connection string as DATABASE_URL
+# when Render asks. WEB_ORIGIN / API_URL default to the service's onrender.com address.
+services:
+  - type: web
+    name: recess
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: NODE_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: warn
+      # Optional: set these later in the dashboard.
+      # SMTP_URL / MAIL_FROM  – password-reset email
+      # GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET – Google sign-in
+      # WEB_ORIGIN / API_URL  – only if you add a custom domain

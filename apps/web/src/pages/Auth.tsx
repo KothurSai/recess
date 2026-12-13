@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { AVATARS } from '@recess/shared';
 import { Button, Field, Input, Logo } from '@/components/ui';
-import { AvatarPicker, GuestForm } from '@/components/GuestForm';
+import { AgeConfirm, AvatarPicker, GuestForm } from '@/components/GuestForm';
 import { API_URL, api } from '@/lib/api';
 import { useAuthActions, useMe } from '@/stores/auth';
 
@@ -123,6 +123,7 @@ function Register({ onDone, next }: { onDone(): void; next: string }) {
   const { data: me } = useMe();
   const [f, setF] = useState({ username: '', email: '', password: '', displayName: me?.displayName ?? '' });
   const [avatar, setAvatar] = useState<string>(me?.avatar ?? AVATARS[0]);
+  const [adult, setAdult] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
@@ -157,7 +158,8 @@ function Register({ onDone, next }: { onDone(): void; next: string }) {
           {(id) => <Input id={id} type="password" value={f.password} onChange={set('password')} minLength={8} required autoComplete="new-password" />}
         </Field>
         <AvatarPicker value={avatar} onChange={setAvatar} />
-        <Button type="submit" size="lg" className="w-full" loading={busy}>Create account</Button>
+        <AgeConfirm checked={adult} onChange={setAdult} />
+        <Button type="submit" size="lg" className="w-full" loading={busy} disabled={!adult}>Create account</Button>
       </form>
       {!me?.isGuest && <GoogleButton />}
       <p className="text-sm">

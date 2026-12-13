@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import { AVATARS } from '@recess/shared';
 import { useAuthActions } from '@/stores/auth';
@@ -16,6 +17,22 @@ export function AvatarPicker({ value, onChange }: { value: string; onChange(v: s
   );
 }
 
+/** Required 18+ confirmation, shared by the guest and sign-up forms. */
+export function AgeConfirm({ checked, onChange }: { checked: boolean; onChange(v: boolean): void }) {
+  return (
+    <label className="flex items-start gap-3 text-sm text-ink-2">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} required className="mt-0.5 size-4 shrink-0 accent-[var(--ink)]" />
+      <span>
+        I’m 18 or older and agree to the{' '}
+        <Link to="/legal" target="_blank" className="font-semibold underline">
+          terms and privacy policy
+        </Link>
+        .
+      </span>
+    </label>
+  );
+}
+
 /** Quick no-account entry: pick a name and avatar, play immediately. */
 export function GuestForm({ cta = 'Play as guest', onDone }: { cta?: string; onDone?(): void }) {
   const { guest } = useAuthActions();
@@ -23,6 +40,7 @@ export function GuestForm({ cta = 'Play as guest', onDone }: { cta?: string; onD
   const [avatar, setAvatar] = useState<string>(AVATARS[Math.floor(Math.random() * AVATARS.length)]!);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [adult, setAdult] = useState(false);
   return (
     <form
       className="space-y-4"
@@ -44,7 +62,8 @@ export function GuestForm({ cta = 'Play as guest', onDone }: { cta?: string; onD
         {(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} maxLength={24} required placeholder="Your name" autoComplete="nickname" />}
       </Field>
       <AvatarPicker value={avatar} onChange={setAvatar} />
-      <Button type="submit" size="lg" variant="highlight" className="w-full" loading={busy} disabled={!name.trim()}>
+      <AgeConfirm checked={adult} onChange={setAdult} />
+      <Button type="submit" size="lg" variant="highlight" className="w-full" loading={busy} disabled={!name.trim() || !adult}>
         {cta}
       </Button>
     </form>

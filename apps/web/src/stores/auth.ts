@@ -18,7 +18,7 @@ export function useAuthActions() {
   const setUser = (u: AuthUser | null) => qc.setQueryData(meKey, u);
   return {
     async guest(displayName: string, avatar?: string) {
-      const r = await api<{ user: AuthUser }>('/api/auth/guest', { body: { displayName, avatar } });
+      const r = await api<{ user: AuthUser }>('/api/auth/guest', { body: { displayName, avatar, ageConfirmed: true } });
       setUser(r.user);
       return r.user;
     },
@@ -29,7 +29,7 @@ export function useAuthActions() {
       return r.user;
     },
     async register(body: { username: string; email: string; password: string; displayName?: string; avatar?: string }) {
-      const r = await api<{ user: AuthUser }>('/api/auth/register', { body });
+      const r = await api<{ user: AuthUser }>('/api/auth/register', { body: { ...body, ageConfirmed: true } });
       disconnectSocket();
       setUser(r.user);
       return r.user;
