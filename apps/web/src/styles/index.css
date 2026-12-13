@@ -1,0 +1,158 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/bricolage-grotesque';
+@import '@fontsource-variable/figtree';
+@import '@fontsource/caveat/500.css';
+@import '@fontsource/caveat/700.css';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/*
+ * RECESS design tokens.
+ * Light = exercise book: cool ruled paper, ballpoint-navy ink, red margin, highlighter.
+ * Dark  = classroom slate: green board, chalk text, yellow & pink chalk.
+ */
+:root {
+  --paper: #f6f8fb;
+  --paper-2: #ffffff;
+  --paper-3: #eaf0f7;
+  --rule: #d5e1f0;
+  --ink: #1e2b5c;
+  --ink-2: #4a5683;
+  --ink-3: #7d87ab;
+  --margin: #e04a4f;
+  --hi: #ffe45c;
+  --hi-ink: #1e2b5c;
+  --good: #2e9a68;
+  --bad: #e04a4f;
+  --c-red: #ef6461;
+  --c-blue: #4f7cff;
+  --c-green: #3fae7a;
+  --c-yellow: #f5c842;
+  --c-purple: #8c6cf0;
+  --c-orange: #f2894a;
+  --shadow-ink: 0 1px 0 rgb(30 43 92 / 0.08), 0 6px 18px -10px rgb(30 43 92 / 0.35);
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --paper: #1f3a33;
+  --paper-2: #26463e;
+  --paper-3: #2c5148;
+  --rule: #33584e;
+  --ink: #edf1ea;
+  --ink-2: #c2cfc6;
+  --ink-3: #8fa69b;
+  --margin: #f29ba8;
+  --hi: #f3d46c;
+  --hi-ink: #1f3a33;
+  --good: #8fe0b0;
+  --bad: #f29ba8;
+  --shadow-ink: 0 1px 0 rgb(0 0 0 / 0.15), 0 10px 24px -12px rgb(0 0 0 / 0.6);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-paper-3: var(--paper-3);
+  --color-rule: var(--rule);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-margin: var(--margin);
+  --color-hi: var(--hi);
+  --color-hi-ink: var(--hi-ink);
+  --color-good: var(--good);
+  --color-bad: var(--bad);
+  --color-c-red: var(--c-red);
+  --color-c-blue: var(--c-blue);
+  --color-c-green: var(--c-green);
+  --color-c-yellow: var(--c-yellow);
+  --color-c-purple: var(--c-purple);
+  --color-c-orange: var(--c-orange);
+  --font-display: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-hand: 'Caveat', 'Comic Sans MS', cursive;
+  --shadow-ink: var(--shadow-ink);
+  --radius-card: 14px;
+  --radius-chip: 999px;
+}
+
+html {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  min-height: 100dvh;
+}
+
+/* Ruled notebook paper (light) / faint chalk smudge grid (dark). */
+.ruled {
+  background-color: var(--paper);
+  background-image: linear-gradient(to bottom, transparent calc(100% - 1px), var(--rule) calc(100% - 1px));
+  background-size: 100% 32px;
+}
+[data-theme='dark'] .ruled {
+  background-image: radial-gradient(circle at 20% 10%, rgb(255 255 255 / 0.04), transparent 40%),
+    radial-gradient(circle at 80% 70%, rgb(255 255 255 / 0.03), transparent 45%);
+  background-size: auto;
+}
+
+/* Highlighter stroke behind inline text. */
+.hl {
+  background: linear-gradient(104deg, transparent 0.4em, var(--hi) 0.5em, var(--hi) calc(100% - 0.4em), transparent calc(100% - 0.3em));
+  color: var(--hi-ink);
+  padding: 0 0.3em;
+  margin: 0 -0.15em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.font-display {
+  font-variation-settings: 'wdth' 100;
+  letter-spacing: -0.02em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--c-blue);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+::selection {
+  background: var(--hi);
+  color: var(--hi-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* Hand-drawn stroke animation used by board marks. */
+@keyframes draw {
+  from { stroke-dashoffset: var(--len, 100); }
+  to { stroke-dashoffset: 0; }
+}
+.draw-in {
+  stroke-dasharray: var(--len, 100);
+  animation: draw 260ms ease-out both;
+}
+
+@keyframes wiggle {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-3deg); }
+  75% { transform: rotate(3deg); }
+}
+.wiggle { animation: wiggle 400ms ease-in-out; }
+
+.scrollbar-none { scrollbar-width: none; }
+.scrollbar-none::-webkit-scrollbar { display: none; }

@@ -1,0 +1,101 @@
+/**
+ * Progression rules shared by server (authoritative) and client (display).
+ * Rewards are purely cosmetic/progression based – nothing affects gameplay.
+ */
+
+/** Total XP needed to *reach* `level` (level 1 = 0 XP). Gentle quadratic curve. */
+export const xpForLevel = (level: number) => Math.round(50 * (level - 1) * (level - 1) + 100 * (level - 1));
+
+export function levelFromXp(xp: number): { level: number; into: number; needed: number } {
+  let level = 1;
+  while (xpForLevel(level + 1) <= xp) level++;
+  const base = xpForLevel(level);
+  return { level, into: xp - base, needed: xpForLevel(level + 1) - base };
+}
+
+export const XP_REWARDS = { play: 20, win: 30, draw: 10, dailyChallenge: 75, firstGameOfDay: 25 } as const;
+
+export interface AchievementDef {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  /** XP granted once on unlock. */
+  xp: number;
+}
+
+export const ACHIEVEMENTS: AchievementDef[] = [
+  { id: 'first-victory', name: 'First Victory', description: 'Win your first match.', icon: '🏅', xp: 50 },
+  { id: 'ten-games', name: '10 Games Played', description: 'Play 10 matches of anything.', icon: '🎒', xp: 75 },
+  { id: 'recess-regular', name: 'Recess Regular', description: 'Play on 5 different days.', icon: '🔔', xp: 100 },
+  { id: 'unbeatable', name: 'Unbeatable', description: 'Win 5 matches in a row.', icon: '🛡️', xp: 150 },
+  { id: 'cricket-champion', name: 'Cricket Champion', description: 'Win 10 Hand Cricket matches.', icon: '🏏', xp: 150 },
+  { id: 'six-machine', name: 'Six Machine', description: 'Hit 3 sixes in one Hand Cricket match.', icon: '💥', xp: 75 },
+  { id: 'word-wizard', name: 'Word Wizard', description: 'Play a 10+ letter word in Word Chain.', icon: '🪄', xp: 100 },
+  { id: 'original-thinker', name: 'Original Thinker', description: 'Score 10 unique answers in one game of Name Place Animal Thing.', icon: '💡', xp: 100 },
+  { id: 'comeback-king', name: 'Comeback King', description: 'Win a match right after losing 3 in a row.', icon: '👑', xp: 100 },
+  { id: 'box-boss', name: 'Box Boss', description: 'Claim 10+ boxes in one Dots and Boxes game.', icon: '📦', xp: 75 },
+  { id: 'social-butterfly', name: 'Social Butterfly', description: 'Make 3 friends.', icon: '🦋', xp: 50 },
+  { id: 'all-rounder', name: 'All-Rounder', description: 'Win at 5 different games.', icon: '🌟', xp: 200 },
+];
+
+export interface ChallengeDef {
+  id: string;
+  title: string;
+  /** Metric counted by the server from finished matches. */
+  metric: 'play' | 'win' | 'play-game' | 'win-game';
+  gameId?: string;
+  target: number;
+  xp: number;
+}
+
+/** Pool the daily challenge rotation draws from (3 per day, deterministic by date). */
+export const DAILY_CHALLENGE_POOL: ChallengeDef[] = [
+  { id: 'play-3', title: 'Play 3 matches', metric: 'play', target: 3, xp: 75 },
+  { id: 'win-2', title: 'Win 2 matches', metric: 'win', target: 2, xp: 100 },
+  { id: 'cricket-1', title: 'Win a Hand Cricket match', metric: 'win-game', gameId: 'hand-cricket', target: 1, xp: 75 },
+  { id: 'npat-2', title: 'Play 2 rounds of Name Place Animal Thing', metric: 'play-game', gameId: 'name-place-animal-thing', target: 2, xp: 75 },
+  { id: 'ttt-win', title: 'Win at Tic Tac Toe', metric: 'win-game', gameId: 'tic-tac-toe', target: 1, xp: 50 },
+  { id: 'dots-2', title: 'Play 2 games of Dots and Boxes', metric: 'play-game', gameId: 'dots-and-boxes', target: 2, xp: 60 },
+  { id: 'sos-win', title: 'Win an SOS game', metric: 'win-game', gameId: 'sos', target: 1, xp: 60 },
+  { id: 'rps-3', title: 'Play 3 Rock Paper Scissors matches', metric: 'play-game', gameId: 'rock-paper-scissors', target: 3, xp: 50 },
+  { id: 'charades-1', title: 'Play a round of Dumb Charades', metric: 'play-game', gameId: 'dumb-charades', target: 1, xp: 75 },
+  { id: 'chain-win', title: 'Survive a Word Chain', metric: 'win-game', gameId: 'word-chain', target: 1, xp: 75 },
+];
+
+/** Deterministic daily picks so every player sees the same challenges (UTC day). */
+export function dailyChallengesFor(dateKey: string): ChallengeDef[] {
+  let h = 2166136261;
+  for (const ch of dateKey) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  const pool = DAILY_CHALLENGE_POOL.slice();
+  const out: ChallengeDef[] = [];
+  while (out.length < 3 && pool.length) {
+    h = Math.imul(h ^ (h >>> 13), 0x5bd1e995) >>> 0;
+    out.push(pool.splice(h % pool.length, 1)[0]!);
+  }
+  return out;
+}
+
+export const utcDateKey = (d = new Date()) => d.toISOString().slice(0, 10);
+
+/** Monday-based ISO week key, e.g. "2026-W50". */
+export function isoWeekKey(d = new Date()): string {
+  const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  const day = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  const week = Math.ceil(((t.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  return `${t.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+}
+
+/** Avatar set (doodle-style emoji on coloured paper chips). */
+export const AVATARS = [
+  'fox', 'owl', 'cat', 'dog', 'panda', 'tiger', 'frog', 'monkey', 'penguin', 'koala', 'lion', 'unicorn', 'octopus', 'robot', 'alien', 'ghost',
+] as const;
+export type AvatarId = (typeof AVATARS)[number];
+export const AVATAR_EMOJI: Record<AvatarId, string> = {
+  fox: '🦊', owl: '🦉', cat: '🐱', dog: '🐶', panda: '🐼', tiger: '🐯', frog: '🐸', monkey: '🐵', penguin: '🐧', koala: '🐨', lion: '🦁',
+  unicorn: '🦄', octopus: '🐙', robot: '🤖', alien: '👾', ghost: '👻',
+};
+
+export const usernameSchemaRule = /^[a-zA-Z0-9_]{3,20}$/;

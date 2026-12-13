@@ -1,0 +1,27 @@
+{
+  "name": "recess",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run build -w @recess/shared && concurrently -n shared,server,web -c magenta,blue,green \"npm run dev -w @recess/shared\" \"npm run dev -w @recess/server\" \"npm run dev -w @recess/web\"",
+    "build": "npm run build -w @recess/shared && npm run build -w @recess/server && npm run build -w @recess/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:e2e": "npm run test:e2e -w @recess/web",
+    "db:migrate": "npm run db:migrate -w @recess/server",
+    "db:generate": "npm run db:generate -w @recess/server",
+    "start": "node apps/server/dist/index.js"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

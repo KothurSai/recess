@@ -1,0 +1,97 @@
+import { z } from 'zod';
+import type { GameOutcome } from './engine.js';
+
+/** Room codes: 6 chars from an unambiguous alphabet (no 0/O/1/I/L). */
+export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export const roomCodeSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(new RegExp(`^[${ROOM_CODE_ALPHABET}]{6}$`), 'Room codes are 6 letters/numbers');
+
+export interface PublicUser {
+  id: string;
+  username: string;
+  displayName: string;
+  avatar: string;
+  level: number;
+  isGuest: boolean;
+}
+
+export interface RoomPlayer {
+  id: string;
+  username: string;
+  displayName: string;
+  avatar: string;
+  isGuest: boolean;
+  ready: boolean;
+  connected: boolean;
+  team: 0 | 1 | null;
+  /** Spectators joined after the game started (they watch until the next game). */
+  spectator: boolean;
+}
+
+export type RoomStatus = 'lobby' | 'playing' | 'finished';
+
+export interface RoomSnapshot {
+  code: string;
+  gameId: string;
+  hostId: string;
+  isPrivate: boolean;
+  status: RoomStatus;
+  config: unknown;
+  players: RoomPlayer[];
+  maxPlayers: number;
+  /** Monotonic version; clients drop out-of-order updates. */
+  version: number;
+  /** Redacted game view for the receiving player. */
+  game: unknown | null;
+  activePlayers: string[];
+  deadline: number | null;
+  serverNow: number;
+  outcome: GameOutcome | null;
+  rematchVotes: string[];
+  matchId: string | null;
+}
+
+export interface ChatMessage { id: string; from: string; name: string; text: string; at: number }
+
+/** Client → server events with payload schemas (validated server-side). */
+export const clientEvents = {
+  'room:create': z.object({ gameId: z.string().max(40), isPrivate: z.boolean().default(true), config: z.unknown().optional() }),
+  'room:join': z.object({ code: roomCodeSchema }),
+  'room:leave': z.object({}).optional(),
+  'room:ready': z.object({ ready: z.boolean() }),
+  'room:config': z.object({ config: z.unknown() }),
+  'room:game': z.object({ gameId: z.string().max(40) }),
+  'room:team': z.object({ playerId: z.string().max(64), team: z.union([z.literal(0), z.literal(1)]) }),
+  'room:kick': z.object({ playerId: z.string().max(64) }),
+  'room:transfer-host': z.object({ playerId: z.string().max(64) }),
+  'room:start': z.object({}).optional(),
+  'room:lobby': z.object({}).optional(),
+  'room:rematch': z.object({ vote: z.boolean() }),
+  'room:chat': z.object({ text: z.string().trim().min(1).max(200) }),
+  'room:invite': z.object({ userId: z.string().max(64) }),
+  'game:action': z.object({ actionId: z.string().min(8).max(64), action: z.unknown() }),
+  'queue:join': z.object({ gameId: z.string().max(40) }),
+  'queue:leave': z.object({}).optional(),
+  'room:sync': z.object({}).optional(),
+} as const;
+
+export type ClientEvent = keyof typeof clientEvents;
+export type ClientPayload<E extends ClientEvent> = z.input<(typeof clientEvents)[E]>;
+
+export type Ack<T = unknown> = { ok: true; data?: T } | { ok: false; error: string };
+
+export interface ServerToClient {
+  'room:state': (snap: RoomSnapshot) => void;
+  'room:closed': (p: { reason: string }) => void;
+  'room:chat': (m: ChatMessage) => void;
+  'room:kicked': (p: { reason: string }) => void;
+  'game:error': (p: { actionId?: string; error: string }) => void;
+  'queue:status': (p: { gameId: string; waiting: number; position: number } | null) => void;
+  'queue:matched': (p: { code: string }) => void;
+  'presence:update': (p: { userId: string; online: boolean; inGame?: string | null }) => void;
+  'invite:received': (p: { from: PublicUser; code: string; gameId: string }) => void;
+  'notify': (p: { kind: 'friend-request' | 'friend-accepted' | 'achievement' | 'level-up' | 'info'; title: string; body?: string }) => void;
+}

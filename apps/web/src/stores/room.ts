@@ -1,0 +1,68 @@
+import { create } from 'zustand';
+import type { ChatMessage, RoomSnapshot } from '@recess/shared';
+import { emit, newActionId } from '@/lib/socket';
+import { play } from '@/lib/sound';
+import { useUi } from './ui';
+
+interface RoomState {
+  snap: RoomSnapshot | null;
+  chat: ChatMessage[];
+  /** serverNow - clientNow, refreshed on every snapshot (for accurate countdowns). */
+  clockOffset: number;
+  connected: boolean;
+  pending: boolean;
+  queue: { gameId: string; waiting: number; position: number } | null;
+  apply(s: RoomSnapshot): void;
+  addChat(m: ChatMessage): void;
+  setChat(m: ChatMessage[]): void;
+  setConnected(v: boolean): void;
+  setQueue(q: RoomState['queue']): void;
+  clear(): void;
+  /** Send a game action. Returns true when the server accepted it. */
+  act(action: unknown): Promise<boolean>;
+}
+
+export const useRoom = create<RoomState>((set, get) => ({
+  snap: null,
+  chat: [],
+  clockOffset: 0,
+  connected: false,
+  pending: false,
+  queue: null,
+  apply(s) {
+    const cur = get().snap;
+    // Drop out-of-order updates for the same room.
+    if (cur && cur.code === s.code && s.version < cur.version) return;
+    set({ snap: s, clockOffset: s.serverNow - Date.now(), ...(cur?.code !== s.code ? { chat: [] } : {}) });
+  },
+  addChat(m) {
+    set({ chat: [...get().chat.filter((c) => c.id !== m.id), m].slice(-60) });
+  },
+  setChat(m) {
+    set({ chat: m });
+  },
+  setConnected(v) {
+    set({ connected: v });
+  },
+  setQueue(q) {
+    set({ queue: q });
+  },
+  clear() {
+    set({ snap: null, chat: [] });
+  },
+  async act(action) {
+    set({ pending: true });
+    const res = await emit('game:action', { actionId: newActionId(), action });
+    set({ pending: false });
+    if (!res.ok) {
+      play('error');
+      useUi.getState().toast({ title: res.error, tone: 'bad' });
+      return false;
+    }
+    play('move');
+    return true;
+  },
+}));
+
+/** Server-synchronised "now". */
+export const serverNow = () => Date.now() + useRoom.getState().clockOffset;

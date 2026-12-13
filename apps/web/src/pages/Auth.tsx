@@ -1,0 +1,240 @@
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { AVATARS } from '@recess/shared';
+import { Button, Field, Input, Logo } from '@/components/ui';
+import { AvatarPicker, GuestForm } from '@/components/GuestForm';
+import { API_URL, api } from '@/lib/api';
+import { useAuthActions, useMe } from '@/stores/auth';
+
+type Mode = 'login' | 'register' | 'forgot' | 'reset';
+
+const safeNext = (n: string | null) => (n && n.startsWith('/') && !n.startsWith('//') ? n : '/home');
+
+export default function Auth({ mode }: { mode: Mode }) {
+  const [params] = useSearchParams();
+  const next = safeNext(params.get('next'));
+  const navigate = useNavigate();
+  const { data: user } = useMe();
+  const done = () => navigate(next, { replace: true });
+  useEffect(() => {
+    // Signed-in (non-guest) users don't need these pages; guests can still upgrade.
+    if (user && !user.isGuest && (mode === 'login' || mode === 'register')) navigate(next, { replace: true });
+  }, [user, mode, next, navigate]);
+
+  return (
+    <div className="ruled min-h-dvh">
+      <div className="mx-auto grid min-h-dvh max-w-5xl items-center gap-10 px-5 py-10 lg:grid-cols-[1fr_26rem]">
+        <div className="hidden lg:block">
+          <Link to="/" aria-label="RECESS home"><Logo className="text-3xl" /></Link>
+          <p className="mt-10 max-w-md font-display text-5xl font-extrabold leading-[1.05]">
+            {mode === 'register' ? 'Save your streaks, add your friends, climb the board.' : mode === 'login' ? 'The bell just rang. Your friends are waiting.' : 'Lost your password? Happens to everyone.'}
+          </p>
+          <p className="mt-4 max-w-sm font-hand text-3xl text-ink-2">— written on the last page of every notebook</p>
+        </div>
+        <div className="rounded-3xl border-2 border-ink/15 bg-paper-2 p-6 shadow-ink sm:p-8">
+          <Link to="/" className="mb-6 inline-block lg:hidden" aria-label="RECESS home"><Logo /></Link>
+          {params.get('error') === 'oauth' && <p className="mb-4 rounded-xl bg-bad/10 px-3 py-2 text-sm text-bad">Google sign-in didn’t go through. Try again or use your email.</p>}
+          {mode === 'login' && <Login onDone={done} next={next} />}
+          {mode === 'register' && <Register onDone={done} next={next} />}
+          {mode === 'forgot' && <Forgot />}
+          {mode === 'reset' && <Reset token={params.get('token') ?? ''} onDone={() => navigate('/home', { replace: true })} />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function GoogleButton() {
+  const { data } = useQuery({ queryKey: ['providers'], queryFn: () => api<{ google: boolean }>('/api/auth/providers'), staleTime: Infinity });
+  if (!data?.google) return null;
+  return (
+    <a href={`${API_URL}/api/auth/google`} className="flex h-11 w-full items-center justify-center gap-3 rounded-xl border-2 border-rule bg-paper font-semibold hover:border-ink">
+      <svg viewBox="0 0 24 24" className="size-5" aria-hidden>
+        <path fill="#4285F4" d="M23 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.2a5.3 5.3 0 0 1-2.3 3.5v2.9h3.7c2.2-2 3.4-5 3.4-8.5Z" />
+        <path fill="#34A853" d="M12 23.5c3.1 0 5.7-1 7.6-2.8l-3.7-2.9c-1 .7-2.3 1.1-3.9 1.1-3 0-5.5-2-6.4-4.8H1.8v3A11.5 11.5 0 0 0 12 23.5Z" />
+        <path fill="#FBBC05" d="M5.6 14.1a6.9 6.9 0 0 1 0-4.3v-3H1.8a11.5 11.5 0 0 0 0 10.3l3.8-3Z" />
+        <path fill="#EA4335" d="M12 4.6c1.7 0 3.2.6 4.4 1.7l3.3-3.3A11.5 11.5 0 0 0 1.8 6.8l3.8 3c.9-2.8 3.4-5.2 6.4-5.2Z" />
+      </svg>
+      Continue with Google
+    </a>
+  );
+}
+
+function Login({ onDone, next }: { onDone(): void; next: string }) {
+  const { login } = useAuthActions();
+  const [tab, setTab] = useState<'account' | 'guest'>('account');
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="space-y-5">
+      <h1 className="font-display text-3xl font-extrabold">{tab === 'account' ? 'Welcome back' : 'Jump straight in'}</h1>
+      <div className="grid grid-cols-2 rounded-xl bg-paper-3 p-1" role="tablist">
+        {(['account', 'guest'] as const).map((t) => (
+          <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`rounded-lg py-2 text-sm font-semibold ${tab === t ? 'bg-paper-2 shadow-ink' : 'text-ink-2'}`}>
+            {t === 'account' ? 'Sign in' : 'Play as guest'}
+          </button>
+        ))}
+      </div>
+      {tab === 'guest' ? (
+        <>
+          <GuestForm onDone={onDone} />
+          <p className="text-sm text-ink-3">Guests can play every game. Stats, friends and leaderboards need a free account — you can upgrade any time without losing your seat.</p>
+        </>
+      ) : (
+        <>
+          <form
+            className="space-y-4"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setBusy(true);
+              setError(null);
+              try {
+                await login(identifier, password);
+                onDone();
+              } catch (err) {
+                setError((err as Error).message);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            <Field label="Username or email">{(id) => <Input id={id} value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" required />}</Field>
+            <Field label="Password" error={error}>
+              {(id) => <Input id={id} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required invalid={!!error} />}
+            </Field>
+            <Button type="submit" size="lg" className="w-full" loading={busy}>Sign in</Button>
+          </form>
+          <GoogleButton />
+          <div className="flex justify-between text-sm">
+            <Link to="/forgot-password" className="font-semibold underline decoration-2 underline-offset-4">Forgot password?</Link>
+            <Link to={`/register?next=${encodeURIComponent(next)}`} className="font-semibold underline decoration-2 underline-offset-4">Create an account</Link>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Register({ onDone, next }: { onDone(): void; next: string }) {
+  const { register } = useAuthActions();
+  const { data: me } = useMe();
+  const [f, setF] = useState({ username: '', email: '', password: '', displayName: me?.displayName ?? '' });
+  const [avatar, setAvatar] = useState<string>(me?.avatar ?? AVATARS[0]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+  return (
+    <div className="space-y-5">
+      <h1 className="font-display text-3xl font-extrabold">{me?.isGuest ? 'Keep your progress' : 'Make it official'}</h1>
+      {me?.isGuest && <p className="text-ink-2">You’re playing as a guest. Create an account and you keep this seat, your room and your friends.</p>}
+      <form
+        className="space-y-4"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          setError(null);
+          try {
+            await register({ ...f, displayName: f.displayName || undefined, avatar });
+            onDone();
+          } catch (err) {
+            setError((err as Error).message);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <Field label="Username" hint="3–20 letters, numbers or underscores. This is how friends find you.">
+          {(id) => <Input id={id} value={f.username} onChange={set('username')} pattern="[A-Za-z0-9_]{3,20}" required autoComplete="username" />}
+        </Field>
+        <Field label="Display name" hint="Optional — shown in games.">{(id) => <Input id={id} value={f.displayName} onChange={set('displayName')} maxLength={24} autoComplete="nickname" />}</Field>
+        <Field label="Email" hint="Only used for password resets. Never shown to other players.">
+          {(id) => <Input id={id} type="email" value={f.email} onChange={set('email')} required autoComplete="email" />}
+        </Field>
+        <Field label="Password" hint="At least 8 characters." error={error}>
+          {(id) => <Input id={id} type="password" value={f.password} onChange={set('password')} minLength={8} required autoComplete="new-password" />}
+        </Field>
+        <AvatarPicker value={avatar} onChange={setAvatar} />
+        <Button type="submit" size="lg" className="w-full" loading={busy}>Create account</Button>
+      </form>
+      {!me?.isGuest && <GoogleButton />}
+      <p className="text-sm">
+        Already have one? <Link to={`/login?next=${encodeURIComponent(next)}`} className="font-semibold underline decoration-2 underline-offset-4">Sign in</Link>
+      </p>
+    </div>
+  );
+}
+
+function Forgot() {
+  const [email, setEmail] = useState('');
+  const [sent, setSent] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="space-y-5">
+      <h1 className="font-display text-3xl font-extrabold">Reset your password</h1>
+      {sent ? (
+        <div className="space-y-3">
+          <p>If an account uses <strong>{email}</strong>, a reset link is on its way. It works for one hour.</p>
+          {sent === 'console' && <p className="rounded-xl bg-paper-3 px-3 py-2 text-sm text-ink-2">Development mode: email isn’t configured, so the link was printed in the server console.</p>}
+          {sent === 'unavailable' && <p className="rounded-xl bg-bad/10 px-3 py-2 text-sm text-bad">Email delivery isn’t set up on this server yet. Contact the site admin.</p>}
+          <Link to="/login" className="font-semibold underline">Back to sign in</Link>
+        </div>
+      ) : (
+        <form
+          className="space-y-4"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy(true);
+            try {
+              const r = await api<{ delivery: string }>('/api/auth/forgot', { body: { email } });
+              setSent(r.delivery);
+            } catch (err) {
+              setError((err as Error).message);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <Field label="Email" error={error}>{(id) => <Input id={id} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />}</Field>
+          <Button type="submit" size="lg" className="w-full" loading={busy}>Send reset link</Button>
+          <Link to="/login" className="block text-sm font-semibold underline">Back to sign in</Link>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function Reset({ token, onDone }: { token: string; onDone(): void }) {
+  const { setUser } = useAuthActions();
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!token) return <p>This reset link is missing its token. <Link to="/forgot-password" className="font-semibold underline">Request a new one</Link>.</p>;
+  return (
+    <form
+      className="space-y-5"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        try {
+          const r = await api<{ user: never }>('/api/auth/reset', { body: { token, password } });
+          setUser(r.user);
+          onDone();
+        } catch (err) {
+          setError((err as Error).message);
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <h1 className="font-display text-3xl font-extrabold">Choose a new password</h1>
+      <Field label="New password" hint="At least 8 characters. You’ll be signed out everywhere else." error={error}>
+        {(id) => <Input id={id} type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} required autoComplete="new-password" />}
+      </Field>
+      <Button type="submit" size="lg" className="w-full" loading={busy}>Save password</Button>
+    </form>
+  );
+}

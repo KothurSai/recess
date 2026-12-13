@@ -1,0 +1,103 @@
+import clsx from 'clsx';
+import type { ReactNode } from 'react';
+import type { RoomPlayer, RoomSnapshot } from '@recess/shared';
+import { Avatar, Countdown } from '@/components/ui';
+
+export interface BoardProps<G = unknown> {
+  game: G;
+  snap: RoomSnapshot;
+  me: string;
+  /** Viewer is an active participant (not a spectator). */
+  isPlayer: boolean;
+  act(action: unknown): Promise<boolean>;
+  pending: boolean;
+}
+
+export const playerById = (snap: RoomSnapshot, id: string): RoomPlayer | undefined => snap.players.find((p) => p.id === id);
+
+/** Player chips with optional score; the active player gets a highlighter ring. */
+export function PlayerStrip({
+  snap,
+  ids,
+  scores,
+  colors,
+  me,
+  extra,
+}: {
+  snap: RoomSnapshot;
+  ids: string[];
+  scores?: Record<string, ReactNode>;
+  colors?: Record<string, string>;
+  me: string;
+  extra?: (id: string) => ReactNode;
+}) {
+  return (
+    <ul className="flex flex-wrap gap-2" aria-label="Players">
+      {ids.map((id) => {
+        const p = playerById(snap, id);
+        const active = snap.activePlayers.includes(id);
+        return (
+          <li
+            key={id}
+            className={clsx(
+              'flex items-center gap-2 rounded-2xl border-2 py-1.5 pl-1.5 pr-3 transition',
+              active ? 'border-transparent bg-hi text-hi-ink' : 'border-rule bg-paper-2',
+              p && !p.connected && 'opacity-60',
+            )}
+          >
+            <Avatar avatar={p?.avatar ?? 'ghost'} size={30} />
+            <span className="max-w-[9rem] truncate font-semibold">
+              {p?.displayName ?? 'Left'}
+              {id === me && <span className="font-normal opacity-70"> (you)</span>}
+            </span>
+            {colors?.[id] && <span className={clsx('size-3 rounded-full', colors[id])} aria-hidden />}
+            {scores?.[id] !== undefined && <span className="font-hand text-2xl font-bold leading-none">{scores[id]}</span>}
+            {extra?.(id)}
+            {p && !p.connected && <span className="text-xs font-semibold text-bad">offline</span>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** One line telling the viewer exactly what's happening, plus the turn clock. */
+export function TurnBanner({ snap, me, yourTurn, waitingFor, total, children }: { snap: RoomSnapshot; me: string; yourTurn: ReactNode; waitingFor?: ReactNode; total?: number; children?: ReactNode }) {
+  const mine = snap.activePlayers.includes(me);
+  const names = snap.activePlayers.map((id) => playerById(snap, id)?.displayName ?? 'Player');
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3" aria-live="polite">
+      <p className="font-display text-xl font-bold sm:text-2xl">
+        {mine ? <span className="hl">{yourTurn}</span> : waitingFor ?? (names.length ? `Waiting for ${names.join(' and ')}…` : '')}
+      </p>
+      <div className="flex items-center gap-3">
+        {children}
+        <Countdown deadline={snap.deadline} total={total} />
+      </div>
+    </div>
+  );
+}
+
+/** Hand-drawn X mark. */
+export function XMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 100 100" className={className} aria-hidden>
+      <path d="M22 24 C40 42, 60 60, 78 78" fill="none" stroke="currentColor" strokeWidth="11" strokeLinecap="round" className="draw-in" style={{ ['--len' as string]: 90 }} />
+      <path d="M77 22 C58 42, 42 58, 23 79" fill="none" stroke="currentColor" strokeWidth="11" strokeLinecap="round" className="draw-in" style={{ ['--len' as string]: 90, animationDelay: '120ms' }} />
+    </svg>
+  );
+}
+
+/** Hand-drawn O mark (slightly open loop, like a real pen). */
+export function OMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 100 100" className={className} aria-hidden>
+      <path d="M52 20 C30 18, 18 36, 21 55 C24 76, 46 84, 64 76 C82 67, 84 42, 72 28 C66 21, 58 19, 48 22" fill="none" stroke="currentColor" strokeWidth="10" strokeLinecap="round" className="draw-in" style={{ ['--len' as string]: 220 }} />
+    </svg>
+  );
+}
+
+export const TEAM_LABEL = ['Team Chalk', 'Team Duster'] as const;
+export const SEAT_COLORS = ['bg-c-blue', 'bg-c-red', 'bg-c-green', 'bg-c-orange'];
+export const SEAT_TEXT = ['text-c-blue', 'text-c-red', 'text-c-green', 'text-c-orange'];
+export const SEAT_STROKE = ['var(--c-blue)', 'var(--c-red)', 'var(--c-green)', 'var(--c-orange)'];

@@ -1,0 +1,30 @@
+# Local production-like stack: `docker compose up --build`, then open http://localhost:4000
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: recess
+      POSTGRES_PASSWORD: recess
+      POSTGRES_DB: recess
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U recess']
+      interval: 5s
+      retries: 10
+  redis:
+    image: redis:7-alpine
+  app:
+    build: .
+    ports: ['4000:4000']
+    environment:
+      DATABASE_URL: postgres://recess:recess@db:5432/recess
+      REDIS_URL: redis://redis:6379
+      WEB_ORIGIN: http://localhost:4000
+      API_URL: http://localhost:4000
+      # Plain HTTP locally; remove in real deployments (production defaults to Secure cookies).
+      COOKIE_SECURE: 'false'
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+volumes:
+  pgdata:

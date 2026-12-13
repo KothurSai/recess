@@ -1,0 +1,66 @@
+import { lazy, Suspense, type ReactNode } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Layout } from './components/Layout';
+import { RealtimeBridge } from './components/RealtimeBridge';
+import { Toaster } from './components/Toaster';
+import { Spinner } from './components/ui';
+import { useMe } from './stores/auth';
+
+// Route-level code splitting: each page (and each game board inside Room) loads on demand.
+const Landing = lazy(() => import('./pages/Landing'));
+const Auth = lazy(() => import('./pages/Auth'));
+const Home = lazy(() => import('./pages/Home'));
+const Library = lazy(() => import('./pages/Library'));
+const GameDetail = lazy(() => import('./pages/GameDetail'));
+const Room = lazy(() => import('./pages/Room'));
+const Profile = lazy(() => import('./pages/Profile'));
+const Leaderboards = lazy(() => import('./pages/Leaderboards'));
+const Friends = lazy(() => import('./pages/Friends'));
+const Settings = lazy(() => import('./pages/Settings'));
+const NotFound = lazy(() => import('./pages/NotFound'));
+
+export function PageLoader() {
+  return (
+    <div className="grid min-h-[50vh] place-items-center text-ink-3" aria-busy="true">
+      <Spinner className="size-7" />
+    </div>
+  );
+}
+
+function RequireUser({ children }: { children: ReactNode }) {
+  const { data: user, isLoading } = useMe();
+  const loc = useLocation();
+  if (isLoading) return <PageLoader />;
+  if (!user) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname + loc.search)}`} replace />;
+  return <>{children}</>;
+}
+
+export function App() {
+  const { data: user, isLoading } = useMe();
+  return (
+    <>
+      <RealtimeBridge />
+      <Toaster />
+      <Suspense fallback={<PageLoader />}>
+        <Routes>
+          <Route path="/" element={isLoading ? <PageLoader /> : user ? <Navigate to="/home" replace /> : <Landing />} />
+          <Route path="/login" element={<Auth mode="login" />} />
+          <Route path="/register" element={<Auth mode="register" />} />
+          <Route path="/forgot-password" element={<Auth mode="forgot" />} />
+          <Route path="/reset-password" element={<Auth mode="reset" />} />
+          <Route element={<Layout />}>
+            <Route path="/home" element={<RequireUser><Home /></RequireUser>} />
+            <Route path="/games" element={<Library />} />
+            <Route path="/games/:id" element={<GameDetail />} />
+            <Route path="/r/:code" element={<Room />} />
+            <Route path="/u/:username" element={<Profile />} />
+            <Route path="/leaderboards" element={<Leaderboards />} />
+            <Route path="/friends" element={<RequireUser><Friends /></RequireUser>} />
+            <Route path="/settings" element={<RequireUser><Settings /></RequireUser>} />
+            <Route path="*" element={<NotFound />} />
+          </Route>
+        </Routes>
+      </Suspense>
+    </>
+  );
+}

@@ -1,0 +1,45 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, type AuthUser } from '@/lib/api';
+import { disconnectSocket } from '@/lib/socket';
+
+export const meKey = ['me'] as const;
+
+export function useMe() {
+  return useQuery({
+    queryKey: meKey,
+    queryFn: () => api<{ user: AuthUser | null }>('/api/auth/me').then((r) => r.user),
+    staleTime: 60_000,
+    retry: 1,
+  });
+}
+
+export function useAuthActions() {
+  const qc = useQueryClient();
+  const setUser = (u: AuthUser | null) => qc.setQueryData(meKey, u);
+  return {
+    async guest(displayName: string, avatar?: string) {
+      const r = await api<{ user: AuthUser }>('/api/auth/guest', { body: { displayName, avatar } });
+      setUser(r.user);
+      return r.user;
+    },
+    async login(identifier: string, password: string) {
+      const r = await api<{ user: AuthUser }>('/api/auth/login', { body: { identifier, password } });
+      disconnectSocket(); // re-authenticate the socket with the new cookie
+      setUser(r.user);
+      return r.user;
+    },
+    async register(body: { username: string; email: string; password: string; displayName?: string; avatar?: string }) {
+      const r = await api<{ user: AuthUser }>('/api/auth/register', { body });
+      disconnectSocket();
+      setUser(r.user);
+      return r.user;
+    },
+    async logout() {
+      await api('/api/auth/logout', { body: {} });
+      disconnectSocket();
+      qc.clear();
+      setUser(null);
+    },
+    setUser,
+  };
+}

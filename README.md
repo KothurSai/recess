@@ -1,0 +1,148 @@
+# RECESS
+
+**Your childhood. One more round.**
+
+RECESS brings back the games people played on the last page of their notebooks and in the playground: Hand Cricket, Name Place Animal Thing, Tic Tac Toe, Dots and Boxes, SOS, Rock Paper Scissors, Dumb Charades and Word Chain. Everything is real-time multiplayer: create a room, share a six-letter code, play.
+
+- 8 fully playable games on one shared, server-authoritative game engine
+- Private rooms with codes and invite links, public rooms, and Quick Play matchmaking
+- Guest mode (no sign-up) plus accounts with email/password and optional Google sign-in
+- Friends, invites, online presence, blocking and reporting
+- XP, levels, 12 achievements, daily challenges, win streaks, match history
+- Weekly, seasonal, all-time, friends and per-game leaderboards
+- Reconnects into a running game after a refresh, network drop or even a server restart
+- Light "exercise book" and dark "chalkboard" themes, synthesized sound effects, mobile-first
+
+See [PROJECT_STATUS.md](PROJECT_STATUS.md) for what's done and what's next, and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the engine and multiplayer sync work.
+
+## Technology
+
+| Layer | Choice |
+| --- | --- |
+| Monorepo | npm workspaces: `packages/shared`, `apps/server`, `apps/web` |
+| Shared engine | TypeScript, Zod. Pure deterministic game state machines used by both server and client |
+| Backend | Node 20+, Fastify 5, Socket.IO 4 |
+| Database | PostgreSQL 16 via Drizzle ORM (SQL migrations in `apps/server/drizzle`) |
+| Ephemeral state | Redis (optional, falls back to in-memory) |
+| Frontend | React 19, Vite 6, Tailwind CSS 4, Framer Motion, Zustand, TanStack Query, React Router 7 |
+| Tests | Vitest (engine + backend integration + Socket.IO multiplayer), Playwright (browser E2E) |
+
+**Why Drizzle instead of Prisma?** The brief preferred Prisma. Drizzle gives the same typed, migration-based Postgres workflow without a native query-engine binary to download, which keeps installs and Docker images simpler and works in locked-down build environments. The schema lives in `apps/server/src/db/schema.ts`.
+
+## Getting started
+
+Requirements: Node 20+ (22 recommended), PostgreSQL 14+, and optionally Redis 6+.
+
+```bash
+npm install
+
+# 1. Database
+createuser -P recess            # password: recess (or use your own and edit DATABASE_URL)
+createdb -O recess recess
+
+# 2. Configuration
+cp .env.example apps/server/.env   # edit values as needed
+
+# 3. Create tables + reference data (also runs automatically when the server starts)
+npm run db:migrate
+
+# 4. Run API (:4000) and web app (:5173) together
+npm run dev
+```
+
+Open http://localhost:5173. Vite proxies `/api` and `/socket.io` to the API, so cookies are same-origin in development.
+
+To try multiplayer on one machine, open a second browser profile or a private window, play as a guest in each, and share the room code.
+
+### Without installing Postgres/Redis locally
+
+```bash
+docker compose up --build
+```
+
+This builds the single-service image and starts Postgres and Redis. The app is on http://localhost:4000.
+
+## Environment
+
+All variables are documented in [.env.example](.env.example). The important ones:
+
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `DATABASE_URL` | yes | Postgres connection string |
+| `WEB_ORIGIN` | yes in prod | Public URL(s) of the web app, comma-separated. Used for CORS and the Socket.IO origin check |
+| `API_URL` | yes in prod | Public URL of the API (OAuth callback) |
+| `REDIS_URL` | no | Enables restart-safe live rooms. Without it, rooms live in process memory |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | no | Google sign-in button only appears when both are set |
+| `SMTP_URL` | no | Password-reset email. In development the link is printed to the server console instead |
+| `SERVE_WEB_DIST` | no | Path to `apps/web/dist` to serve the SPA from the API |
+| `VITE_API_URL` | no | Web build only: set when the web app is hosted separately from the API |
+
+No secrets are committed. Integrations that need credentials (Google, SMTP) are fully implemented but stay off until configured, and the UI says so rather than pretending.
+
+## Scripts
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Shared package in watch mode, API with reload, Vite dev server |
+| `npm run build` | Build shared, server (`apps/server/dist`) and web (`apps/web/dist`) |
+| `npm start` | Run the built API |
+| `npm run typecheck` | Strict TypeScript across all packages |
+| `npm test` | Engine unit tests + backend integration and multiplayer tests |
+| `npm run test:e2e` | Playwright browser tests (starts the dev servers if needed) |
+| `npm run db:migrate` | Apply migrations and upsert games/achievements |
+| `npm run db:generate` | Generate a new migration after editing the schema |
+
+### Testing notes
+
+- Backend tests use a separate database: `TEST_DATABASE_URL` (default `postgres://recess:recess@localhost:5432/recess_test`). Create it once with `createdb -O recess recess_test`. Tests truncate it.
+- E2E tests need a browser. Run `npx playwright install chromium` once, or point at an installed Chrome with `CHROME_PATH=/usr/bin/google-chrome npm run test:e2e`.
+
+## Deployment
+
+### Option A — single service (recommended)
+
+One container serves the API, Socket.IO and the built web app on the same origin, which keeps cookies and WebSockets simple.
+
+1. Provision managed Postgres (Neon, Supabase, RDS, Render…) and, ideally, managed Redis (Upstash, Render, ElastiCache).
+2. Deploy the `Dockerfile` to any persistent Node host that supports WebSockets: Render, Railway, Fly.io, a VM, ECS.
+3. Set `DATABASE_URL`, `REDIS_URL`, `WEB_ORIGIN=https://your.domain`, `API_URL=https://your.domain`.
+4. Health check path: `/api/health`. Migrations run automatically on boot.
+
+Run a **single instance** for now. Live rooms are held in the process (see "Scaling" in the architecture doc).
+
+### Option B — Vercel for the web app, separate API
+
+1. Deploy the API as in option A (without `SERVE_WEB_DIST`).
+2. Import the repo into Vercel with root directory `apps/web` (config in `apps/web/vercel.json`). Set `VITE_API_URL=https://api.your.domain`.
+3. On the API set `WEB_ORIGIN=https://your.domain`.
+4. Put both on the same site (for example `app.example.com` and `api.example.com`) so the session cookie stays `SameSite=Lax`. Only if they're on unrelated domains, set `CROSS_SITE_COOKIES=true` (needs HTTPS, and some browsers block third-party cookies).
+
+### Google sign-in
+
+Create an OAuth client (Web application) in Google Cloud Console, add `${API_URL}/api/auth/google/callback` as an authorised redirect URI, and set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+
+## Project layout
+
+```
+packages/shared/      Game engine contract, the 8 game modules, socket protocol, progression rules
+apps/server/
+  src/rooms/          RoomManager — authoritative rooms, timers, reconnection, persistence
+  src/realtime/       Socket.IO auth, validation, rate limiting, presence, matchmaking
+  src/routes/         REST: auth, social, stats/leaderboards
+  src/services/       Users/sessions, friends/blocks, match recording + progression
+  src/db/             Drizzle schema, migrations runner
+  test/               Integration + multiplayer tests
+apps/web/
+  src/pages/          Landing, Auth, Home, Library, GameDetail, Room, Profile, Leaderboards, Friends, Settings
+  src/games/          One lazy-loaded board per game + settings forms
+  src/components/     Design-system components, layout, realtime bridge
+  e2e/                Playwright tests
+```
+
+## Adding a game
+
+1. Write a module in `packages/shared/src/games/` implementing `GameModule` (see `engine.ts`): `init`, `apply`, `deadline`, `tick`, `removePlayer`, `view`, `activePlayers`, `outcome`.
+2. Register it in `packages/shared/src/registry.ts` (and remove it from `ROADMAP_GAMES`). The fuzz test in `registry.test.ts` covers it automatically.
+3. Add a board component in `apps/web/src/games/` and list it in `BOARDS` and `SETTINGS` in `games/registry.tsx`.
+
+The server needs no changes: rooms, timers, validation, persistence and stats work for any registered module.
