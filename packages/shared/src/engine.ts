@@ -112,6 +112,10 @@ export interface GameMeta {
   difficulty: 'easy' | 'medium' | 'hard';
   avgMinutes: number;
   rules: string[];
+  /** Only playable in private rooms (no public rooms or matchmaking), e.g. Truth or Dare. */
+  privateOnly?: boolean;
+  /** Real-time arena game: the server ticks continuously and clients send held inputs. */
+  realtime?: boolean;
   /** Accent hue used for the game's card illustration. */
   accent: 'red' | 'blue' | 'green' | 'yellow' | 'purple' | 'orange';
 }

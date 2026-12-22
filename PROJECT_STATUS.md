@@ -1,27 +1,30 @@
 # Project status
 
-_Last updated: 13 Dec 2026_
+_Last updated: 22 Dec 2026_
 
 ## Summary
 
-The MVP is complete and verified end to end: all 8 priority games are fully playable in real-time multiplayer on a server-authoritative engine, with accounts, guest mode, rooms, matchmaking, friends, progression and leaderboards. The other 18 games from the brief are on the roadmap and are shown as "Coming soon"; none of them is marked playable.
+All 26 games from the brief are implemented and playable in real-time multiplayer on the server-authoritative engine, alongside accounts, guest mode, rooms, matchmaking, friends, progression and leaderboards. There is no "Coming soon" list any more. The 18 games added after the MVP are verified by unit tests and browser smoke tests (one meaningful move each between real browser sessions); they have had less long-form play-testing than the original 8, so expect balance tweaks.
 
 ## Test results
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Engine unit + fuzz tests | `npm test -w @recess/shared` | **55 passed** |
-| Backend integration + Socket.IO multiplayer | `npm test -w @recess/server` | **20 passed** (on PostgreSQL and on embedded PGlite) |
-| Browser E2E (Playwright, Chrome) | `npm run test:e2e` | **7 passed** |
+| Engine unit + fuzz tests | `npm test -w @recess/shared` | **128 passed** |
+| Backend integration + Socket.IO multiplayer | `npm test -w @recess/server` | **22 passed** |
+| Browser E2E (Playwright, Chrome) | `npm run test:e2e` | **26 passed** (7 core flows + 18 per-game smoke tests + phone fit) |
 | Strict TypeScript, all packages | `npm run typecheck` | clean |
 | Production builds | `npm run build` | clean |
 
 What's covered:
 - **Engine**: win/draw detection, scoring, extra turns, timeouts, forfeits, hidden information, invalid and out-of-turn actions, team play, knockout brackets, duplicate detection and dispute resolution. Every game is fuzzed with 400 random actions to prove rejected actions never mutate state and every game can finish on timers alone.
 - **Backend**: registration/login/logout, duplicate usernames and emails, input validation, guest mode and guest→account upgrade, password reset (single-use, revokes sessions), no password hashes or emails leaked, CSRF origin/content-type checks, unauthenticated sockets, invalid room codes, host-only controls, ready checks, spectators, full games with result + stats + XP + achievements + leaderboard persistence, idempotent duplicate actions, 12 simultaneous conflicting moves, hidden picks never leaked, refresh/reconnect, forfeit after the grace period, **room restore after a server restart**, matchmaking, friends/invites/presence, blocks preventing room joins, reports, every leaderboard scope.
+- **New games (engine)**: Ludo cuts, blocks, bonus rolls and three-sixes; Snake and Ladder exact finish and bounce; Tambola ticket validity and false-claim strikes; hidden information in Hangman, 20 Questions, Memory, Tambola, Whispers, Would You Rather and Guess the Drawing; Paper Football bounces and stuck positions; physics determinism, pocketing and fouls in Carrom; Goli captures; Stapoo throw/hop rules; Kabaddi touches, tackles, revivals and lona; Kho Kho lane and direction rules and Kho hand-over; Lagori scatter, biggest-first rebuild and ball hits.
+- **New games (server)**: Truth or Dare rooms are forced private and refused by Quick Play; a real-time Kabaddi raid advances on server ticks with no further input.
+- **New games (browser)**: every new game is started between two (Chinese Whispers: three) browser sessions and at least one real move is made through the UI, with checks for crashes and malformed actions; large boards are checked for horizontal overflow on a 390px phone.
 - **E2E**: landing demo, invalid codes, two browsers (one mobile) playing Tic Tac Toe to a result with chat and rematch, Hand Cricket toss + bat/bowl + a ball, NPAT scoring with a shared answer, RPS best of 3, no horizontal overflow on phone-sized screens.
 
-Manually reviewed in a browser via screenshots: landing (light, dark, mobile), home, library, lobby (desktop and mobile), Hand Cricket, Dots and Boxes, SOS, Word Chain, Dumb Charades (actor and guesser), results, profile, leaderboards.
+Manually reviewed in a browser via screenshots: landing (light, dark, mobile), home, library, lobby (desktop and mobile), Hand Cricket, Dots and Boxes, SOS, Word Chain, Dumb Charades (actor and guesser), results, profile, leaderboards, and every one of the 18 new game boards (plus Ludo, Carrom, Kabaddi, Tambola and Guess the Drawing on a phone).
 
 ## Completed
 
@@ -34,6 +37,24 @@ Manually reviewed in a browser via screenshots: landing (light, dark, mobile), h
 - Rock Paper Scissors: best of 3/5/7, knockout tournament for 3–8 players with byes
 - Dumb Charades: 5 prompt packs, teams or everyone-guesses, secret prompt, word-shape hints, typed guesses with lenient matching, emoji/gesture clue board, skips, quick-solve bonus
 - Word Chain: three difficulty levels, 275k-word dictionary, lives, shrinking timer, no repeats
+- Snake and Ladder: classic or random board, exact-finish bounce, six rolls again, 2–6 players
+- Ludo: 2–4 players, server dice, cuts, safe stars, blocks, bonus rolls, home column, auto-move
+- Memory Cards: 8/12/18 pairs, 2–6 players, match-and-go-again, peek on a miss
+- Hangman: players take turns setting words or random words by category, solve attempts, lives by difficulty
+- Paper Football: configurable pitch, bounce rule, stuck = opponent scores, first to N goals; keyboard controls
+- Would You Rather: four packs plus host-written questions, secret votes, predict-the-majority scoring
+- 20 Questions: secret by category or random, yes/no/sometimes answers, guesses, rotating answerer
+- Tambola: valid 3×9 tickets (1–3 each), automatic calling, Early Five / lines / Full House, false-claim strikes, optional auto-mark and read-aloud
+- Chinese Whispers: 3–12 players, parallel chains, timed peek, reveal and vote for the funniest line, profanity filtered
+- Truth or Dare: private rooms only, mild and bold packs plus custom prompts (filtered), skips, group vote on whether it was done
+- Antakshari: two teams, last-letter rule, the other team judges each line, no repeats
+- Guess the Drawing: live canvas with colours, pen sizes, undo and clear; word choice of three; letter hints; close-guess hints; time-based scoring
+- Carrom: 2 or 4 players (partners), server physics, queen and cover, striker foul returns a coin, slingshot or slider aiming, board rotates to your side
+- Goli: marbles in a ring, shoot from the edge, keep shooting while your shooter stays inside, most marbles wins
+- Stapoo (hopscotch): hold-to-swing throw with wobble, then timed hops that must skip the stone's box, boxes 1–8
+- Kabaddi: real-time raids, breath timer, touches and tackles, revivals, lona
+- Kho Kho: real-time chase with the centre-lane and no-turning-back rules, Kho hand-over, innings swap
+- Lagori: throw at the seven-stone pile, then rebuild biggest-first while seekers hit you with the ball
 
 **Platform**
 - Server-authoritative rooms; 6-character codes; invite links + Web Share; public/private rooms; host controls (settings, game switch, teams, kick, transfer host); ready states; spectators; chat with rate limit and profanity masking; rematch voting; return to lobby
@@ -61,9 +82,9 @@ Nothing half-finished is shipped. Items below are not started.
 
 ## Pending (next development tasks, in suggested order)
 
-1. **Weekly challenges.** Daily challenges are done; weekly ones need a second rotation and UI panel.
-2. **Roadmap games**: Hangman, Paper Football, Antakshari, Truth or Dare (with moderated prompt packs), Chinese Whispers, Ludo, Snake and Ladder, Tambola, Memory Cards, Guess the Drawing, 20 Questions, Would You Rather. All fit the existing `GameModule` contract.
-3. **Phaser playground games** (Lagori, Kho Kho, Kabaddi, Goli, Stapoo) and Carrom. These need real-time physics at a fixed server tick rather than the turn/timer model; plan a `RealtimeGameModule` variant with input buffering and client prediction.
+1. **Play-test and balance the 18 new games** with real groups (shot power curves in Carrom and Goli, Stapoo wobble, Kabaddi and Kho Kho speeds, Lagori round length).
+2. **Client-side prediction for the real-time games** so your own movement feels instant on slow connections.
+3. **Weekly challenges.** Daily challenges are done; weekly ones need a second rotation and UI panel.
 4. **Voice/video for Dumb Charades.** Currently players act on their own video call or in the same room, or use the in-app emoji clue board. WebRTC needs a TURN server.
 5. **Moderation dashboard** for reports (reports are stored with status but there is no admin UI yet).
 6. **Horizontal scaling**: Redis adapter + room ownership (see docs/ARCHITECTURE.md). Run one instance until then.
@@ -76,5 +97,10 @@ Nothing half-finished is shipped. Items below are not started.
 - **Google sign-in and SMTP email are implemented but not exercised against the real providers** (no credentials in this environment). Both stay hidden or fall back gracefully until configured.
 - **Name Place Animal Thing doesn't dictionary-check answers.** Only the starting letter is validated automatically; everything else is decided by peer challenges and the host, as on paper.
 - Guest games produce match history but no XP, stats or leaderboard entries (by design). Inactive guest accounts are cleaned up after 14 days.
-- Profanity masking is a small word list, not a moderation system.
+- Profanity masking is a small word list, not a moderation system. This also applies to Chinese Whispers lines, Guess the Drawing guesses and custom Truth or Dare prompts.
+- **Real-time games have no client-side prediction.** Movement is simulated on the server at ~15 Hz and smoothed on screen; above roughly 150 ms of latency your own player lags behind your input. On Render's free plan (Singapore) this is fine for players in India and nearby, noticeably laggy from far away.
+- **Playground games are simplified top-down versions**, not full sports simulations: Kabaddi has no bonus line or super tackle, Kho Kho has one active chaser with sitting squares, Lagori's opening throw is a single aimed throw rather than a free-for-all. Carrom has no "thumbing" and no due-coin penalties beyond returning a coin on a striker foul.
+- **Antakshari can't hear you.** Teams sing out loud on their own call (or in the same room) and type the first line; the other team votes on whether it counts.
+- **The brief suggested Phaser for the playground games; they are built with SVG and server-side simulation instead**, which keeps every game server-authoritative and avoids a second rendering engine. Phaser could still be added later for richer animation.
+- Arena games are best on a laptop (keyboard). On phones they use an on-screen thumbstick, and on a small screen you may need to scroll to see the whole Ludo board.
 - Playwright tests were run against a system Chrome (`CHROME_PATH`) in this environment; CI should run `npx playwright install chromium` first.

@@ -10,6 +10,8 @@ export interface BoardProps<G = unknown> {
   /** Viewer is an active participant (not a spectator). */
   isPlayer: boolean;
   act(action: unknown): Promise<boolean>;
+  /** Fire-and-forget for continuous input (movement, pen strokes). */
+  send(action: unknown): void;
   pending: boolean;
 }
 

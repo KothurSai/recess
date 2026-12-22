@@ -154,5 +154,13 @@ body {
 }
 .wiggle { animation: wiggle 400ms ease-in-out; }
 
+/* A thrown stone dropping onto the court. */
+@keyframes stone-drop {
+  from { opacity: 0; transform: translateY(-40px) scale(1.4); }
+  to { opacity: 1; transform: none; }
+}
+.stone-drop { animation: stone-drop 420ms cubic-bezier(.3,1.4,.6,1) both; transform-box: fill-box; transform-origin: center; }
+@media (prefers-reduced-motion: reduce) { .stone-drop { animation: none; } }
+
 .scrollbar-none { scrollbar-width: none; }
 .scrollbar-none::-webkit-scrollbar { display: none; }

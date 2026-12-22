@@ -20,6 +20,8 @@ interface RoomState {
   clear(): void;
   /** Send a game action. Returns true when the server accepted it. */
   act(action: unknown): Promise<boolean>;
+  /** Fire-and-forget action for high-frequency input (movement, pen strokes): no spinner, no sound. */
+  send(action: unknown): void;
 }
 
 export const useRoom = create<RoomState>((set, get) => ({
@@ -61,6 +63,11 @@ export const useRoom = create<RoomState>((set, get) => ({
     }
     play('move');
     return true;
+  },
+  send(action) {
+    void emit('game:action', { actionId: newActionId(), action }).then((res) => {
+      if (!res.ok && !/not your|wait|not now|too soon/i.test(res.error ?? '')) useUi.getState().toast({ title: res.error, tone: 'bad' });
+    });
   },
 }));
 

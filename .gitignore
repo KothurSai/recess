@@ -7,3 +7,5 @@ playwright-report
 test-results
 .DS_Store
 .data
+apps/web/e2e-shots/
+dump.rdb

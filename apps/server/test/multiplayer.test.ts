@@ -38,7 +38,7 @@ describe('rooms and lobby', () => {
     const { pa, pb } = await twoPlayers();
     expect(await pa.emit('room:join', { code: 'ZZZZZZ' })).toMatchObject({ ok: false, error: expect.stringMatching(/No room/) });
     expect(await pa.emit('room:join', { code: 'bad!' })).toMatchObject({ ok: false });
-    expect(await pa.emit('room:create', { gameId: 'ludo' })).toMatchObject({ ok: false, error: expect.stringMatching(/isn’t available/) });
+    expect(await pa.emit('room:create', { gameId: 'marbles-in-space' })).toMatchObject({ ok: false, error: expect.stringMatching(/isn’t available/) });
     close(pa, pb);
   });
 
@@ -286,6 +286,42 @@ describe('matchmaking and social', () => {
     const g = await client.get<{ entries: { value: number }[]; metric: string }>('/api/leaderboards?scope=global&game=tic-tac-toe');
     expect(g.body.metric).toBe('wins');
     expect(g.body.entries.length).toBeGreaterThan(0);
-    expect((await client.get('/api/leaderboards?game=ludo')).status).toBe(400);
+    expect((await client.get('/api/leaderboards?game=marbles-in-space')).status).toBe(400);
+  });
+});
+
+describe('new games', () => {
+  it('keeps Truth or Dare private: rooms are forced private and quick play refuses it', async () => {
+    const { pa, pb } = await twoPlayers();
+    expect(await pa.emit('queue:join', { gameId: 'truth-or-dare' })).toMatchObject({ ok: false, error: expect.stringMatching(/friends only/) });
+    const res = await pa.emit<{ code: string }>('room:create', { gameId: 'truth-or-dare', isPrivate: false });
+    expect(res.ok).toBe(true);
+    const s = await pa.waitFor((x) => x.code === res.data!.code);
+    expect(s.isPrivate).toBe(true);
+    await pa.emit('room:leave');
+    // Switching a public lobby to Truth or Dare makes it private too.
+    const pub = await pa.emit<{ code: string }>('room:create', { gameId: 'tic-tac-toe', isPrivate: false });
+    expect((await pa.waitFor((x) => x.code === pub.data!.code)).isPrivate).toBe(false);
+    expect((await pa.emit('room:game', { gameId: 'truth-or-dare' })).ok).toBe(true);
+    expect((await pa.waitFor((x) => x.gameId === 'truth-or-dare')).isPrivate).toBe(true);
+    close(pa, pb);
+  });
+
+  it('runs a real-time Kabaddi raid driven by server ticks', async () => {
+    const { pa, pb } = await twoPlayers();
+    await roomWith('kabaddi', pa, pb, { raidsEach: 2 });
+    await pb.emit('room:ready', { ready: true });
+    expect((await pa.emit('room:start')).ok).toBe(true);
+    const raid = await pa.waitFor((x) => x.status === 'playing' && (x.game as { phase: string }).phase === 'raid', 6000);
+    const g = raid.game as { raider: string; attacking: 0 | 1; players: Record<string, { x: number }> };
+    const raider = g.raider === pa.id ? pa : pb;
+    const x0 = g.players[raider.id]!.x;
+    const dir = g.attacking === 0 ? 1 : -1;
+    expect((await raider.emit('game:action', { actionId: aid(), action: { type: 'input', dx: dir, dy: 0 } })).ok).toBe(true);
+    // The server moves the raider on its own ticks — no further input needed.
+    const moved = await pa.waitFor((x) => Math.abs((x.game as typeof g).players[raider.id]!.x - x0) > 100, 4000);
+    expect(moved.version).toBeGreaterThan(raid.version + 5);
+    expect(await raider.emit('game:action', { actionId: aid(), action: { type: 'input', dx: 5, dy: 0 } })).toMatchObject({ ok: false });
+    close(pa, pb);
   });
 });

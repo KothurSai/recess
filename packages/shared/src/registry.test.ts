@@ -52,7 +52,7 @@ describe('game registry contract', () => {
       }
       // Drive to completion purely through timers to prove no game can stall forever.
       let guard = 0;
-      while (!mod.outcome(state) && guard++ < 2000) {
+      while (!mod.outcome(state) && guard++ < 20000) {
         const dl = mod.deadline(state);
         if (dl === null) break;
         state = mod.tick!(state, ctx.advance(Math.max(0, dl - ctx.now) + 1));

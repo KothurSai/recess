@@ -44,7 +44,7 @@ export default function Library() {
 
   return (
     <div>
-      <PageHeader title="Games" sub="Every game here is fully playable online with friends. More are on the way." />
+      <PageHeader title="Games" sub="All 26 games are fully playable online with friends." />
       <div className="mb-8 space-y-4">
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search games" aria-label="Search games" className="max-w-md" type="search" />
         <div className="flex flex-wrap items-center gap-3">
@@ -52,7 +52,7 @@ export default function Library() {
             label="Category"
             value={cat}
             onChange={setCat}
-            options={[{ value: 'all', label: 'All' }, ...(Object.keys(CATEGORY_LABELS) as GameCategory[]).filter((c) => c !== 'board').map((c) => ({ value: c, label: CATEGORY_LABELS[c] })), { value: 'favorites', label: '★ Favourites' }]}
+            options={[{ value: 'all', label: 'All' }, ...(Object.keys(CATEGORY_LABELS) as GameCategory[]).map((c) => ({ value: c, label: CATEGORY_LABELS[c] })), { value: 'favorites', label: '★ Favourites' }]}
           />
           <Segmented label="Players" value={players} onChange={setPlayers} options={[{ value: 0, label: 'Any size' }, { value: 2, label: '2' }, { value: 4, label: '4' }, { value: 8, label: '8+' }]} />
           <label className="ml-auto flex items-center gap-2 text-sm font-semibold text-ink-2">

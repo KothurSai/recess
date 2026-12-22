@@ -28,6 +28,7 @@ export class Matchmaker {
   async join(user: QueueUser, gameId: string) {
     const mod = getGame(gameId);
     if (!mod) throw new Error('That game isn’t available yet');
+    if (mod.meta.privateOnly) throw new Error(`${mod.meta.name} is for friends only — create a private room and share the code`);
     const active = this.rooms.inActiveGame(user.id);
     if (active) throw new Error(`You’re still in a game (room ${active})`);
     this.leave(user.id);

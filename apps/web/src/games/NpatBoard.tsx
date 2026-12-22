@@ -63,7 +63,9 @@ function Sheet({ g, round, me, isPlayer, act, pending, name }: { g: View; round:
     }
   });
   // Drafts survive an accidental refresh mid-round.
-  useEffect(() => sessionStorage.setItem(storageKey, JSON.stringify(answers)), [answers, storageKey]);
+  useEffect(() => {
+    sessionStorage.setItem(storageKey, JSON.stringify(answers));
+  }, [answers, storageKey]);
   const locked = round.locked?.includes(me) ?? false;
   const filled = answers.filter((a) => autoValid(a, round.letter)).length;
   const submit = async (e: React.FormEvent) => {

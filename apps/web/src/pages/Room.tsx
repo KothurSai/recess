@@ -2,7 +2,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import clsx from 'clsx';
-import { getGame, roomCodeSchema, type RoomPlayer, type RoomSnapshot } from '@recess/shared';
+import { getGame, listGameMeta, roomCodeSchema, type RoomPlayer, type RoomSnapshot } from '@recess/shared';
 import { Avatar, Button, Empty, Input, Modal, Spinner } from '@/components/ui';
 import { Doodle, accentClass } from '@/components/Doodle';
 import { GuestForm } from '@/components/GuestForm';
@@ -170,6 +170,7 @@ function Game({ snap, me }: { snap: RoomSnapshot; me: string }) {
   const Board = BOARDS[snap.gameId];
   const act = useRoom((s) => s.act);
   const pending = useRoom((s) => s.pending);
+  const send = useRoom((s) => s.send);
   const meP = snap.players.find((p) => p.id === me);
   const isPlayer = !!meP && !meP.spectator;
   if (!Board) return <p>This game can’t be displayed.</p>;
@@ -177,7 +178,7 @@ function Game({ snap, me }: { snap: RoomSnapshot; me: string }) {
     <div className={clsx(snap.status === 'finished' && 'pointer-events-none opacity-60')}>
       {!isPlayer && snap.status === 'playing' && <p className="mb-4 rounded-xl bg-paper-3 px-4 py-2 text-sm text-ink-2">You’re watching. You’ll be in the next game.</p>}
       <Suspense fallback={<Center><Spinner /></Center>}>
-        <Board game={snap.game as never} snap={snap} me={me} isPlayer={isPlayer} act={act} pending={pending} />
+        <Board game={snap.game as never} snap={snap} me={me} isPlayer={isPlayer} act={act} send={send} pending={pending} />
       </Suspense>
     </div>
   );
@@ -397,7 +398,7 @@ export function ReportModal({ player, code, onClose }: { player: { id: string; d
 }
 
 function GamePicker({ current, onPick, players }: { current: string; onPick(id: string): void; players: number }) {
-  const games = useMemo(() => ['hand-cricket', 'name-place-animal-thing', 'tic-tac-toe', 'dots-and-boxes', 'sos', 'rock-paper-scissors', 'dumb-charades', 'word-chain'].map((id) => getGame(id)!.meta), []);
+  const games = useMemo(() => listGameMeta().slice().sort((a, b) => a.name.localeCompare(b.name)), []);
   return (
     <div className="rounded-2xl border-2 border-rule p-4">
       <label className="mb-2 block font-display text-lg font-bold" htmlFor="game-pick">Game</label>

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
-import { ROADMAP_GAMES, findLine, listGameMeta } from '@recess/shared';
+import { findLine, listGameMeta } from '@recess/shared';
 import { Button, Logo } from '@/components/ui';
 import { GameCover } from '@/components/GameCover';
 import { JoinRoomModal } from '@/components/PlayActions';
@@ -15,7 +15,11 @@ import { play } from '@/lib/sound';
 export default function Landing() {
   const [joinOpen, setJoinOpen] = useState(false);
   const navigate = useNavigate();
-  const games = listGameMeta();
+  const all = listGameMeta();
+  // One shelf of favourites from every corner of the playground; the rest are a click away.
+  const FEATURED = ['hand-cricket', 'ludo', 'carrom', 'name-place-animal-thing', 'kabaddi', 'antakshari', 'guess-the-drawing', 'snake-and-ladder'];
+  const games = FEATURED.map((id) => all.find((g) => g.id === id)).filter((g) => g !== undefined);
+  const others = all.filter((g) => !FEATURED.includes(g.id));
   return (
     <div className="ruled min-h-dvh">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
@@ -63,7 +67,7 @@ export default function Landing() {
             ))}
           </div>
           <p className="mt-4 text-ink-2">
-            Next period: {ROADMAP_GAMES.slice(0, 6).map((g) => g.name).join(', ')} and more.
+            Also on the timetable: {others.slice(0, 8).map((g) => g.name).join(', ')} and {others.length - 8} more.
           </p>
         </section>
 

@@ -49,6 +49,24 @@ Every game is a `GameModule<State, Action, Config>` in `packages/shared`:
 
 **Word Chain**: turn rotates among living players; a timeout costs a life; the turn timer shrinks by 1s each full rotation to a floor; last player standing wins. Words are checked against a ~275k-word list on the server only.
 
+**Snake and Ladder / Ludo / Memory Cards / Paper Football**: turn-based; dice are rolled by the server. Ludo auto-moves when only one token can move, gives bonus rolls for sixes, cuts and reaching home, and voids the turn on three sixes. Memory Cards hides every face-down symbol in `view`; a miss shows both cards to everyone for 1.4s.
+
+**Hangman / 20 Questions**: the secret is redacted for everyone except the player who set it (`masked` is computed server-side). Idle turns cost a life / a question so a game always ends.
+
+**Tambola**: tickets are generated server-side as valid 3×9 housie tickets; each player's `view` contains only their own tickets and never the order of the remaining bag. Claims are checked against called numbers; three false claims block a player.
+
+**Would You Rather / Chinese Whispers / Truth or Dare / Antakshari**: votes and chain contents are hidden until reveal. Whispers runs every chain in parallel; during the peek phase each player's view holds only the line handed to them. Truth or Dare is `privateOnly`: the RoomManager forces its rooms private and matchmaking refuses it. Antakshari lines are judged by the other team (majority), since singing happens out loud.
+
+**Guess the Drawing**: the drawer sends stroke batches (≤48 points, coordinates 0–1000, palette colours only, ink capped per turn) about every 110 ms; batches with the same stroke id are appended. The word is hidden from guessers until they solve it; correct guesses are blanked for people still guessing; hints reveal letters at 50% and 75% of the time (driven by `deadline`).
+
+### Physics shots (Carrom, Goli, Stapoo)
+
+Shots are turn-based. The client sends only intent (`angle`, `power`, start position); the server runs `physics.ts` — a fixed-step (1/240 s) disc simulation with friction, wall bounces, disc–disc collisions and pockets — and stores the resting positions plus a compact replay (about 25 frames listing only discs that moved). Clients interpolate the replay, so everyone sees the same shot. Stapoo's throw adds server-side Gaussian wobble; hops are timed per hop.
+
+### Real-time arena (Kabaddi, Kho Kho, Lagori)
+
+`meta.realtime` games use held-direction input: clients send `{type:'input', dx, dy}` only when the direction changes (throttled to ≤12/s, snapped to 16 directions). The game's `deadline` is always `lastTick + 66 ms`, so the existing room timer ticks it at ~15 Hz; `tick` integrates movement, resolves touches/tags/catches and phase changes, and the RoomManager broadcasts each tick. Clients ease toward the latest positions every animation frame. Snapshots of real-time rooms are persisted every 2 s instead of every 250 ms. There is no client-side prediction, so on high-latency connections (>150 ms) your own movement visibly lags.
+
 ## Multiplayer synchronisation
 
 **Authority.** Clients send intents (`game:action { actionId, action }`); only the server runs `apply`. Winners, scores, turn order, validity and random outcomes are never taken from the client.

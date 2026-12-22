@@ -160,6 +160,8 @@ export class RoomManager {
     const mod = getGame(gameId);
     if (!mod) throw new RoomError('That game isn’t available yet');
     this.ensureFree(user.id);
+    // Some games (Truth or Dare) are only for friends: their rooms are always private.
+    if (mod.meta.privateOnly) isPrivate = true;
     const config = rawConfig === undefined ? mod.defaultConfig : this.parseConfig(mod, rawConfig);
     let code = newRoomCode();
     while (this.rooms.has(code)) code = newRoomCode();
@@ -280,6 +282,7 @@ export class RoomManager {
     if (players > mod.meta.maxPlayers) throw new RoomError(`${mod.meta.name} allows at most ${mod.meta.maxPlayers} players`);
     room.gameId = gameId;
     room.config = mod.defaultConfig;
+    if (mod.meta.privateOnly) room.isPrivate = true;
     this.assignTeams(room);
     this.unready(room);
     this.changed(room);
@@ -745,10 +748,14 @@ export class RoomManager {
     if (this.persistTimers.has(code)) return;
     this.persistTimers.set(
       code,
-      setTimeout(() => {
-        this.persistTimers.delete(code);
-        void this.persistNow(code);
-      }, 250),
+      setTimeout(
+        () => {
+          this.persistTimers.delete(code);
+          void this.persistNow(code);
+        },
+        // Real-time games change 15×/s; snapshot them less often.
+        this.rooms.get(code) && getGame(this.rooms.get(code)!.gameId)?.meta.realtime ? 2000 : 250,
+      ),
     );
   }
 

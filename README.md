@@ -2,9 +2,15 @@
 
 **Your childhood. One more round.**
 
-RECESS brings back the games people played on the last page of their notebooks and in the playground: Hand Cricket, Name Place Animal Thing, Tic Tac Toe, Dots and Boxes, SOS, Rock Paper Scissors, Dumb Charades and Word Chain. Everything is real-time multiplayer: create a room, share a six-letter code, play.
+RECESS brings back the games people played on the last page of their notebooks, at home and in the playground. Everything is real-time multiplayer: create a room, share a six-letter code, play.
 
-- 8 fully playable games on one shared, server-authoritative game engine
+**26 games, all playable:**
+- **Notebook**: Hand Cricket, Name Place Animal Thing, Tic Tac Toe, Dots and Boxes, SOS, Hangman, Paper Football
+- **Board**: Snake and Ladder, Ludo, Memory Cards, Tambola, Carrom
+- **Party**: Rock Paper Scissors, Dumb Charades, Word Chain, Would You Rather, 20 Questions, Chinese Whispers, Truth or Dare (private rooms only), Antakshari, Guess the Drawing
+- **Playground**: Goli (marbles), Stapoo (hopscotch), Kabaddi, Kho Kho, Lagori (real-time, keyboard or on-screen thumbstick)
+
+- One shared, server-authoritative game engine: turn-based, physics-shot and real-time games all run on the server
 - Private rooms with codes and invite links, public rooms, and Quick Play matchmaking
 - Guest mode (no sign-up) plus accounts with email/password and optional Google sign-in
 - Friends, invites, online presence, blocking and reporting
@@ -161,8 +167,9 @@ apps/web/
 
 ## Adding a game
 
-1. Write a module in `packages/shared/src/games/` implementing `GameModule` (see `engine.ts`): `init`, `apply`, `deadline`, `tick`, `removePlayer`, `view`, `activePlayers`, `outcome`.
-2. Register it in `packages/shared/src/registry.ts` (and remove it from `ROADMAP_GAMES`). The fuzz test in `registry.test.ts` covers it automatically.
-3. Add a board component in `apps/web/src/games/` and list it in `BOARDS` and `SETTINGS` in `games/registry.tsx`.
+1. Write a module in `packages/shared/src/games/` implementing `GameModule` (see `engine.ts`): `init`, `apply`, `deadline`, `tick`, `removePlayer`, `view`, `activePlayers`, `outcome`. For shots with physics use `physics.ts` (`simulate` returns compact replay frames); for real-time movement use `arena.ts` and set `meta.realtime`. Set `meta.privateOnly` for games that must never be public or matchmade.
+2. Register it in `packages/shared/src/registry.ts`. The fuzz test in `registry.test.ts` covers it automatically.
+3. Add a board component in `apps/web/src/games/` and list it in `BOARDS` and `SETTINGS` in `games/registry.tsx`. Shared pieces (dice, shot replay, slingshot aiming, thumbstick, position smoothing) are in `games/kit.tsx`.
+4. Add a smoke test to `apps/web/e2e/games.spec.ts`.
 
 The server needs no changes: rooms, timers, validation, persistence and stats work for any registered module.
