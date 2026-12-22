@@ -15,9 +15,10 @@ Limits were checked on 23 Dec 2026. Providers change them, so look at their pric
 ## 1. Put the code on GitHub
 
 1. On github.com choose **New repository**. Name it `recess`, and don't add a README, licence or .gitignore.
-2. Push the code from the project folder:
+2. On Windows, double-click `publish-to-github.bat` (keep `recess-update.zip` beside it) and paste the repository address. Or push from the project folder yourself:
 
    ```bash
+   git branch -M main
    git remote add origin https://github.com/YOUR-NAME/recess.git
    git push -u origin main
    ```
