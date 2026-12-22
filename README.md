@@ -124,12 +124,7 @@ No secrets are committed. Integrations that need credentials (Google, SMTP) are 
 
 ### Free: Render + Neon (`render.yaml` included)
 
-1. Create a free Neon project at neon.com and copy its connection string.
-2. Push this repo to GitHub.
-3. On Render: **New → Blueprint**, pick the repo. Render reads `render.yaml` and asks for `DATABASE_URL`; paste the Neon string.
-4. Wait for the first build (~5–10 min). The game is live at `https://recess-xxxx.onrender.com`.
-
-Free Render services sleep after 15 idle minutes and take about a minute to wake; active games keep them awake. Live rooms are kept in memory, so a game in progress during a redeploy is lost (accounts, stats and history are in Postgres and are safe). Every push to the main branch redeploys automatically.
+Follow **[DEPLOY.md](DEPLOY.md)**: step-by-step setup, how to test the live site, the free limits and troubleshooting. Once it's up, `npm run verify -- https://your-site` plays real games against the public address and checks 13 things.
 
 ### Option A — single service on a paid/always-on host
 
@@ -156,7 +151,7 @@ Create an OAuth client (Web application) in Google Cloud Console, add `${API_URL
 ## Project layout
 
 ```
-packages/shared/      Game engine contract, the 8 game modules, socket protocol, progression rules
+packages/shared/      Game engine contract, the 31 game modules, socket protocol, progression rules
 apps/server/
   src/rooms/          RoomManager — authoritative rooms, timers, reconnection, persistence
   src/realtime/       Socket.IO auth, validation, rate limiting, presence, matchmaking

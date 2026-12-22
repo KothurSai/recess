@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # Single-service image: the API serves the built web app and Socket.IO on one port.
 
 FROM node:22-alpine AS build
@@ -9,12 +8,14 @@ COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 RUN npm ci --no-audit --no-fund
 COPY tsconfig.base.json ./
+COPY scripts scripts
 COPY packages packages
 COPY apps apps
 RUN npm run build && npm prune --omit=dev
 
 FROM node:22-alpine
-ENV NODE_ENV=production PORT=4000 SERVE_WEB_DIST=/app/apps/web/dist
+# Keep the heap well inside small (512 MB) free instances.
+ENV NODE_ENV=production PORT=4000 SERVE_WEB_DIST=/app/apps/web/dist NODE_OPTIONS=--max-old-space-size=384
 WORKDIR /app
 COPY --from=build /app/node_modules node_modules
 COPY --from=build /app/package.json ./

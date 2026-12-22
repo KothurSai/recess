@@ -96,9 +96,15 @@ Rules live in `packages/shared/src/economy.ts` (earning amounts, daily calendar,
 - Reconnecting within the grace period (a new tab, a refresh, a new network) authenticates by cookie, re-attaches via `room:sync`, and receives the full current snapshot.
 - After the grace period they're removed: in a running game `removePlayer` forfeits them (2-player games end; group games continue without them).
 
-**Server restarts.** Each room is written to the ephemeral store as JSON (debounced 250ms, flushed on SIGTERM). On boot, rooms are restored with every player marked disconnected and a fresh grace period, and timers are rescheduled. With Redis this survives deploys; the in-memory store only covers the process lifetime.
+**Server restarts.** Each room is written to the ephemeral store as JSON (debounced 250ms, flushed on SIGTERM). On boot, rooms are restored with every player marked disconnected and a fresh grace period, and timers are rescheduled. With Redis this survives deploys and crashes; the in-memory store only covers the process lifetime.
 
-**Security on the socket.** Handshake requires a valid session cookie. Every event payload is validated with Zod (`clientEvents` in `protocol.ts`), each socket has a token-bucket rate limit (15/s sustained, 30 burst), payloads are capped at 16KB, and room actions check membership, host role and spectator status.
+**Overlapping deploys.** Hosts like Render start the new version before stopping the old one. A Redis key (`lib/handover.ts`, 15s expiry, renewed every 5s) says which process owns the rooms. The new one restores them only once the old one releases the key on SIGTERM, or it expires after a crash. A player who reconnects early gets `SERVER_RESTARTING` and the room page retries.
+
+**Bandwidth.** Socket messages over 256 bytes are compressed with a shared per-connection window, which cuts six-player Kabaddi from about 121 to 2 KB/s per player (`scripts/measure-bandwidth.mjs`). Static files are precompressed at build time.
+
+**First click.** `room:create` and `queue:join` wait up to 20s for the live connection, because they're often clicked before it's up. In-game actions never wait.
+
+**Security on the socket.** Handshake requires a valid session cookie and, from browsers, an allowed `Origin`. Every event payload is validated with Zod (`clientEvents` in `protocol.ts`), each socket has a token-bucket rate limit (15/s sustained, 30 burst), payloads are capped at 16KB, and room actions check membership, host role and spectator status.
 
 ## Persistence and progression
 
@@ -113,7 +119,7 @@ Opaque session tokens (32 random bytes) in an `httpOnly`, `SameSite=Lax` cookie 
 
 ## Scaling
 
-The current deployment model is **one Node instance**. Live rooms, presence and the matchmaking queue live in that process; Redis is used for restart recovery, not for sharing state. A single instance comfortably handles thousands of concurrent rooms because every operation is in-memory and small.
+The current deployment model is **one Node instance**. Live rooms, presence and the matchmaking queue live in that process; Redis is used for restart recovery, not for sharing state. Turn-based rooms are cheap. Real-time rooms are the limit: at 0.1 CPU (Render's free size), 6 four-player Kabaddi rooms held 12 updates/s and 10 rooms dropped to about 10.
 
 To scale horizontally later:
 1. Add `@socket.io/redis-adapter` so emits reach sockets on any node.

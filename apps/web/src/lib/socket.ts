@@ -12,6 +12,8 @@ export function getSocket(): ClientSocket {
     socket = io(API_URL || undefined, {
       withCredentials: true,
       transports: ['websocket', 'polling'],
+      // Without this, a network that blocks WebSockets (some college/office firewalls) never falls back.
+      tryAllTransports: true,
       reconnectionDelay: 500,
       reconnectionDelayMax: 4000,
       autoConnect: false,
@@ -31,14 +33,28 @@ export function disconnectSocket() {
   socket = null;
 }
 
+/** Resolves true once connected, or false after `ms`. Polls, because RealtimeBridge clears all socket listeners. */
+async function whenConnected(s: ClientSocket, ms: number): Promise<boolean> {
+  const end = Date.now() + ms;
+  while (!s.connected && Date.now() < end) await new Promise((r) => setTimeout(r, 100));
+  return s.connected;
+}
+
+/**
+ * Starting a game is often the first click after the page loads, before the live connection is up
+ * (seconds, if the server was asleep). These wait for it. Moves in a game never do: a late move is
+ * worse than a refused one.
+ */
+const WAITS_FOR_CONNECTION: ReadonlySet<ClientEvent> = new Set<ClientEvent>(['room:create', 'queue:join']);
+const CONNECT_WAIT_MS = 20_000;
+
 /** Emit with acknowledgement + timeout. Resolves with the server's Ack. */
-export function emit<T = unknown, E extends ClientEvent = ClientEvent>(event: E, payload?: ClientPayload<E>, timeoutMs = 8000): Promise<Ack<T>> {
+export async function emit<T = unknown, E extends ClientEvent = ClientEvent>(event: E, payload?: ClientPayload<E>, timeoutMs = 8000): Promise<Ack<T>> {
   const s = getSocket();
+  if (!s.connected && !(WAITS_FOR_CONNECTION.has(event) && (await whenConnected(s, CONNECT_WAIT_MS)))) {
+    return { ok: false, error: 'You’re offline — reconnecting…' };
+  }
   return new Promise((resolve) => {
-    if (!s.connected) {
-      resolve({ ok: false, error: 'You’re offline — reconnecting…' });
-      return;
-    }
     s.timeout(timeoutMs).emit(event, payload ?? {}, (err: Error | null, res: Ack<T>) => {
       resolve(err ? { ok: false, error: 'The server took too long to answer. Try again.' } : res);
     });

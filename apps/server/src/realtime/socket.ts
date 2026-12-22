@@ -1,7 +1,7 @@
 import type { Server as HttpServer } from 'node:http';
 import { Server, type Socket } from 'socket.io';
 import { fastifyCookie } from '@fastify/cookie';
-import { GameError, clientEvents, type Ack, type ClientEvent, type Cosmetics, type ServerToClient } from '@recess/shared';
+import { GameError, clientEvents, type Ack, type ClientEvent, type Cosmetics, type ServerToClient, SERVER_RESTARTING } from '@recess/shared';
 import { webOrigins } from '../config.js';
 import { SESSION_COOKIE, type Deps } from '../context.js';
 import { RoomError, RoomManager } from '../rooms/RoomManager.js';
@@ -37,6 +37,15 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
   const { db, cfg, log } = deps;
   const io: IO = new Server(httpServer, {
     cors: { origin: webOrigins(cfg), credentials: true },
+    // CORS headers don't restrict WebSocket handshakes, so check the browser's Origin here too.
+    allowRequest: (req, done) => {
+      const origin = req.headers.origin;
+      done(null, !origin || webOrigins(cfg).includes(origin) || origin === cfg.API_URL);
+    },
+    // Consecutive snapshots are nearly identical, so a shared compression window shrinks real-time
+    // games by ~90%. Hosts count WebSocket traffic as bandwidth (Render free: 5 GB a month).
+    perMessageDeflate: { threshold: 256, zlibDeflateOptions: { level: 1, memLevel: 7, windowBits: 14 } },
+    httpCompression: { threshold: 1024 },
     maxHttpBufferSize: 16_000,
     pingInterval: 20_000,
     pingTimeout: 20_000,
@@ -160,6 +169,11 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
     });
     on('room:join', async ({ code }) => {
       matchmaker.leave(user.id);
+      // Mid-deploy, this room may still be with the previous server instance.
+      if (!rooms.has(code) && !deps.handover?.ready) {
+        await deps.handover?.wait(6000);
+        if (!rooms.has(code) && !deps.handover?.ready) throw new RoomError(SERVER_RESTARTING);
+      }
       await rooms.join(me, code);
       return { code };
     });

@@ -74,6 +74,7 @@ export async function createStore(url: string | undefined, log: { warn(msg: stri
     return new MemoryStore();
   }
   const redis = new Redis(url, { maxRetriesPerRequest: 2, lazyConnect: true });
+  redis.on('error', (e) => log.warn(`Redis: ${e.message}`)); // it reconnects by itself
   try {
     await redis.connect();
     await redis.ping();

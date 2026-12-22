@@ -43,6 +43,8 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
   const { db, cfg } = deps;
   const authMax = cfg.AUTH_RATE_LIMIT ?? (cfg.NODE_ENV === 'production' ? 10 : cfg.NODE_ENV === 'test' ? 1000 : 200);
   const strict = { config: { rateLimit: { max: authMax, timeWindow: '1 minute' } } };
+  // Guests have no password to guess, and a whole classroom may join at once from one Wi-Fi.
+  const guestLimit = { config: { rateLimit: { max: Math.max(authMax, 60), timeWindow: '1 minute' } } };
 
   const signIn = async (req: FastifyRequest, reply: FastifyReply, userId: string) => {
     // Rotate: drop the old session (e.g. guest → account) before issuing a new one.
@@ -55,7 +57,7 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
 
   app.get('/api/auth/me', async (req) => ({ user: req.user ? await toAuthUser(db, req.user) : null }));
 
-  app.post('/api/auth/guest', strict, async (req, reply) => {
+  app.post('/api/auth/guest', guestLimit, async (req, reply) => {
     const body = parse(z.object({ displayName, avatar: z.string().optional(), ageConfirmed }), req.body);
     if (containsProfanity(body.displayName)) throw badRequest('Please pick a friendlier name');
     if (req.user) return { user: await toAuthUser(db, req.user) };

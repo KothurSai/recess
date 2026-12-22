@@ -2,7 +2,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import clsx from 'clsx';
-import { REACTIONS, STAKE_OPTIONS, getGame, listGameMeta, roomCodeSchema, shopItem, type RoomPlayer, type RoomSnapshot } from '@recess/shared';
+import { REACTIONS, SERVER_RESTARTING, STAKE_OPTIONS, getGame, listGameMeta, roomCodeSchema, shopItem, type RoomPlayer, type RoomSnapshot } from '@recess/shared';
 import { Avatar, Button, Empty, Input, Modal, PlayerName, Spinner } from '@/components/ui';
 import { CoinIcon, CountUp } from '@/components/Coins';
 import { Celebration, type CelebrationStyle } from '@/components/Celebration';
@@ -55,10 +55,21 @@ function RoomInner({ code, me }: { code: string; me: string }) {
   useEffect(() => {
     if (!connected || joined.current) return;
     joined.current = true;
-    void emit('room:join', { code }).then((r) => {
-      if (!r.ok) setError(r.error);
-      else play('join');
-    });
+    let stop = false;
+    let tries = 0;
+    const join = () =>
+      void emit('room:join', { code }).then((r) => {
+        if (stop) return;
+        if (r.ok) play('join');
+        // A new version is being deployed: the room arrives once the old server hands it over.
+        else if (r.error === SERVER_RESTARTING && tries++ < 20) setTimeout(() => !stop && join(), 2000);
+        else setError(r.error);
+      });
+    join();
+    return () => {
+      stop = true;
+      joined.current = false;
+    };
   }, [connected, code]);
   // A reconnect re-runs the join so refreshes / network drops land back in the room.
   useEffect(() => {

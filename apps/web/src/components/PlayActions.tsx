@@ -89,8 +89,11 @@ export function CreateRoomModal({ open, onClose, initial }: { open: boolean; onC
 export function QuickPlayModal({ open, onClose }: { open: boolean; onClose(): void }) {
   const queue = useRoom((s) => s.queue);
   const toast = useUi((s) => s.toast);
+  const [joining, setJoining] = useState<string | null>(null);
   const join = async (gameId: string) => {
+    setJoining(gameId);
     const r = await emit<{ matched: string | null }>('queue:join', { gameId });
+    setJoining(null);
     if (!r.ok) toast({ title: r.error, tone: 'bad' });
   };
   const cancel = async () => {
@@ -112,9 +115,9 @@ export function QuickPlayModal({ open, onClose }: { open: boolean; onClose(): vo
         <div className="space-y-2">
           <p className="mb-3 text-ink-2">Pick a game and we’ll pair you with the next player looking for one.</p>
           {listGameMeta().map((g) => (
-            <button key={g.id} onClick={() => void join(g.id)} className="flex w-full items-center justify-between rounded-xl border-2 border-rule bg-paper-2 px-4 py-3 text-left font-semibold hover:border-ink">
+            <button key={g.id} disabled={!!joining} aria-busy={joining === g.id} className="flex w-full items-center justify-between rounded-xl border-2 border-rule bg-paper-2 px-4 py-3 text-left font-semibold hover:border-ink">
               {g.name}
-              <span className="text-sm font-normal text-ink-3">~{g.avgMinutes} min</span>
+              {joining === g.id ? <Spinner className="size-4" /> : <span className="text-sm font-normal text-ink-3">~{g.avgMinutes} min</span>}
             </button>
           ))}
         </div>

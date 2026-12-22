@@ -2,6 +2,9 @@ import { z } from 'zod';
 import type { GameOutcome } from './engine.js';
 import type { Cosmetics, MatchReward } from './economy.js';
 
+/** Sent when a room can't be opened yet because a new server version is taking over; clients retry. */
+export const SERVER_RESTARTING = 'RECESS is updating — reconnecting you in a moment';
+
 /** Quick reactions players can float over the board. */
 export const REACTIONS = ['😂', '🔥', '👏', '😱', '😭', '🤯', '👀', '🎉'] as const;
 

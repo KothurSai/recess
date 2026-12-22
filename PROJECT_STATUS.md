@@ -11,9 +11,11 @@ _Last updated: 23 Dec 2026_
 | Suite | Command | Result |
 | --- | --- | --- |
 | Engine unit + fuzz tests | `npm test -w @recess/shared` | **144 passed** |
-| Backend integration + Socket.IO multiplayer + economy | `npm test -w @recess/server` | **30 passed** |
-| Browser E2E (Playwright, Chrome) | `npm run test:e2e` | **33 passed** (7 core flows, 23 per-game smoke tests, shop, friendly stakes, phone fit) |
-| Production-mode E2E (built site, strict CSP) | `E2E_BASE_URL=… npm run test:e2e` | core flows, Skribbl, Carrom, Kabaddi, Wordle, shop and stakes pass |
+| Backend integration + Socket.IO multiplayer + economy | `npm test -w @recess/server` | **34 passed** (includes deploy hand-over, crash takeover, origin refusal) |
+| Browser E2E (Playwright, Chrome) | `npm run test:e2e` | **34 passed** (8 core flows, 23 per-game smoke tests, shop, friendly stakes, phone fit) |
+| Production-mode E2E (HTTPS, 0.1 CPU / 512 MB container) | `E2E_BASE_URL=… npm run test:e2e` | **34 passed** |
+| Public-address check, same container | `npm run verify -- https://site` | **13 of 13 passed** |
+| Replacing / killing the server mid-game | two containers | game continued and saved both times |
 | Dependency audit (production) | `npm audit --omit=dev` | **0 vulnerabilities** |
 | Strict TypeScript, all packages | `npm run typecheck` | clean |
 | Production builds | `npm run build` | clean |
@@ -108,7 +110,9 @@ Manually reviewed in a browser via screenshots: landing (light, dark, mobile), h
 
 ## In progress
 
-Nothing half-finished is shipped. Items below are not started.
+**Public deployment: prepared, not done.** The configuration and guide (`DEPLOY.md`) are ready and tested in a container with Render's free limits, but the site has not been deployed to Render. `docker build` itself hasn't been run either (Docker Hub was unreachable here); its steps were run by hand. It counts as deployed once `npm run verify` passes against the public address.
+
+Nothing else half-finished is shipped. Items below are not started.
 
 ## Pending (next development tasks, in suggested order)
 

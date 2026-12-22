@@ -43,7 +43,16 @@ export default function TypeRacerBoard({ game: g, snap, me, isPlayer, send }: Bo
   const [idx, setIdx] = useState(r?.progress ?? 0);
   const [text, setText] = useState('');
   const input = useRef<HTMLInputElement>(null);
-  const racing = g.phase !== 'done' && serverNow() >= g.startAt - 50;
+  // Goes green on this device's own timer, so a late "race started" update can't hold the box shut.
+  const [green, setGreen] = useState(serverNow() >= g.startAt);
+  useEffect(() => {
+    const wait = g.startAt - serverNow();
+    setGreen(wait <= 0);
+    if (wait <= 0) return;
+    const t = setTimeout(() => setGreen(true), wait);
+    return () => clearTimeout(t);
+  }, [g.startAt]);
+  const racing = g.phase !== 'done' && green;
   const finished = !!r?.finishedAt;
   // The server is the authority on progress; never fall behind it.
   useEffect(() => {
@@ -55,15 +64,13 @@ export default function TypeRacerBoard({ game: g, snap, me, isPlayer, send }: Bo
     const t = setTimeout(() => {
       setIdx(r.progress);
       setText('');
-    }, 1500);
+    }, 4000); // long enough for a slow mobile connection to answer
     return () => clearTimeout(t);
   }, [idx, r?.progress]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Focus only once the box is enabled: focusing a disabled input silently does nothing.
   useEffect(() => {
-    if (isPlayer && !finished) {
-      const t = setTimeout(() => input.current?.focus(), Math.max(0, g.startAt - serverNow()));
-      return () => clearTimeout(t);
-    }
-  }, [g.startAt, isPlayer, finished]);
+    if (isPlayer && racing && !finished) input.current?.focus();
+  }, [isPlayer, racing, finished]);
 
   const word = g.words[idx] ?? '';
   const last = idx === g.words.length - 1;

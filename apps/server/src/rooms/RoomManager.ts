@@ -485,7 +485,10 @@ export class RoomManager {
     seen.push(actionId);
     if (seen.length > 64) seen.shift();
     room.seenActions.set(userId, seen);
-    this.afterGameChange(room);
+    // Real-time steering changes nothing visible until the next server tick (≤66 ms), which
+    // broadcasts anyway; sending it twice would only burn bandwidth.
+    const steering = mod.meta.realtime && (action as { type?: string }).type === 'input';
+    this.afterGameChange(room, !steering);
     return { duplicate: false };
   }
 
@@ -532,7 +535,7 @@ export class RoomManager {
 
   // ── Persistence / recovery ────────────────────────────────────────────────
 
-  async restore(): Promise<number> {
+  async restore(isOnline: (userId: string) => boolean = () => false): Promise<number> {
     const keys = await this.store.keys('room:');
     let n = 0;
     for (const key of keys) {
@@ -557,11 +560,28 @@ export class RoomManager {
           graceTimers: new Map(),
         };
         this.rooms.set(room.code, room);
+        const moved: string[] = [];
         for (const id of room.members.keys()) {
+          // Joined a different room here while the previous instance was handing over.
+          if (this.userRoom.has(id)) {
+            moved.push(id);
+            continue;
+          }
           this.userRoom.set(id, room.code);
           room.graceTimers.set(id, setTimeout(() => this.leave(id, 'timeout'), this.opts.graceMs));
         }
+        for (const id of moved) {
+          this.forfeit(room, id);
+          room.members.delete(id);
+          if (room.hostId === id) this.pickNewHost(room);
+        }
+        if (room.members.size === 0) {
+          this.close(room, 'Everyone left');
+          continue;
+        }
         this.scheduleTick(room);
+        // Players whose socket reconnected before the rooms did.
+        for (const id of [...room.members.keys()]) if (isOnline(id)) this.setConnected(id, true);
         n++;
       } catch (e) {
         this.opts.log?.warn({ key, err: (e as Error).message }, 'failed to restore room');

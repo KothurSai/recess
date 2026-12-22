@@ -15,11 +15,13 @@
     "test:e2e": "npm run test:e2e -w @recess/web",
     "db:migrate": "npm run db:migrate -w @recess/server",
     "db:generate": "npm run db:generate -w @recess/server",
-    "start": "node apps/server/dist/index.js"
+    "start": "node apps/server/dist/index.js",
+    "verify": "node scripts/verify-deploy.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",
-    "typescript": "^5.7.3"
+    "typescript": "^5.7.3",
+    "socket.io-client": "^4.8.1"
   },
   "engines": {
     "node": ">=20"

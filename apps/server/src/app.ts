@@ -1,4 +1,4 @@
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
@@ -13,6 +13,8 @@ import { SESSION_COOKIE, type Deps } from './context.js';
 import { createDb } from './db/client.js';
 import { migrateAndSeedReference } from './db/migrate.js';
 import { HttpError } from './lib/errors.js';
+import { clientIp } from './lib/client-ip.js';
+import { Handover } from './lib/handover.js';
 import { createMailer } from './lib/mailer.js';
 import { createStore, type EphemeralStore } from './lib/store.js';
 import { loadDictionary } from './lib/dictionary.js';
@@ -83,7 +85,14 @@ export async function buildApp(cfg: Config, opts: { store?: EphemeralStore; migr
   await app.register(compress, { global: true, threshold: 1024, encodings: ['br', 'gzip'] });
   await app.register(cors, { origin: webOrigins(cfg), credentials: true, methods: ['GET', 'POST', 'PATCH', 'DELETE'] });
   await app.register(cookie);
-  await app.register(rateLimit, { max: cfg.NODE_ENV === 'test' ? 10_000 : 300, timeWindow: '1 minute' });
+  // Per visitor IP, API only: a class or hostel often shares one public IP, and every page load
+  // fetches a few dozen static files, which must not eat into the limit.
+  await app.register(rateLimit, {
+    max: cfg.NODE_ENV === 'test' ? 10_000 : 1000,
+    timeWindow: '1 minute',
+    allowList: (req) => !req.url.startsWith('/api/') || req.url.startsWith('/api/health'),
+    keyGenerator: clientIp,
+  });
 
   // CSRF defence for cookie-authenticated, state-changing requests: require a
   // JSON body/content-type (not sendable by plain HTML forms) and a known Origin.
@@ -111,20 +120,30 @@ export async function buildApp(cfg: Config, opts: { store?: EphemeralStore; migr
   });
 
   const rt = createRealtime(app.server, deps);
-  const restored = await rt.rooms.restore();
-  if (restored) app.log.info(`restored ${restored} live room(s) from ${store.kind} store`);
   // Stakes held for games that no longer exist (e.g. the room's snapshot expired) go back to players.
   const sweepStakes = () =>
     refundOrphanStakes(db, rt.rooms.liveRoundKeys())
       .then((n) => n && app.log.info(`refunded ${n} orphaned stake round(s)`))
       .catch((e: Error) => app.log.error({ err: e.message }, 'stake sweep failed'));
-  void sweepStakes();
-  const sweepTimer = setInterval(sweepStakes, 10 * 60_000);
-  sweepTimer.unref();
+  const handover = new Handover(
+    store,
+    async () => {
+      const restored = await rt.rooms.restore((id) => rt.presence.isOnline(id));
+      if (restored) app.log.info(`restored ${restored} live room(s) from ${store.kind} store`);
+      void sweepStakes();
+    },
+    app.log,
+  );
+  deps.handover = handover;
+  await handover.start();
 
-  app.get('/api/health', async () => {
+  // Liveness, polled every few seconds by the host. It must not touch the database: serverless
+  // Postgres (Neon) only stops using its free compute hours when nothing queries it.
+  app.get('/api/health', async () => ({ ok: true, store: store.kind, ready: handover.ready, ...rt.rooms.stats(), online: rt.presence.count() }));
+  // Full check including the database, for people and deploy scripts.
+  app.get('/api/health/deep', async () => {
     await db.execute(sql`select 1`);
-    return { ok: true, store: store.kind, ...rt.rooms.stats(), online: rt.presence.count() };
+    return { ok: true, database: 'ok', store: store.kind, ready: handover.ready };
   });
   authRoutes(app, deps);
   socialRoutes(app, deps, rt);
@@ -135,25 +154,34 @@ export async function buildApp(cfg: Config, opts: { store?: EphemeralStore; migr
   if (cfg.SERVE_WEB_DIST) {
     const root = path.resolve(cfg.SERVE_WEB_DIST);
     if (fs.existsSync(path.join(root, 'index.html'))) {
+      // Link previews (WhatsApp, Discord…) need absolute image URLs, which are only known at run time.
+      const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8').replace('content="/og-image.png"', `content="${webOrigins(cfg)[0]}/og-image.png"`);
+      const sendIndex = (reply: FastifyReply) => reply.header('cache-control', 'no-cache').type('text/html; charset=utf-8').send(html);
+      app.get('/', (_req, reply) => sendIndex(reply));
       await app.register(fastifyStatic, {
         root,
+        index: false,
         wildcard: false,
         cacheControl: false,
+        // .br/.gz files are made at build time; compressing per request is slow on a 0.1-CPU host.
+        preCompressed: true,
         // Vite fingerprints everything in /assets, so it can be cached forever; other files briefly.
         setHeaders(res, filePath) {
           const p = filePath.replaceAll('\\', '/');
           if (p.includes('/assets/')) res.header('cache-control', 'public, max-age=31536000, immutable');
-          else if (p.endsWith('index.html')) res.header('cache-control', 'no-cache');
           else res.header('cache-control', 'public, max-age=3600');
         },
       });
       app.setNotFoundHandler((req, reply) =>
-        req.url.startsWith('/api/') ? reply.code(404).send({ error: 'Not found' }) : reply.header('cache-control', 'no-cache').type('text/html').sendFile('index.html'),
+        req.url.startsWith('/api/') ? reply.code(404).send({ error: 'Not found' }) : sendIndex(reply),
       );
     } else app.log.warn(`SERVE_WEB_DIST set but ${root}/index.html not found`);
   }
 
-  const housekeeping = setInterval(() => void cleanup(db).catch((e) => app.log.warn({ err: e.message }, 'cleanup failed')), 3600_000);
+  const housekeeping = setInterval(() => {
+    void cleanup(db).catch((e) => app.log.warn({ err: e.message }, 'cleanup failed'));
+    if (handover.ready) void sweepStakes();
+  }, 3600_000);
   housekeeping.unref();
 
   return {
@@ -166,6 +194,7 @@ export async function buildApp(cfg: Config, opts: { store?: EphemeralStore; migr
       await new Promise<void>((r) => rt.io.close(() => r()));
       await rt.rooms.flush();
       rt.rooms.shutdown();
+      await handover.release();
       await app.close();
       await store.close();
       await handle.close();

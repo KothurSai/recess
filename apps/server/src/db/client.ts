@@ -35,7 +35,7 @@ export async function createDb(url: string, max = 10): Promise<DbHandle> {
       close: () => client.close(),
     };
   }
-  const pool = new pg.Pool({ connectionString: stripUnsupportedParams(url), max, idleTimeoutMillis: 30_000 });
+  const pool = new pg.Pool({ connectionString: stripUnsupportedParams(url), max, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 15_000 });
   pool.on('error', (err) => console.error('[db] idle client error', err.message));
   const db = drizzle(pool, { schema });
   return { db, kind: 'postgres', migrate: (folder) => pgMigrate(db, { migrationsFolder: folder }), close: () => pool.end() };

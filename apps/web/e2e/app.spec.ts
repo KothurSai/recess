@@ -140,3 +140,24 @@ test('pages fit a phone screen without horizontal scrolling', async ({ browser }
     expect(overflow, `${path} overflows by ${overflow}px`).toBeLessThanOrEqual(1);
   }
 });
+
+test('creating a room before the live connection is up waits for it', async ({ page }) => {
+  await guest(page, 'Early');
+  let release = () => {};
+  const gate = new Promise<void>((r) => (release = r));
+  // Hold back every way of connecting, as a waking server would.
+  await page.routeWebSocket(/socket\.io/, async (ws) => {
+    await gate;
+    ws.connectToServer();
+  });
+  await page.route(/\/socket\.io\//, async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await page.goto('/games/tic-tac-toe');
+  await page.getByRole('button', { name: 'Create a room' }).click();
+  await page.waitForTimeout(1500);
+  await expect(page.getByText(/You’re offline/)).toHaveCount(0);
+  release();
+  await page.waitForURL('**/r/*', { timeout: 30_000 });
+});

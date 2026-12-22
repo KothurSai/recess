@@ -349,6 +349,8 @@ test('type racer: typing the whole passage finishes the race', async ({ browser 
   const p = ps[0]!;
   const passage = (await p.getByLabel('Passage').innerText()).replace(/\s+/g, ' ').trim();
   await expect(p.getByPlaceholder('Type here…')).toBeEnabled({ timeout: 8000 });
+  // Nobody should have to click the box after the lights go green.
+  await expect(p.getByPlaceholder('Type here…')).toBeFocused();
   await shot(p, 'type-racer-start');
   // ~180 WPM: fast, but human. (The server rejects bot-like speeds.)
   for (const w of passage.split(' ')) await p.keyboard.type(`${w} `, { delay: 62 });

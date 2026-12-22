@@ -323,7 +323,8 @@ describe('new games', () => {
     expect((await raider.emit('game:action', { actionId: aid(), action: { type: 'input', dx: dir, dy: 0 } })).ok).toBe(true);
     // The server moves the raider on its own ticks — no further input needed.
     const moved = await pa.waitFor((x) => Math.abs((x.game as typeof g).players[raider.id]!.x - x0) > 100, 4000);
-    expect(moved.version).toBeGreaterThan(raid.version + 5);
+    // Steering itself is not broadcast; each server tick is (100 units takes about 5 ticks).
+    expect(moved.version).toBeGreaterThan(raid.version + 3);
     expect(await raider.emit('game:action', { actionId: aid(), action: { type: 'input', dx: 5, dy: 0 } })).toMatchObject({ ok: false });
     close(pa, pb);
   });
