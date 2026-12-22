@@ -4,6 +4,8 @@ import { Suspense, type ReactNode } from 'react';
 import { useMe } from '@/stores/auth';
 import { useRoom } from '@/stores/room';
 import { Avatar, Logo, Spinner } from './ui';
+import { CoinPill } from './Coins';
+import { useWallet } from '@/lib/economy';
 import { ThemeToggle } from './ThemeToggle';
 import { NotificationsBell } from './NotificationsBell';
 
@@ -12,6 +14,7 @@ const Icon = {
   games: <path d="M4 6h7v7H4zM13 6h7v7h-7zM4 15h7v5H4zM13 15h7v5h-7z" />,
   trophy: <path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8" />,
   friends: <path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 5.5a3 3 0 0 1 0 5.6M18 14c2 .8 3 3 3 6" />,
+  shop: <path d="M4 9h16l-1.5 11h-13zM4 9l2-5h12l2 5M9 13v3M15 13v3M4 9c0 1.5 1.3 2.5 2.7 2.5S9.3 10.5 9.3 9c0 1.5 1.2 2.5 2.7 2.5S14.7 10.5 14.7 9c0 1.5 1.3 2.5 2.6 2.5S20 10.5 20 9" />,
 };
 
 function NavIcon({ d }: { d: ReactNode }) {
@@ -25,6 +28,7 @@ function NavIcon({ d }: { d: ReactNode }) {
 const links = [
   { to: '/home', label: 'Home', icon: Icon.home, auth: true },
   { to: '/games', label: 'Games', icon: Icon.games },
+  { to: '/shop', label: 'Shop', icon: Icon.shop },
   { to: '/leaderboards', label: 'Ranks', icon: Icon.trophy },
   { to: '/friends', label: 'Friends', icon: Icon.friends, auth: true },
 ];
@@ -40,6 +44,7 @@ export function Layout() {
   const snap = useRoom((s) => s.snap);
   const activeCode = snap && snap.status !== 'lobby' && !inRoom ? snap.code : null;
   const visible = links.filter((l) => !l.auth || user);
+  const { data: wallet } = useWallet();
 
   return (
     <div className="ruled min-h-dvh">
@@ -69,10 +74,15 @@ export function Layout() {
           ))}
         </nav>
         <div className="flex flex-col items-center gap-3">
+          {wallet && (
+            <Link to="/shop" aria-label={`${wallet.balance} coins — open the shop`} className="rounded-full">
+              <CoinPill balance={wallet.balance} size="sm" />
+            </Link>
+          )}
           <ThemeToggle />
           {user ? (
             <Link to={`/u/${user.username}`} aria-label="Your profile" className="rounded-full">
-              <Avatar avatar={user.avatar} size={44} />
+              <Avatar avatar={user.avatar} size={44} frame={wallet?.equipped.frame} />
             </Link>
           ) : (
             <Link to="/login" className="text-sm font-semibold underline decoration-2 underline-offset-4">
@@ -88,11 +98,16 @@ export function Layout() {
           <Logo className="text-xl" />
         </Link>
         <div className="flex items-center gap-1">
+          {wallet && (
+            <Link to="/shop" aria-label={`${wallet.balance} coins — open the shop`} className="mr-1">
+              <CoinPill balance={wallet.balance} size="sm" />
+            </Link>
+          )}
           {user && <NotificationsBell />}
           <ThemeToggle />
           {user ? (
             <Link to={`/u/${user.username}`} aria-label="Your profile" className="ml-1">
-              <Avatar avatar={user.avatar} size={34} />
+              <Avatar avatar={user.avatar} size={34} frame={wallet?.equipped.frame} />
             </Link>
           ) : (
             <Link to="/login" className="ml-2 font-semibold">
@@ -102,7 +117,7 @@ export function Layout() {
         </div>
       </header>
 
-      <div className="hidden lg:fixed lg:right-6 lg:top-5 lg:z-30 lg:block">{user && <NotificationsBell />}</div>
+      {!inRoom && <div className="hidden lg:fixed lg:right-6 lg:top-5 lg:z-30 lg:block">{user && <NotificationsBell />}</div>}
 
       <main id="main" className={clsx('mx-auto w-full max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:pb-16 lg:pl-32 lg:pt-10', inRoom && 'max-w-7xl')}>
         {activeCode && (

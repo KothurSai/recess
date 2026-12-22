@@ -1,7 +1,8 @@
 import clsx from 'clsx';
 import type { ReactNode } from 'react';
 import type { RoomPlayer, RoomSnapshot } from '@recess/shared';
-import { Avatar, Countdown } from '@/components/ui';
+import { Avatar, Countdown, PlayerName } from '@/components/ui';
+import { motion } from 'framer-motion';
 
 export interface BoardProps<G = unknown> {
   game: G;
@@ -47,13 +48,18 @@ export function PlayerStrip({
               p && !p.connected && 'opacity-60',
             )}
           >
-            <Avatar avatar={p?.avatar ?? 'ghost'} size={30} />
+            <Avatar avatar={p?.avatar ?? 'ghost'} size={30} frame={p?.cosmetics?.frame} />
             <span className="max-w-[9rem] truncate font-semibold">
-              {p?.displayName ?? 'Left'}
+              <PlayerName name={p?.displayName ?? 'Left'} colour={active ? null : p?.cosmetics?.nameColour} />
               {id === me && <span className="font-normal opacity-70"> (you)</span>}
             </span>
             {colors?.[id] && <span className={clsx('size-3 rounded-full', colors[id])} aria-hidden />}
-            {scores?.[id] !== undefined && <span className="font-hand text-2xl font-bold leading-none">{scores[id]}</span>}
+            {scores?.[id] !== undefined && (
+              // Scores pop when they change.
+              <motion.span key={String(scores[id])} initial={{ scale: 1.6, rotate: -8 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 500, damping: 14 }} className="inline-block font-hand text-2xl font-bold leading-none">
+                {scores[id]}
+              </motion.span>
+            )}
             {extra?.(id)}
             {p && !p.connected && <span className="text-xs font-semibold text-bad">offline</span>}
           </li>
@@ -69,9 +75,15 @@ export function TurnBanner({ snap, me, yourTurn, waitingFor, total, children }: 
   const names = snap.activePlayers.map((id) => playerById(snap, id)?.displayName ?? 'Player');
   return (
     <div className="flex flex-wrap items-center justify-between gap-3" aria-live="polite">
-      <p className="font-display text-xl font-bold sm:text-2xl">
+      <motion.p
+        key={mine ? 'mine' : 'theirs'}
+        initial={mine ? { x: -12, opacity: 0, rotate: -1.5 } : { opacity: 0 }}
+        animate={{ x: 0, opacity: 1, rotate: 0 }}
+        transition={{ type: 'spring', stiffness: 380, damping: 20 }}
+        className="font-display text-xl font-bold sm:text-2xl"
+      >
         {mine ? <span className="hl">{yourTurn}</span> : waitingFor ?? (names.length ? `Waiting for ${names.join(' and ')}…` : '')}
-      </p>
+      </motion.p>
       <div className="flex items-center gap-3">
         {children}
         <Countdown deadline={snap.deadline} total={total} />

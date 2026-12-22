@@ -219,6 +219,40 @@ const art: Record<string, ReactElement> = {
       <path d="M30 26c6 3 10 8 12 12" strokeWidth="2" strokeDasharray="2 4" />
     </g>
   ),
+  'connect-four': (
+    <g {...S}>
+      <rect x="12" y="20" width="76" height="66" rx="8" />
+      {[0, 1, 2, 3].flatMap((r) => [0, 1, 2, 3, 4].map((c) => <circle key={`${r}${c}`} cx={22 + c * 14} cy={32 + r * 14} r="5" />))}
+      <circle cx="36" cy="74" r="5" fill="currentColor" stroke="none" /><circle cx="50" cy="60" r="5" fill="currentColor" stroke="none" /><circle cx="64" cy="46" r="5" fill="currentColor" stroke="none" /><circle cx="78" cy="32" r="5" fill="currentColor" stroke="none" />
+      <path d="M50 4v10M45 9l5 5 5-5" />
+    </g>
+  ),
+  'type-racer': (
+    <g {...S}>
+      <path d="M14 62h10l6-12h28l10 12h10a4 4 0 0 1 4 4v6H12v-6a4 4 0 0 1 2-4Z" />
+      <circle cx="30" cy="74" r="7" /><circle cx="70" cy="74" r="7" />
+      <path d="M6 40h18M2 50h14M10 30h12" strokeWidth="2.4" />
+    </g>
+  ),
+  'typing-test': (
+    <g {...S}>
+      <rect x="8" y="34" width="84" height="42" rx="6" />
+      {[0, 1, 2].flatMap((r) => Array.from({ length: 7 - r }, (_, c) => <rect key={`${r}${c}`} x={16 + c * 10 + r * 5} y={42 + r * 9} width="7" height="6" rx="1.5" strokeWidth="2" />))}
+      <circle cx="74" cy="18" r="11" /><path d="M74 12v6l4 3" />
+    </g>
+  ),
+  'wordle-race': (
+    <g {...S}>
+      {[0, 1, 2].flatMap((r) => [0, 1, 2, 3, 4].map((c) => <rect key={`${r}${c}`} x={12 + c * 16} y={22 + r * 18} width="13" height="13" rx="2" fill={r === 2 ? 'currentColor' : 'none'} />))}
+      <path d="M14 84h72" strokeDasharray="4 5" />
+    </g>
+  ),
+  'sequence-memory': (
+    <g {...S}>
+      {[0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => <rect key={`${r}${c}`} x={16 + c * 24} y={16 + r * 24} width="19" height="19" rx="4" fill={(r === 0 && c === 1) || (r === 2 && c === 0) ? 'currentColor' : 'none'} />))}
+      <path d="M48 26 26 74" strokeDasharray="3 5" strokeWidth="2" />
+    </g>
+  ),
 };
 
 const roadmapArt = (

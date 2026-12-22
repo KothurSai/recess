@@ -57,6 +57,7 @@ export class Client {
   }
   get = <T = Record<string, unknown>>(p: string) => this.req<T>('GET', p);
   post = <T = Record<string, unknown>>(p: string, b: unknown = {}) => this.req<T>('POST', p, b);
+  patch = <T = Record<string, unknown>>(p: string, b: unknown = {}) => this.req<T>('PATCH', p, b);
 }
 
 let n = 0;

@@ -164,3 +164,40 @@ body {
 
 .scrollbar-none { scrollbar-width: none; }
 .scrollbar-none::-webkit-scrollbar { display: none; }
+
+/* ── Shop cosmetics ────────────────────────────────────────────────────────── */
+.frame::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 999px;
+  z-index: -1;
+}
+.frame { isolation: isolate; }
+.frame-gold::before { background: conic-gradient(#c99a2e, #f5d77a, #c99a2e, #fff4c2, #c99a2e); box-shadow: 0 0 10px #f5c84299; }
+.frame-chalk::before { inset: -5px; background: transparent; border: 3px dashed var(--ink-3); }
+.frame-rainbow::before { background: conic-gradient(#ef6461, #f2894a, #f5c842, #3fae7a, #4f7cff, #8c6cf0, #ef6461); animation: frame-spin 4s linear infinite; }
+.frame-flame::before { inset: -5px; background: conic-gradient(from 180deg, #ffcf5c, #ff7a2f, #e5342b, #ff7a2f, #ffcf5c); animation: frame-flicker 1.2s ease-in-out infinite alternate; }
+.frame-neon::before { background: #31e7ff; box-shadow: 0 0 6px #31e7ff, 0 0 16px #31e7ffaa; animation: frame-pulse 1.6s ease-in-out infinite; }
+.frame-crown::before { background: conic-gradient(#c99a2e, #f5d77a, #c99a2e); box-shadow: 0 0 12px #f5c842; }
+@keyframes frame-spin { to { transform: rotate(1turn); } }
+@keyframes frame-flicker { from { box-shadow: 0 0 6px #ff7a2f; transform: scale(1); } to { box-shadow: 0 0 16px #ffb02f; transform: scale(1.05); } }
+@keyframes frame-pulse { 50% { box-shadow: 0 0 2px #31e7ff, 0 0 8px #31e7ff55; } }
+
+/* Card backs (Memory Cards) */
+.cardback-stripes { background: repeating-linear-gradient(0deg, #f6f8fb 0 10px, #d5e1f0 10px 12px), #f6f8fb; box-shadow: inset 6px 0 0 #e04a4f88; }
+.cardback-stars { background: radial-gradient(circle at 20% 30%, #fff 1.5px, transparent 2px), radial-gradient(circle at 70% 60%, #fff 1.5px, transparent 2px), radial-gradient(circle at 40% 80%, #fff 1px, transparent 1.5px), radial-gradient(circle at 85% 20%, #fff 1px, transparent 1.5px), linear-gradient(160deg, #1b2a6b, #3b1f6e); background-size: 40px 40px, 50px 50px, 30px 30px, 45px 45px, cover; }
+.cardback-rangoli { background: repeating-conic-gradient(from 0deg, #ef6461 0 15deg, #f5c842 15deg 30deg, #3fae7a 30deg 45deg, #8c6cf0 45deg 60deg); }
+
+/* Floating emoji reactions */
+@keyframes float-up {
+  0% { transform: translateY(0) scale(0.6); opacity: 0; }
+  12% { opacity: 1; transform: translateY(-20px) scale(1.15); }
+  100% { transform: translateY(-260px) scale(1); opacity: 0; }
+}
+.float-up { animation: float-up 2.4s ease-out forwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .frame-rainbow::before, .frame-flame::before, .frame-neon::before { animation: none; }
+  .float-up { animation-duration: 0.01ms; }
+}

@@ -16,6 +16,7 @@ const Room = lazy(() => import('./pages/Room'));
 const Profile = lazy(() => import('./pages/Profile'));
 const Leaderboards = lazy(() => import('./pages/Leaderboards'));
 const Friends = lazy(() => import('./pages/Friends'));
+const Shop = lazy(() => import('./pages/Shop'));
 const Settings = lazy(() => import('./pages/Settings'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 const Legal = lazy(() => import('./pages/Legal'));
@@ -56,6 +57,7 @@ export function App() {
             <Route path="/r/:code" element={<Room />} />
             <Route path="/u/:username" element={<Profile />} />
             <Route path="/leaderboards" element={<Leaderboards />} />
+            <Route path="/shop" element={<Shop />} />
             <Route path="/friends" element={<RequireUser><Friends /></RequireUser>} />
             <Route path="/settings" element={<RequireUser><Settings /></RequireUser>} />
             <Route path="/legal" element={<Legal />} />

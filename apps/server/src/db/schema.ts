@@ -264,3 +264,67 @@ export const notifications = pgTable(
   },
   (t) => [index('notifications_user_idx').on(t.userId, t.createdAt)],
 );
+
+// ── Coin economy ─────────────────────────────────────────────────────────────
+
+/** One wallet per registered user, created on first use. Balance can never go negative. */
+export const wallets = pgTable(
+  'wallets',
+  {
+    userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+    balance: integer('balance').notNull().default(0),
+    lifetimeEarned: integer('lifetime_earned').notNull().default(0),
+    /** UTC day that `earnedToday` refers to. */
+    dayKey: text('day_key').notNull().default(''),
+    earnedToday: integer('earned_today').notNull().default(0),
+    loginStreak: integer('login_streak').notNull().default(0),
+    lastClaimDay: text('last_claim_day'),
+    firstWinDay: text('first_win_day'),
+    equipped: jsonb('equipped').notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check('wallets_balance_nonneg', sql`${t.balance} >= 0`), index('wallets_lifetime_idx').on(t.lifetimeEarned)],
+);
+
+/** Append-only record of every coin movement. `ref` makes one-off credits idempotent. */
+export const coinLedger = pgTable(
+  'coin_ledger',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    delta: integer('delta').notNull(),
+    balanceAfter: integer('balance_after').notNull(),
+    reason: text('reason').notNull(),
+    detail: text('detail').notNull().default(''),
+    ref: text('ref'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('coin_ledger_user_idx').on(t.userId, t.createdAt), uniqueIndex('coin_ledger_ref_uq').on(t.userId, t.reason, t.ref)],
+);
+
+export const inventory = pgTable(
+  'inventory',
+  {
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    itemId: text('item_id').notNull(),
+    acquiredAt: timestamp('acquired_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.itemId] })],
+);
+
+/** Coins held in escrow for a staked match: held → paid (to winners) or refunded. */
+export const stakes = pgTable(
+  'stakes',
+  {
+    roundKey: text('round_key').notNull(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    roomCode: text('room_code').notNull(),
+    gameId: text('game_id').notNull(),
+    amount: integer('amount').notNull(),
+    status: text('status', { enum: ['held', 'paid', 'refunded'] }).notNull().default('held'),
+    payout: integer('payout').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    settledAt: timestamp('settled_at', { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.roundKey, t.userId] }), index('stakes_status_idx').on(t.status, t.createdAt)],
+);

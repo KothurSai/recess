@@ -1,9 +1,9 @@
 import type { FastifyRequest } from 'fastify';
-import type { ZodType, ZodTypeDef } from 'zod';
+import type { ZodType } from 'zod';
 import { badRequest, forbidden, unauthorized } from '../lib/errors.js';
 import type { UserRow } from '../services/users.js';
 
-export function parse<T>(schema: ZodType<T, ZodTypeDef, unknown>, raw: unknown): T {
+export function parse<T>(schema: ZodType<T, unknown>, raw: unknown): T {
   const r = schema.safeParse(raw ?? {});
   if (!r.success) {
     const i = r.error.issues[0]!;

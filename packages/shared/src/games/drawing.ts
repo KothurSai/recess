@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { assertGame, normalizeText, type GameModule } from '../engine.js';
 import { DRAWING_WORDS } from '../data/packs.js';
+import { containsProfanity } from '../moderation.js';
 import { parseWith } from './util.js';
 import { rankOutcome } from './turns.js';
 
 /**
- * Guess the Drawing. Players take turns drawing a secret word; everyone else types guesses.
+ * Skribbl (id: guess-the-drawing). Players take turns drawing a secret word; everyone else types guesses.
  * Strokes are sent as small batches of points on a 1000×1000 canvas and validated on the
  * server (bounded coordinates, colours from a fixed palette, a cap on total ink per turn).
  * Faster correct guesses score more; the drawer scores for every correct guess.
@@ -15,16 +16,24 @@ import { rankOutcome } from './turns.js';
 export const DRAW_COLOURS = ['#1e2b5c', '#e04a4f', '#2e9a68', '#4f7cff', '#f2894a', '#8c6cf0', '#f5c842', '#7d5a3c', '#ffffff'] as const;
 const MAX_POINTS_PER_TURN = 3000;
 
+const customWord = z.string().trim().min(2).max(30).regex(/^[\p{L}\p{N} '-]+$/u, 'Letters, numbers, spaces, hyphens and apostrophes only');
 const config = z.object({
   difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).default('mixed'),
-  turnsEach: z.number().int().min(1).max(3).default(1),
-  drawSeconds: z.number().int().min(30).max(150).default(80),
+  rounds: z.number().int().min(1).max(5).default(2),
+  drawSeconds: z.number().int().min(30).max(180).default(80),
+  wordChoices: z.number().int().min(1).max(5).default(3),
+  hints: z.number().int().min(0).max(4).default(2),
+  /** Host's own words, mixed in with the built-in list (or used alone with customOnly). */
+  customWords: z.array(customWord).max(300).default([]),
+  customOnly: z.boolean().default(false),
 });
 export type DrawingConfig = z.infer<typeof config>;
 
 const point = z.tuple([z.number().int().min(0).max(1000), z.number().int().min(0).max(1000)]);
 const action = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('pick'), word: z.number().int().min(0).max(2) }),
+  z.object({ type: z.literal('pick'), word: z.number().int().min(0).max(4) }),
+  z.object({ type: z.literal('fill'), id: z.string().min(1).max(24), colour: z.number().int().min(0).max(DRAW_COLOURS.length - 1), point }),
+  z.object({ type: z.literal('rate'), like: z.boolean() }),
   z.object({ type: z.literal('stroke'), id: z.string().min(1).max(24), colour: z.number().int().min(0).max(DRAW_COLOURS.length - 1), width: z.number().int().min(2).max(40), points: z.array(point).min(1).max(48) }),
   z.object({ type: z.literal('undo') }),
   z.object({ type: z.literal('clear') }),
@@ -32,7 +41,8 @@ const action = z.discriminatedUnion('type', [
 ]);
 export type DrawingAction = z.infer<typeof action>;
 
-export interface Stroke { id: string; colour: number; width: number; points: [number, number][] }
+/** A pen stroke, or (fill: true) a bucket fill seeded at points[0]. */
+export interface Stroke { id: string; colour: number; width: number; points: [number, number][]; fill?: true }
 export interface Guess { player: string; text: string; correct: boolean; close: boolean; at: number }
 
 export interface DrawingState {
@@ -50,6 +60,8 @@ export interface DrawingState {
   guesses: Guess[];
   solvedBy: string[];
   hints: number[];
+  /** This turn's likes (true) and dislikes (false) for the drawing, by player. */
+  ratings: Record<string, boolean>;
   startedAt: number | null;
   scores: Record<string, number>;
   left: string[];
@@ -57,6 +69,8 @@ export interface DrawingState {
 }
 
 const PICK_SECONDS = 15;
+const FILL_INK = 20;
+const LIKE_POINTS = 5;
 const REVEAL_MS = 5000;
 
 const norm = (s: string) => normalizeText(s).replace(/ /g, '');
@@ -71,33 +85,39 @@ function editDistance(a: string, b: string): number {
 export const guessTheDrawing: GameModule<DrawingState, DrawingAction, DrawingConfig> = {
   meta: {
     id: 'guess-the-drawing',
-    name: 'Guess the Drawing',
-    tagline: 'Draw on the board, everyone guesses.',
+    name: 'Skribbl',
+    tagline: 'Draw it, guess it, race the clock.',
     category: 'party',
     minPlayers: 2,
-    maxPlayers: 10,
+    maxPlayers: 12,
     difficulty: 'easy',
     avgMinutes: 10,
     accent: 'blue',
     rules: [
-      'Players take turns drawing. The drawer picks one of three secret words.',
+      'Players take turns drawing. The drawer picks one of a few secret words.',
       'Everyone else types guesses. No writing letters in the drawing!',
-      'Guess faster for more points. The drawer scores for every correct guess.',
+      'Guess faster for more points. The drawer scores for every correct guess, and a little for every like.',
       'Stuck? Letters of the word are revealed as hints as time runs out.',
+      'Hosts can add their own words, choose rounds, hints and drawing time.',
     ],
   },
   defaultConfig: config.parse({}),
-  parseConfig: (raw) => parseWith(config, raw ?? {}),
+  parseConfig: (raw) => {
+    const c = parseWith(config, raw ?? {});
+    const words = [...new Set(c.customWords.map((w) => w.toLowerCase()))].filter((w) => !containsProfanity(w));
+    assertGame(!c.customOnly || words.length >= 5, 'Add at least 5 custom words to play with only your words');
+    return { ...c, customWords: words };
+  },
   parseAction: (raw) => parseWith(action, raw),
 
   init(players, cfg, ctx) {
-    assertGame(players.length >= 2 && players.length <= 10, 'Guess the Drawing needs 2–10 players');
+    assertGame(players.length >= 2 && players.length <= 12, 'Skribbl needs 2–12 players');
     const order = ctx.rng.shuffle(players).map((p) => p.id);
     const s: DrawingState = {
       cfg,
       names: Object.fromEntries(players.map((p) => [p.id, p.name])),
       players: order,
-      queue: Array.from({ length: cfg.turnsEach }, () => order).flat(),
+      queue: Array.from({ length: cfg.rounds }, () => order).flat(),
       turnIndex: 0,
       phase: 'pick',
       drawer: order[0]!,
@@ -108,6 +128,7 @@ export const guessTheDrawing: GameModule<DrawingState, DrawingAction, DrawingCon
       guesses: [],
       solvedBy: [],
       hints: [],
+      ratings: {},
       startedAt: null,
       scores: Object.fromEntries(order.map((p) => [p, 0])),
       left: [],
@@ -122,13 +143,34 @@ export const guessTheDrawing: GameModule<DrawingState, DrawingAction, DrawingCon
     switch (act.type) {
       case 'pick':
         assertGame(s.phase === 'pick' && isDrawer, 'Only the drawer picks the word');
+        assertGame(act.word < s.options.length, 'Pick one of the words shown');
         return startDrawing(s, s.options[act.word]!, ctx.now);
+      case 'fill':
+        assertGame(s.phase === 'draw' && isDrawer, 'Only the drawer can draw');
+        assertGame(s.ink + FILL_INK <= MAX_POINTS_PER_TURN, 'The board is full — clear it or keep it simple');
+        assertGame(!s.strokes.some((st) => st.id === act.id), 'Duplicate fill');
+        s.strokes.push({ id: act.id, colour: act.colour, width: 0, points: [act.point], fill: true });
+        s.ink += FILL_INK;
+        return s;
+      case 'rate':
+        assertGame(s.phase === 'draw' || s.phase === 'reveal', 'Nothing to rate right now');
+        assertGame(!isDrawer, 'You can’t rate your own drawing');
+        assertGame(s.players.includes(playerId) && !s.left.includes(playerId), 'You’re not in this game');
+        if (s.ratings[playerId] === act.like) return s;
+        // Each like is worth a few points to the drawer (changing your mind moves them).
+        if (s.ratings[playerId] === true) s.scores[s.drawer] = (s.scores[s.drawer] ?? 0) - LIKE_POINTS;
+        s.ratings[playerId] = act.like;
+        if (act.like) s.scores[s.drawer] = (s.scores[s.drawer] ?? 0) + LIKE_POINTS;
+        return s;
       case 'stroke': {
         assertGame(s.phase === 'draw' && isDrawer, 'Only the drawer can draw');
         assertGame(s.ink + act.points.length <= MAX_POINTS_PER_TURN, 'The board is full — clear it or keep it simple');
         const existing = s.strokes.find((st) => st.id === act.id);
         // A long stroke arrives in several batches with the same id; append to it.
-        if (existing) existing.points.push(...act.points);
+        if (existing) {
+          assertGame(!existing.fill, 'Duplicate stroke');
+          existing.points.push(...act.points);
+        }
         else s.strokes.push({ id: act.id, colour: act.colour, width: act.width, points: act.points });
         s.ink += act.points.length;
         return s;
@@ -167,9 +209,9 @@ export const guessTheDrawing: GameModule<DrawingState, DrawingAction, DrawingCon
   deadline(s) {
     if (s.phase === 'done' || s.deadline === null) return null;
     if (s.phase !== 'draw' || !s.startedAt) return s.deadline;
-    // Hint timers: 50% and 75% through the round.
+    // Hint timers spread through the round (2 hints: at 1/3 and 2/3 of the clock).
     const total = s.cfg.drawSeconds * 1000;
-    const marks = [0.5, 0.75].map((f) => s.startedAt! + total * f).filter((_, i) => s.hints.length <= i);
+    const marks = Array.from({ length: s.cfg.hints }, (_, i) => s.startedAt! + (total * (i + 1)) / (s.cfg.hints + 1)).filter((_, i) => s.hints.length <= i);
     return Math.min(s.deadline, ...marks);
   },
 
@@ -247,7 +289,11 @@ function beginTurn(s: DrawingState, rng: { shuffle<T>(a: readonly T[]): T[]; pic
   }
   s.drawer = s.queue[s.turnIndex]!;
   const level = s.cfg.difficulty === 'mixed' ? rng.pick(['easy', 'medium', 'hard'] as const) : s.cfg.difficulty;
-  s.options = rng.shuffle(DRAWING_WORDS[level] as readonly string[]).slice(0, 3);
+  const pool = s.cfg.customOnly ? s.cfg.customWords : [...(DRAWING_WORDS[level] as readonly string[]), ...s.cfg.customWords];
+  // Custom words get a fair chance even in a big built-in pool.
+  const custom = s.cfg.customOnly || !s.cfg.customWords.length ? [] : rng.shuffle(s.cfg.customWords).slice(0, 1);
+  s.options = [...new Set([...custom, ...rng.shuffle(pool)])].slice(0, s.cfg.wordChoices);
+  s.ratings = {};
   s.word = '';
   s.strokes = [];
   s.ink = 0;

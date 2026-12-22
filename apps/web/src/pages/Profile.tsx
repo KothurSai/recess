@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { getGame } from '@recess/shared';
-import { Avatar, Button, Empty, Spinner } from '@/components/ui';
+import { Avatar, PlayerName, Button, Empty, Spinner } from '@/components/ui';
 import { ReportModal } from './Room';
 import { api, ApiError, type MatchSummary } from '@/lib/api';
 import { timeAgo, useProfile } from '@/lib/queries';
@@ -39,9 +39,9 @@ export default function Profile() {
   return (
     <div className="space-y-10">
       <header className="flex flex-wrap items-center gap-5">
-        <Avatar avatar={p.user.avatar} size={96} online={p.online} />
+        <Avatar avatar={p.user.avatar} size={96} online={p.online} frame={p.cosmetics?.frame} />
         <div className="min-w-0 flex-1">
-          <h1 className="font-display text-4xl font-extrabold sm:text-5xl">{p.user.displayName}</h1>
+          <h1 className="font-display text-4xl font-extrabold sm:text-5xl"><PlayerName name={p.user.displayName} colour={p.cosmetics?.nameColour} /></h1>
           <p className="text-ink-2">
             @{p.user.username}
             {p.user.isGuest ? ', guest' : `, level ${p.progress.level}`}

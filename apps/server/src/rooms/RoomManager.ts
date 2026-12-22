@@ -1,6 +1,8 @@
 import {
   GameError,
   getGame,
+  STAKE_OPTIONS,
+  type Cosmetics,
   type AnyGameModule,
   type ChatMessage,
   type GameOutcome,
@@ -11,7 +13,7 @@ import {
   type RoomStatus,
   type ServerToClient,
 } from '@recess/shared';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { newRoomCode, secureRng } from '../lib/crypto.js';
 import { maskProfanity } from '../lib/errors.js';
 import type { EphemeralStore } from '../lib/store.js';
@@ -43,6 +45,8 @@ export interface MatchRecord {
   room: { code: string; gameId: string; config: unknown; startedAt: number };
   players: { id: string; displayName: string; isGuest: boolean }[];
   outcome: GameOutcome;
+  /** Present when the match was played for coins. */
+  stake?: { amount: number; roundKey: string } | null;
 }
 
 export interface RoomHooks {
@@ -51,10 +55,14 @@ export interface RoomHooks {
   /** True if any member of `memberIds` and `userId` have blocked each other. */
   isBlocked(userId: string, memberIds: string[]): Promise<boolean>;
   onRoomCreated?(code: string, gameId: string, hostId: string, isPrivate: boolean): void;
+  /** Take the stake from every player into escrow; throws (taking nothing) if anyone can't. */
+  holdStakes?(roundKey: string, code: string, gameId: string, userIds: string[], amount: number, names: Record<string, string>): Promise<void>;
+  /** Return escrowed stakes for a round that ended without a result. */
+  refundStakes?(roundKey: string): Promise<void>;
 }
 
 interface Member {
-  user: Omit<PublicUser, 'level'>;
+  user: Omit<PublicUser, 'level'> & { cosmetics?: Cosmetics };
   ready: boolean;
   connected: boolean;
   team: 0 | 1 | null;
@@ -63,6 +71,7 @@ interface Member {
   forfeited: boolean;
   joinedAt: number;
   lastChatAt: number;
+  lastReactAt: number;
 }
 
 interface Room {
@@ -70,6 +79,12 @@ interface Room {
   gameId: string;
   hostId: string;
   isPrivate: boolean;
+  /** Coins each player stakes (private rooms only). */
+  stake: number;
+  /** Escrow key of the staked game in progress, if any. */
+  roundKey: string | null;
+  /** Collecting stakes before starting. */
+  starting: boolean;
   status: RoomStatus;
   config: unknown;
   members: Map<string, Member>;
@@ -170,6 +185,9 @@ export class RoomManager {
       gameId,
       hostId: user.id,
       isPrivate,
+      stake: 0,
+      roundKey: null,
+      starting: false,
       status: 'lobby',
       config,
       members: new Map(),
@@ -331,7 +349,85 @@ export class RoomManager {
     const notReady = players.filter((m) => m.user.id !== room.hostId && !m.ready);
     if (room.status === 'lobby' && notReady.length) throw new RoomError(`Waiting for ${notReady.map((m) => m.user.displayName).join(', ')} to get ready`);
     if (players.some((m) => !m.connected)) throw new RoomError('Someone is disconnected — wait for them or remove them');
+    if (room.stake > 0) return this.holdAndBegin(room);
     this.begin(room);
+  }
+
+  /** Collect stakes into escrow, then start. Refunds if the room changed while waiting. */
+  private async holdAndBegin(room: Room) {
+    if (room.starting) throw new RoomError('Starting…');
+    if (!this.hooks.holdStakes) throw new RoomError('Coin games aren’t available right now');
+    const max = this.mod(room).meta.maxPlayers;
+    const players = [...room.members.values()].filter((m) => !m.spectator).sort((a, b) => a.joinedAt - b.joinedAt).slice(0, max);
+    const ids = players.map((m) => m.user.id);
+    const roundKey = `${room.code}:${Date.now().toString(36)}:${randomBytes(4).toString('hex')}`;
+    room.starting = true;
+    this.changed(room);
+    try {
+      await this.hooks.holdStakes(roundKey, room.code, room.gameId, ids, room.stake, Object.fromEntries(players.map((m) => [m.user.id, m.user.displayName])));
+    } catch (e) {
+      room.starting = false;
+      if (this.rooms.get(room.code) === room) this.changed(room);
+      throw new RoomError((e as Error).message || 'Couldn’t collect the stakes');
+    }
+    room.starting = false;
+    const now = [...room.members.values()].filter((m) => !m.spectator).sort((a, b) => a.joinedAt - b.joinedAt).slice(0, max);
+    const same = this.rooms.get(room.code) === room && room.status !== 'playing' && now.length === ids.length && now.every((m, i) => m.user.id === ids[i] && m.connected);
+    if (!same) {
+      await this.hooks.refundStakes?.(roundKey);
+      if (this.rooms.get(room.code) === room) this.changed(room);
+      throw new RoomError('Someone left while the game was starting — stakes returned');
+    }
+    try {
+      room.roundKey = roundKey;
+      this.begin(room);
+    } catch (e) {
+      room.roundKey = null;
+      await this.hooks.refundStakes?.(roundKey);
+      this.changed(room);
+      throw e;
+    }
+  }
+
+  /** Host sets how many coins everyone plays for (private rooms, registered host). */
+  setStake(userId: string, amount: number) {
+    const { room, member } = this.ctx(userId);
+    this.assertHost(room, userId);
+    if (room.status !== 'lobby') throw new RoomError('Change the stake in the lobby');
+    if (room.starting) throw new RoomError('Starting…');
+    if (amount > 0 && !room.isPrivate) throw new RoomError('Coin games are for private rooms with friends');
+    if (amount > 0 && member.user.isGuest) throw new RoomError('Create a free account to play for coins');
+    if (!(STAKE_OPTIONS as readonly number[]).includes(amount)) throw new RoomError('Pick one of the stake options');
+    if (amount === room.stake) return;
+    room.stake = amount;
+    this.unready(room);
+    this.systemChat(room, amount ? `${member.user.displayName} set the stake to ${amount} coins each. Winner takes the pot — ready up to accept.` : 'Playing for fun — no coins at stake');
+    this.changed(room);
+  }
+
+  /** A player's display details or cosmetics changed (shop, settings). */
+  updateUser(userId: string, patch: Partial<Pick<Member['user'], 'avatar' | 'displayName' | 'cosmetics'>>) {
+    const code = this.userRoom.get(userId);
+    const room = code ? this.rooms.get(code) : undefined;
+    const m = room?.members.get(userId);
+    if (!room || !m) return;
+    Object.assign(m.user, patch);
+    this.changed(room);
+  }
+
+  /** Floating emoji reactions; rate-limited per member, not stored. */
+  react(userId: string, emoji: string) {
+    const { room, member } = this.ctx(userId);
+    const now = Date.now();
+    if (now - member.lastReactAt < 400) throw new RoomError('Easy there!');
+    member.lastReactAt = now;
+    const p = { from: userId, emoji, id: randomUUID() };
+    for (const id of room.members.keys()) this.emit(id, 'room:reaction', p);
+  }
+
+  /** Escrow keys of staked games currently being played (for the restart sweep). */
+  liveRoundKeys(): Set<string> {
+    return new Set([...this.rooms.values()].filter((r) => r.status === 'playing' && r.roundKey).map((r) => r.roundKey!));
   }
 
   /** Start immediately without ready checks (matchmade rooms). */
@@ -404,6 +500,8 @@ export class RoomManager {
       gameId: room.gameId,
       hostId: room.hostId,
       isPrivate: room.isPrivate,
+      stake: room.stake,
+      ...(room.starting ? { starting: true } : {}),
       status: room.status,
       config: room.config,
       players: [...room.members.values()].map(
@@ -417,6 +515,7 @@ export class RoomManager {
           connected: m.connected,
           team: m.team,
           spectator: m.spectator || m.forfeited,
+          ...(m.user.cosmetics && Object.keys(m.user.cosmetics).length ? { cosmetics: m.user.cosmetics } : {}),
         }),
       ),
       maxPlayers: mod.meta.maxPlayers,
@@ -448,6 +547,9 @@ export class RoomManager {
         if (!getGame(d.gameId) || this.rooms.has(d.code)) continue;
         const room: Room = {
           ...d,
+          stake: d.stake ?? 0,
+          roundKey: d.roundKey ?? null,
+          starting: false,
           members: new Map(d.members.map(([id, m]) => [id, { ...m, connected: false }])),
           rematchVotes: new Set(d.rematchVotes),
           seenActions: new Map(d.seenActions),
@@ -530,6 +632,7 @@ export class RoomManager {
       forfeited: false,
       joinedAt: Date.now(),
       lastChatAt: 0,
+      lastReactAt: 0,
     });
     this.userRoom.set(user.id, room.code);
     clearTimeout(this.emptyTimers.get(room.code));
@@ -617,6 +720,17 @@ export class RoomManager {
     const voters = [...room.members.values()].filter((m) => m.connected && !m.spectator && room.participants.includes(m.user.id));
     const mod = this.mod(room);
     if (voters.length < mod.meta.minPlayers || !voters.every((m) => room.rematchVotes.has(m.user.id))) return false;
+    if (room.stake > 0) {
+      if (room.starting) return true;
+      this.holdAndBegin(room).catch((e: Error) => {
+        room.rematchVotes.clear();
+        if (this.rooms.get(room.code) === room) {
+          this.systemChat(room, e.message);
+          this.changed(room);
+        }
+      });
+      return true;
+    }
     try {
       this.begin(room);
       return true;
@@ -661,7 +775,9 @@ export class RoomManager {
         ...missing.map((id) => ({ id, displayName: stateNames[id] ?? 'Player', isGuest: false })),
       ],
       outcome,
+      stake: room.roundKey ? { amount: room.stake, roundKey: room.roundKey } : null,
     };
+    room.roundKey = null;
     const code = room.code;
     const startedAt = room.startedAt;
     this.hooks
@@ -731,6 +847,11 @@ export class RoomManager {
 
   private close(room: Room, reason: string) {
     if (room.timer) clearTimeout(room.timer);
+    if (room.status === 'playing' && room.roundKey) {
+      const key = room.roundKey;
+      room.roundKey = null;
+      this.hooks.refundStakes?.(key).catch((e: Error) => this.opts.log?.error({ err: e.message, key }, 'stake refund failed'));
+    }
     for (const t of room.graceTimers.values()) clearTimeout(t);
     for (const id of room.members.keys()) {
       this.emit(id, 'room:closed', { reason });

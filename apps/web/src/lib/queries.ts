@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { listGameMeta, ROADMAP_GAMES, type GameMeta, type RoadmapGame } from '@recess/shared';
+import { listGameMeta, ROADMAP_GAMES, type Cosmetics, type GameMeta, type RoadmapGame } from '@recess/shared';
 import { api, type FriendEntry, type MatchSummary } from './api';
 
 export interface GameInfo extends GameMeta {
@@ -38,6 +38,7 @@ export const useFriends = (enabled = true) =>
 
 export interface ProfileData {
   user: { id: string; username: string; displayName: string; avatar: string; level: number; isGuest: boolean };
+  cosmetics?: Cosmetics;
   isMe: boolean;
   isFriend: boolean;
   online: boolean;

@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import { motion } from 'framer-motion';
-import type { MemoryState } from '@recess/shared';
+import { shopItem, type MemoryState } from '@recess/shared';
 import { PlayerStrip, SEAT_COLORS, TurnBanner, type BoardProps } from './common';
 import { nameOf } from './kit';
 
@@ -11,6 +11,8 @@ export default function MemoryBoard({ game: g, snap, me, isPlayer, act, pending 
   const myTurn = isPlayer && current === me && g.phase === 'pick';
   const cols = g.cards.length <= 16 ? 4 : g.cards.length <= 24 ? 6 : 6;
   const seatOf = (id: string) => g.order.indexOf(id);
+  // Face-down cards wear your own card back from the shop.
+  const back = shopItem(snap.players.find((p) => p.id === me)?.cosmetics?.cardBack)?.look;
   return (
     <div className="space-y-5">
       <PlayerStrip snap={snap} me={me} ids={g.order} colors={Object.fromEntries(g.order.map((p, i) => [p, SEAT_COLORS[i % 4]!]))} scores={g.scores} />
@@ -30,7 +32,7 @@ export default function MemoryBoard({ game: g, snap, me, isPlayer, act, pending 
               transition={{ duration: 0.28 }}
               className={clsx(
                 'relative grid aspect-[3/4] place-items-center rounded-xl border-2 text-3xl sm:text-5xl [transform-style:preserve-3d]',
-                up ? 'border-ink/70 bg-paper-2' : 'border-ink/80 bg-c-blue',
+                up ? 'border-ink/70 bg-paper-2' : clsx('border-ink/80', back ? `cardback-${back}` : 'bg-c-blue'),
                 owner && 'opacity-60',
                 can && 'cursor-pointer hover:-translate-y-0.5',
               )}
@@ -38,7 +40,7 @@ export default function MemoryBoard({ game: g, snap, me, isPlayer, act, pending 
               {up ? (
                 <span style={{ transform: 'rotateY(0deg)' }}>{c}</span>
               ) : (
-                <span className="font-hand text-2xl text-paper/80 [transform:rotateY(180deg)]" aria-hidden>
+                <span className={clsx('font-hand text-2xl [transform:rotateY(180deg)]', back ? 'opacity-0' : 'text-paper/80')} aria-hidden>
                   ?
                 </span>
               )}

@@ -96,6 +96,8 @@ export interface GameOutcome {
   summary: string;
   /** Optional per-player stats that feed achievements (e.g. runs, sixes). */
   stats?: Record<string, Record<string, number>>;
+  /** Single-player practice run: recorded as a personal best, never as a win, loss or draw. */
+  solo?: boolean;
 }
 
 export type GameCategory = 'paper' | 'playground' | 'party' | 'board' | 'word';

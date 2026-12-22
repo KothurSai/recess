@@ -1,24 +1,28 @@
 # Project status
 
-_Last updated: 22 Dec 2026_
+_Last updated: 23 Dec 2026_
 
 ## Summary
 
-All 26 games from the brief are implemented and playable in real-time multiplayer on the server-authoritative engine, alongside accounts, guest mode, rooms, matchmaking, friends, progression and leaderboards. There is no "Coming soon" list any more. The 18 games added after the MVP are verified by unit tests and browser smoke tests (one meaningful move each between real browser sessions); they have had less long-form play-testing than the original 8, so expect balance tweaks.
+31 games are implemented and playable in real-time multiplayer on the server-authoritative engine: the 26 from the brief plus Connect 4, Type Racer, Typing Test, Wordle Race and Sequence Memory (Guess the Drawing was upgraded into Skribbl). Registered players earn and spend coins (wallet, daily rewards, Tuck Shop cosmetics, friendly stakes in private rooms). The app has had a production-hardening pass (dependency upgrades, strict CSP, caching, compression, installable manifest). Games added after the MVP are verified by unit tests and browser smoke tests; they have had less long-form play-testing than the original 8, so expect balance tweaks.
 
 ## Test results
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Engine unit + fuzz tests | `npm test -w @recess/shared` | **128 passed** |
-| Backend integration + Socket.IO multiplayer | `npm test -w @recess/server` | **22 passed** |
-| Browser E2E (Playwright, Chrome) | `npm run test:e2e` | **26 passed** (7 core flows + 18 per-game smoke tests + phone fit) |
+| Engine unit + fuzz tests | `npm test -w @recess/shared` | **144 passed** |
+| Backend integration + Socket.IO multiplayer + economy | `npm test -w @recess/server` | **30 passed** |
+| Browser E2E (Playwright, Chrome) | `npm run test:e2e` | **33 passed** (7 core flows, 23 per-game smoke tests, shop, friendly stakes, phone fit) |
+| Production-mode E2E (built site, strict CSP) | `E2E_BASE_URL=… npm run test:e2e` | core flows, Skribbl, Carrom, Kabaddi, Wordle, shop and stakes pass |
+| Dependency audit (production) | `npm audit --omit=dev` | **0 vulnerabilities** |
 | Strict TypeScript, all packages | `npm run typecheck` | clean |
 | Production builds | `npm run build` | clean |
 
 What's covered:
 - **Engine**: win/draw detection, scoring, extra turns, timeouts, forfeits, hidden information, invalid and out-of-turn actions, team play, knockout brackets, duplicate detection and dispute resolution. Every game is fuzzed with 400 random actions to prove rejected actions never mutate state and every game can finish on timers alone.
 - **Backend**: registration/login/logout, duplicate usernames and emails, input validation, guest mode and guest→account upgrade, password reset (single-use, revokes sessions), no password hashes or emails leaked, CSRF origin/content-type checks, unauthenticated sockets, invalid room codes, host-only controls, ready checks, spectators, full games with result + stats + XP + achievements + leaderboard persistence, idempotent duplicate actions, 12 simultaneous conflicting moves, hidden picks never leaked, refresh/reconnect, forfeit after the grace period, **room restore after a server restart**, matchmaking, friends/invites/presence, blocks preventing room joins, reports, every leaderboard scope.
+- **Economy (server)**: welcome balance, daily reward once per day, guests refused, buying checks price and ownership, equipping only owned items, cosmetics visible to others in the room, premium avatars require ownership, match coins + first-win bonus once a day + reward breakdown, daily cap, stake escrow and payout to the winner, stakes refused for public rooms / guests / players who can't afford it (taking nothing from anyone), orphaned stakes refunded.
+- **Newest games (engine)**: Connect 4 gravity and diagonals; Type Racer order/exact-match checks, server-timed WPM and a bot-speed limit; Typing Test marking and solo mode; Wordle colouring with repeated letters and hidden opponent letters; Sequence Memory show/hide, growth and lives; Skribbl custom words, word choices, rounds, fills, likes and hints.
 - **New games (engine)**: Ludo cuts, blocks, bonus rolls and three-sixes; Snake and Ladder exact finish and bounce; Tambola ticket validity and false-claim strikes; hidden information in Hangman, 20 Questions, Memory, Tambola, Whispers, Would You Rather and Guess the Drawing; Paper Football bounces and stuck positions; physics determinism, pocketing and fouls in Carrom; Goli captures; Stapoo throw/hop rules; Kabaddi touches, tackles, revivals and lona; Kho Kho lane and direction rules and Kho hand-over; Lagori scatter, biggest-first rebuild and ball hits.
 - **New games (server)**: Truth or Dare rooms are forced private and refused by Quick Play; a real-time Kabaddi raid advances on server ticks with no further input.
 - **New games (browser)**: every new game is started between two (Chinese Whispers: three) browser sessions and at least one real move is made through the UI, with checks for crashes and malformed actions; large boards are checked for horizontal overflow on a 390px phone.
@@ -56,6 +60,27 @@ Manually reviewed in a browser via screenshots: landing (light, dark, mobile), h
 - Kho Kho: real-time chase with the centre-lane and no-turning-back rules, Kho hand-over, innings swap
 - Lagori: throw at the seven-stone pile, then rebuild biggest-first while seekers hit you with the ball
 
+- Connect 4: 7×6, 8×7 or 9×7, drop animation, winning line, keyboard 1–9
+- Type Racer: same passage for everyone, start lights, cars on a track, server-measured WPM, paste blocked, bot-speed limit
+- Typing Test: 15–120 s runs, solo personal bests or racing friends on the same words, live WPM and accuracy
+- Wordle Race: same secret word for everyone, 6 guesses, standard colouring, opponents' colour-only boards, multi-round scoring with first-solver bonus
+- Sequence Memory: 3×3 or 4×4, three speeds, lives, solo or last-memory-standing
+- Skribbl (upgraded Guess the Drawing): up to 12 players, 1–5 rounds, 1–5 word choices, 0–4 hints, host's custom words (or only custom words), fill bucket, likes/dislikes
+
+**Coins and cosmetics**
+- Wallet for registered players (100 coins to start); coins for every match (scaled by game length, doubled on the featured game of the day), +50 first win of the day, daily-challenge, level-up and achievement coins; 600-coin daily cap on match coins; no coins for matches under 25 s
+- 7-day login calendar with a pop-up on Home; streak resets if you miss a day
+- The Tuck Shop: 31 cosmetic items across avatars, frames, name colours, dice, card backs and win celebrations, with rarity, previews, buy confirmation and equip/unequip; coin history
+- Friendly stakes in private rooms (10, 25, 50 or 100 each, winner takes the pot, draws refund), with escrow and automatic refunds
+- Reward panel after every match with an itemised breakdown; coin balance in the navigation updates live
+- 8 new achievements (20 total) and 9 new daily challenges, all paying coins
+
+**Feel and polish**
+- Win celebrations everyone in the room sees (sparkles free; confetti, fireworks, emoji rain, chalk dust and crown in the shop)
+- "3 · 2 · 1 · Go!" start countdown, animated turn banner, score pop, staggered library, game covers that come alive on hover
+- Floating emoji reactions in rooms
+- Coin jingle, coin bursts and count-up animations
+
 **Platform**
 - Server-authoritative rooms; 6-character codes; invite links + Web Share; public/private rooms; host controls (settings, game switch, teams, kick, transfer host); ready states; spectators; chat with rate limit and profanity masking; rematch voting; return to lobby
 - Quick Play matchmaking per game (respects blocks)
@@ -70,7 +95,12 @@ Manually reviewed in a browser via screenshots: landing (light, dark, mobile), h
 - Security: scrypt hashing, hashed session tokens, httpOnly cookies, CORS + origin checks, Helmet headers, REST and socket rate limits, body/payload size limits, Zod validation everywhere, log redaction
 - Deployment: Dockerfile (single service), docker-compose, Vercel config for split hosting, `.env.example`, README deploy guide
 
-**Production readiness (added for public launch)**
+**Production readiness**
+- Upgraded vulnerable production dependencies: `zod` 4, `drizzle-orm` 0.45, `@fastify/static` 11, `nodemailer` 11 (`npm audit --omit=dev`: 0 vulnerabilities)
+- Strict Content-Security-Policy (no inline or third-party scripts), HSTS on HTTPS, `frame-ancestors 'none'`
+- Brotli/gzip compression; fingerprinted assets cached for a year, HTML never cached
+- Installable web app (manifest, icons), social share image and tags, robots.txt
+
 - `render.yaml` blueprint for a free Render web service + Neon PostgreSQL; public URL picked up automatically from `RENDER_EXTERNAL_URL`
 - Production refuses to start without a real `DATABASE_URL` (the embedded PGlite database is for local development only)
 - 18+ confirmation required for guests and accounts, enforced on the server; plain-language Terms and privacy page at `/legal`
@@ -82,7 +112,7 @@ Nothing half-finished is shipped. Items below are not started.
 
 ## Pending (next development tasks, in suggested order)
 
-1. **Play-test and balance the 18 new games** with real groups (shot power curves in Carrom and Goli, Stapoo wobble, Kabaddi and Kho Kho speeds, Lagori round length).
+1. **Play-test and balance the new games and the economy** (coin amounts, the daily cap, shop prices) with real groups (shot power curves in Carrom and Goli, Stapoo wobble, Kabaddi and Kho Kho speeds, Lagori round length).
 2. **Client-side prediction for the real-time games** so your own movement feels instant on slow connections.
 3. **Weekly challenges.** Daily challenges are done; weekly ones need a second rotation and UI panel.
 4. **Voice/video for Dumb Charades.** Currently players act on their own video call or in the same room, or use the in-app emoji clue board. WebRTC needs a TURN server.
@@ -102,5 +132,8 @@ Nothing half-finished is shipped. Items below are not started.
 - **Playground games are simplified top-down versions**, not full sports simulations: Kabaddi has no bonus line or super tackle, Kho Kho has one active chaser with sitting squares, Lagori's opening throw is a single aimed throw rather than a free-for-all. Carrom has no "thumbing" and no due-coin penalties beyond returning a coin on a striker foul.
 - **Antakshari can't hear you.** Teams sing out loud on their own call (or in the same room) and type the first line; the other team votes on whether it counts.
 - **The brief suggested Phaser for the playground games; they are built with SVG and server-side simulation instead**, which keeps every game server-authoritative and avoids a second rendering engine. Phaser could still be added later for richer animation.
+- **Coins are a play-only currency.** They can't be bought or cashed out, so friendly stakes aren't gambling with money. If real-money purchases of coins are ever added, stakes must be removed or reviewed by a lawyer first.
+- **Coin farming between friends is limited, not impossible.** The 25-second minimum and the daily cap stop the cheap tricks, but two people could still play many short-ish games together to hit the cap each day.
+- Sequence Memory sends the sequence to clients while it's being shown, so a modified client could record it. That's inherent to the game (you're meant to see it); it only matters for leaderboard bragging.
 - Arena games are best on a laptop (keyboard). On phones they use an on-screen thumbstick, and on a small screen you may need to scroll to see the whole Ludo board.
 - Playwright tests were run against a system Chrome (`CHROME_PATH`) in this environment; CI should run `npx playwright install chromium` first.

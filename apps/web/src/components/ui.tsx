@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import clsx from 'clsx';
-import { AVATAR_EMOJI, type AvatarId } from '@recess/shared';
+import { avatarEmoji, shopItem } from '@recess/shared';
 import { serverNow } from '@/stores/room';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'highlight';
@@ -79,13 +79,23 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
 
 const AVATAR_BG = ['bg-c-yellow', 'bg-c-blue', 'bg-c-green', 'bg-c-orange', 'bg-c-purple', 'bg-c-red'];
 
-export function Avatar({ avatar, size = 40, ring, className, online }: { avatar: string; size?: number; ring?: boolean; className?: string; online?: boolean }) {
+/** Avatar chip. `frame` is a shop frame item id; it draws a decorative ring (see .frame-* in CSS). */
+export function Avatar({ avatar, size = 40, ring, className, online, frame }: { avatar: string; size?: number; ring?: boolean; className?: string; online?: boolean; frame?: string | null }) {
   const idx = Math.abs([...avatar].reduce((a, c) => a + c.charCodeAt(0), 0)) % AVATAR_BG.length;
+  const look = shopItem(frame)?.slot === 'frame' ? shopItem(frame)!.look : null;
   return (
-    <span className={clsx('relative inline-grid shrink-0 place-items-center rounded-full', AVATAR_BG[idx], ring && 'ring-4 ring-hi', className)} style={{ width: size, height: size }}>
+    <span
+      className={clsx('relative inline-grid shrink-0 place-items-center rounded-full', AVATAR_BG[idx], ring && 'ring-4 ring-hi', look && `frame frame-${look}`, className)}
+      style={{ width: size, height: size }}
+    >
       <span style={{ fontSize: size * 0.56, lineHeight: 1 }} aria-hidden>
-        {AVATAR_EMOJI[avatar as AvatarId] ?? '🙂'}
+        {avatarEmoji(avatar)}
       </span>
+      {look === 'crown' && (
+        <span className="absolute -top-[38%] left-1/2 -translate-x-1/2 rotate-[-8deg]" style={{ fontSize: size * 0.42 }} aria-hidden>
+          👑
+        </span>
+      )}
       {online !== undefined && (
         <span className={clsx('absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-paper', online ? 'bg-good' : 'bg-ink-3')} aria-label={online ? 'online' : 'offline'} />
       )}
@@ -230,5 +240,17 @@ export function PageHeader({ title, children, sub }: { title: string; sub?: Reac
       </div>
       {children}
     </div>
+  );
+}
+
+/** A player name in their shop name colour (solid colours or gradients). */
+export function PlayerName({ name, colour, className }: { name: string; colour?: string | null; className?: string }) {
+  const look = shopItem(colour)?.slot === 'nameColour' ? shopItem(colour)!.look : null;
+  if (!look) return <span className={className}>{name}</span>;
+  const gradient = look.startsWith('linear-gradient');
+  return (
+    <span className={clsx(gradient && 'bg-clip-text text-transparent', 'font-bold', className)} style={gradient ? { backgroundImage: look } : { color: look }}>
+      {name}
+    </span>
   );
 }

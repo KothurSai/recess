@@ -100,6 +100,9 @@ describe('authoritative gameplay', () => {
     }
     const end = await O.waitFor((s) => s.status === 'finished' && !!s.matchId);
     expect(end.outcome!.winners).toEqual([xId]);
+    // Both clients converge on the same final snapshot (the match id arrives after the result).
+    await pa.waitFor((s) => !!s.matchId);
+    await pb.waitFor((s) => !!s.matchId);
     expect(pa.last!.version).toBe(pb.last!.version);
 
     const { db } = srv.built.deps;

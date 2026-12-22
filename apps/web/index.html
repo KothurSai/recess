@@ -5,18 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#F6F8FB" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#1F3A33" media="(prefers-color-scheme: dark)" />
-    <meta name="description" content="RECESS brings back Hand Cricket, Name Place Animal Thing, Dots and Boxes and more — play with friends in real time." />
+    <meta name="description" content="31 childhood games, online with friends: Ludo, Carrom, Hand Cricket, Skribbl, Kabaddi, Wordle Race, Type Racer and more. Free, no download." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="RECESS" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="RECESS" />
+    <meta property="og:title" content="RECESS — Your childhood. One more round." />
+    <meta property="og:description" content="31 childhood games, online with friends. Share a room code and play." />
+    <meta property="og:image" content="/og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
     <title>RECESS — Your childhood. One more round.</title>
-    <script>
-      (function () {
-        try {
-          var t = localStorage.getItem('recess-theme') || 'system';
-          var dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-          document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-        } catch (e) {}
-      })();
-    </script>
+    <script src="/theme.js"></script>
   </head>
   <body>
     <div id="root"></div>

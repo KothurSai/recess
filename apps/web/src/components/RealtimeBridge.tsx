@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { getGame } from '@recess/shared';
 import { connectSocket, emit } from '@/lib/socket';
 import { play } from '@/lib/sound';
+import { setCachedBalance } from '@/lib/economy';
 import { useMe } from '@/stores/auth';
 import { useRoom } from '@/stores/room';
 import { useUi } from '@/stores/ui';
@@ -56,6 +57,13 @@ export function RealtimeBridge() {
       toast({ title: `${from.displayName} invited you`, body: getGame(gameId)?.meta.name ?? 'a game', action: { label: 'Join', href: `/r/${code}` } });
     });
     s.on('presence:update', () => qc.invalidateQueries({ queryKey: ['friends'] }));
+    s.on('match:reward', (r) => {
+      useRoom.getState().setReward(r);
+      setCachedBalance(qc, r.balance);
+      qc.invalidateQueries({ queryKey: ['wallet'] });
+    });
+    s.on('wallet:changed', ({ balance }) => setCachedBalance(qc, balance));
+    s.on('room:reaction', (r) => useRoom.getState().addReaction(r));
     s.on('notify', (n) => {
       if (n.kind === 'achievement' || n.kind === 'level-up') play('win');
       toast({ title: n.title, body: n.body, tone: n.kind === 'achievement' || n.kind === 'level-up' ? 'good' : 'info' });

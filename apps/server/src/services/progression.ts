@@ -1,7 +1,10 @@
 import { and, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import {
   ACHIEVEMENTS,
+  COINS,
   XP_REWARDS,
+  getGame,
+  matchCoins,
   dailyChallengesFor,
   isoWeekKey,
   levelFromXp,
@@ -21,6 +24,7 @@ import {
   users,
 } from '../db/schema.js';
 import type { MatchRecord } from '../rooms/RoomManager.js';
+import { balanceOf, featuredGame, moveCoins, payFirstWin, payMatchCoins, settleStakes } from './economy.js';
 
 export interface Reward {
   userId: string;
@@ -28,7 +32,13 @@ export interface Reward {
   levelUp: number | null;
   achievements: { id: string; name: string; icon: string }[];
   challenges: string[];
+  coins: number;
+  breakdown: { label: string; coins: number }[];
+  balance: number;
+  capped: boolean;
 }
+
+const emptyReward = (userId: string): Reward => ({ userId, xp: 0, levelUp: null, achievements: [], challenges: [], coins: 0, breakdown: [], balance: 0, capped: false });
 
 export const seasonKey = (d = new Date()) => `S:${d.getUTCFullYear()}-Q${Math.floor(d.getUTCMonth() / 3) + 1}`;
 export const weekKey = (d = new Date()) => `W:${isoWeekKey(d)}`;
@@ -41,7 +51,7 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
  * challenges, achievements, weekly + seasonal leaderboards, notifications.
  * Guests get match history rows (so opponents' history is complete) but no progression.
  */
-export async function recordMatch(db: Db, rec: MatchRecord, now = new Date()): Promise<{ matchId: string; rewards: Reward[] }> {
+export async function recordMatch(db: Db, rec: MatchRecord, now = new Date(), opts: { minMatchSeconds?: number } = {}): Promise<{ matchId: string; rewards: Reward[] }> {
   return db.transaction(async (tx) => {
     const ids = rec.players.map((p) => p.id);
     const existing = await tx.select({ id: users.id, isGuest: users.isGuest }).from(users).where(inArray(users.id, ids));
@@ -64,16 +74,24 @@ export async function recordMatch(db: Db, rec: MatchRecord, now = new Date()): P
     const matchId = m!.id;
     const today = utcDateKey(now);
     const rewards: Reward[] = [];
+    const payouts = rec.stake ? await settleStakes(tx, rec.stake.roundKey, rec.outcome.winners) : {};
 
     for (const p of players) {
-      const result: 'win' | 'loss' | 'draw' = rec.outcome.draw ? 'draw' : rec.outcome.winners.includes(p.id) ? 'win' : 'loss';
+      // Solo practice runs are stored as draws in history but never touch W/L/D records.
+      const result: 'win' | 'loss' | 'draw' = rec.outcome.draw || rec.outcome.solo ? 'draw' : rec.outcome.winners.includes(p.id) ? 'win' : 'loss';
       const score = Math.round(rec.outcome.scores[p.id] ?? 0);
       const stats = rec.outcome.stats?.[p.id] ?? {};
       let xp = 0;
-      const reward: Reward = { userId: p.id, xp: 0, levelUp: null, achievements: [], challenges: [] };
+      const reward = emptyReward(p.id);
 
       if (!guestById.get(p.id)) {
-        xp = await applyProgression(tx, p.id, rec, result, score, stats, today, now, reward);
+        xp = await applyProgression(tx, p.id, rec, result, score, stats, today, now, reward, opts.minMatchSeconds ?? COINS.minMatchSeconds);
+        const won = payouts[p.id];
+        if (rec.stake && won !== undefined) {
+          const net = won - rec.stake.amount;
+          reward.breakdown.push({ label: net > 0 ? 'Stake winnings' : net === 0 ? 'Stake returned' : 'Stake lost', coins: net });
+        }
+        reward.balance = await balanceOf(tx, p.id);
       }
       reward.xp = xp;
       await tx.insert(matchPlayers).values({ matchId, userId: p.id, result, score, xpGained: xp, stats, displayName: p.displayName });
@@ -93,22 +111,45 @@ async function applyProgression(
   today: string,
   now: Date,
   reward: Reward,
+  minMatchSeconds: number,
 ): Promise<number> {
   const gameId = rec.room.gameId;
   const [prof] = await tx.select().from(userProfiles).where(eq(userProfiles.userId, userId)).for('update');
   if (!prof) return 0;
-  const win = result === 'win';
+  const solo = !!rec.outcome.solo;
+  const win = result === 'win' && !solo;
+  const loss = result === 'loss' && !solo;
+  const draw = result === 'draw' && !solo;
   const newDay = prof.lastPlayedDay !== today;
-  let xp = XP_REWARDS.play + (win ? XP_REWARDS.win : result === 'draw' ? XP_REWARDS.draw : 0) + (newDay ? XP_REWARDS.firstGameOfDay : 0);
+  let xp = (solo ? Math.round(XP_REWARDS.play / 2) : XP_REWARDS.play) + (win ? XP_REWARDS.win : draw ? XP_REWARDS.draw : 0) + (newDay ? XP_REWARDS.firstGameOfDay : 0);
+
+  // Coins: base pay (featured game doubles), daily cap, then the first-win bonus.
+  const meta = getGame(gameId)?.meta;
+  const longEnough = now.getTime() - rec.room.startedAt >= minMatchSeconds * 1000;
+  if (meta && longEnough) {
+    const featured = featuredGame(now) === gameId;
+    const base = matchCoins({ meta, result: solo ? 'solo' : win ? 'win' : draw ? 'draw' : 'loss', featured });
+    const { paid, capped } = await payMatchCoins(tx, userId, base, `${meta.name}${win ? ' win' : ''}`, today);
+    reward.capped = capped;
+    if (paid > 0) reward.breakdown.push({ label: featured ? `${solo ? 'Practice' : win ? 'Win' : draw ? 'Draw' : 'Played'} (featured ×${COINS.featuredMultiplier})` : solo ? 'Practice run' : win ? 'Win' : draw ? 'Draw' : 'Played', coins: paid });
+    reward.coins += paid;
+    if (win) {
+      const bonus = await payFirstWin(tx, userId, today);
+      if (bonus) {
+        reward.breakdown.push({ label: 'First win of the day', coins: bonus });
+        reward.coins += bonus;
+      }
+    }
+  }
 
   const next = {
     gamesPlayed: prof.gamesPlayed + 1,
     wins: prof.wins + (win ? 1 : 0),
-    losses: prof.losses + (result === 'loss' ? 1 : 0),
-    draws: prof.draws + (result === 'draw' ? 1 : 0),
-    winStreak: win ? prof.winStreak + 1 : 0,
+    losses: prof.losses + (loss ? 1 : 0),
+    draws: prof.draws + (draw ? 1 : 0),
+    winStreak: solo ? prof.winStreak : win ? prof.winStreak + 1 : 0,
     bestWinStreak: Math.max(prof.bestWinStreak, win ? prof.winStreak + 1 : 0),
-    lossStreak: result === 'loss' ? prof.lossStreak + 1 : 0,
+    lossStreak: solo ? prof.lossStreak : loss ? prof.lossStreak + 1 : 0,
     lastPlayedDay: today,
     daysPlayed: prof.daysPlayed + (newDay ? 1 : 0),
   };
@@ -121,8 +162,8 @@ async function applyProgression(
       gameId,
       played: 1,
       wins: win ? 1 : 0,
-      losses: result === 'loss' ? 1 : 0,
-      draws: result === 'draw' ? 1 : 0,
+      losses: loss ? 1 : 0,
+      draws: draw ? 1 : 0,
       bestScore: score,
       winStreak: win ? 1 : 0,
       bestWinStreak: win ? 1 : 0,
@@ -133,18 +174,18 @@ async function applyProgression(
       set: {
         played: sql`${gameStatistics.played} + 1`,
         wins: sql`${gameStatistics.wins} + ${win ? 1 : 0}`,
-        losses: sql`${gameStatistics.losses} + ${result === 'loss' ? 1 : 0}`,
-        draws: sql`${gameStatistics.draws} + ${result === 'draw' ? 1 : 0}`,
+        losses: sql`${gameStatistics.losses} + ${loss ? 1 : 0}`,
+        draws: sql`${gameStatistics.draws} + ${draw ? 1 : 0}`,
         bestScore: sql`greatest(${gameStatistics.bestScore}, ${score})`,
-        winStreak: win ? sql`${gameStatistics.winStreak} + 1` : sql`0`,
+        winStreak: win ? sql`${gameStatistics.winStreak} + 1` : solo ? sql`${gameStatistics.winStreak}` : sql`0`,
         bestWinStreak: win ? sql`greatest(${gameStatistics.bestWinStreak}, ${gameStatistics.winStreak} + 1)` : sql`${gameStatistics.bestWinStreak}`,
         lastPlayedAt: now,
       },
     });
 
-  // Weekly + seasonal leaderboards, overall and per game. Win = 3 pts, draw = 1.
-  const points = win ? 3 : result === 'draw' ? 1 : 0;
-  for (const period of [weekKey(now), seasonKey(now)]) {
+  // Weekly + seasonal leaderboards, overall and per game. Win = 3 pts, draw = 1. Solo runs don't rank.
+  const points = win ? 3 : draw ? 1 : 0;
+  for (const period of solo ? [] : [weekKey(now), seasonKey(now)]) {
     for (const g of ['all', gameId]) {
       await tx
         .insert(leaderboardEntries)
@@ -183,6 +224,9 @@ async function applyProgression(
         .where(and(eq(dailyChallengeProgress.userId, userId), eq(dailyChallengeProgress.dateKey, today), eq(dailyChallengeProgress.challengeId, ch.id)));
       xp += ch.xp;
       reward.challenges.push(ch.title);
+      await moveCoins(tx, userId, COINS.challenge, 'challenge', ch.title, { ref: `${today}:${ch.id}`, earned: true });
+      reward.coins += COINS.challenge;
+      reward.breakdown.push({ label: `Challenge: ${ch.title}`, coins: COINS.challenge });
     }
   }
 
@@ -204,6 +248,13 @@ async function applyProgression(
   if (gameId === 'dots-and-boxes' && (stats.boxes ?? 0) >= 10) earned.add('box-boss');
   if (win && prof.lossStreak >= 3) earned.add('comeback-king');
   if (distinctWins >= 5) earned.add('all-rounder');
+  if ((gameId === 'type-racer' || gameId === 'typing-test') && (stats.wpm ?? 0) >= 80) earned.add('speed-demon');
+  if (gameId === 'wordle-race' && (stats.bestGuesses ?? 0) >= 1 && (stats.bestGuesses ?? 0) <= 2) earned.add('wordle-genius');
+  if (gameId === 'sequence-memory' && (stats.level ?? 0) >= 12) earned.add('elephant-memory');
+  if (gameId === 'connect-four' && (gs?.wins ?? 0) >= 10) earned.add('connect-master');
+  if (gameId === 'ludo' && (gs?.wins ?? 0) >= 10) earned.add('ludo-king');
+  if (win && rec.stake) earned.add('high-roller');
+  if (next.gamesPlayed >= 100) earned.add('centurion');
   xp += await grantAchievements(tx, userId, [...earned], reward);
 
   const before = levelFromXp(prof.xp).level;
@@ -212,13 +263,17 @@ async function applyProgression(
   await tx.update(userProfiles).set({ ...next, xp: total, level: after }).where(eq(userProfiles.userId, userId));
   if (after > before) {
     reward.levelUp = after;
-    await tx.insert(notifications).values({ userId, kind: 'level-up', title: `Level ${after}!`, body: 'You levelled up. Keep playing to unlock more.' });
+    const bonus = COINS.levelUpPerLevel * after;
+    await moveCoins(tx, userId, bonus, 'level-up', `Reached level ${after}`, { ref: `level-${after}`, earned: true });
+    reward.coins += bonus;
+    reward.breakdown.push({ label: `Level ${after} reached`, coins: bonus });
+    await tx.insert(notifications).values({ userId, kind: 'level-up', title: `Level ${after}!`, body: `You levelled up and earned ${bonus} coins.` });
   }
   return xp;
 }
 
-/** Insert any not-yet-unlocked achievements; returns XP granted. */
-export async function grantAchievements(tx: Tx | Db, userId: string, ids: string[], reward?: Reward): Promise<number> {
+/** Insert any not-yet-unlocked achievements (paying their coins); returns XP granted. */
+export async function grantAchievements(tx: Tx, userId: string, ids: string[], reward?: Reward): Promise<number> {
   if (!ids.length) return 0;
   const inserted = await tx
     .insert(userAchievements)
@@ -230,6 +285,13 @@ export async function grantAchievements(tx: Tx | Db, userId: string, ids: string
     const def = ACHIEVEMENTS.find((a) => a.id === id)!;
     xp += def.xp;
     reward?.achievements.push({ id, name: def.name, icon: def.icon });
+    if (def.coins) {
+      await moveCoins(tx, userId, def.coins, 'achievement', def.name, { ref: id, earned: true });
+      if (reward) {
+        reward.coins += def.coins;
+        reward.breakdown.push({ label: `${def.icon} ${def.name}`, coins: def.coins });
+      }
+    }
     await tx.insert(notifications).values({ userId, kind: 'achievement', title: `${def.icon} ${def.name}`, body: def.description });
   }
   return xp;
@@ -242,14 +304,18 @@ export async function checkSocialAchievements(db: Db, userId: string): Promise<R
     .from(friendships)
     .where(or(eq(friendships.userA, userId), eq(friendships.userB, userId)))) as [{ n: number }];
   if (n < 3) return [];
-  const reward: Reward = { userId, xp: 0, levelUp: null, achievements: [], challenges: [] };
-  await db.transaction(async (tx) => {
-    const xp = await grantAchievements(tx, userId, ['social-butterfly'], reward);
-    if (xp) {
-      const [p] = await tx.select().from(userProfiles).where(eq(userProfiles.userId, userId));
-      const total = (p?.xp ?? 0) + xp;
-      await tx.update(userProfiles).set({ xp: total, level: levelFromXp(total).level }).where(eq(userProfiles.userId, userId));
-    }
-  });
+  const reward = emptyReward(userId);
+  await db.transaction((tx) => grantAndApply(tx, userId, ['social-butterfly'], reward));
   return reward.achievements;
+}
+
+/** Grant achievements outside a match (social, shop) and add their XP to the profile. */
+export async function grantAndApply(tx: Tx, userId: string, ids: string[], reward = emptyReward(userId)) {
+  const xp = await grantAchievements(tx, userId, ids, reward);
+  if (xp) {
+    const [p] = await tx.select().from(userProfiles).where(eq(userProfiles.userId, userId));
+    const total = (p?.xp ?? 0) + xp;
+    await tx.update(userProfiles).set({ xp: total, level: levelFromXp(total).level }).where(eq(userProfiles.userId, userId));
+  }
+  return reward;
 }

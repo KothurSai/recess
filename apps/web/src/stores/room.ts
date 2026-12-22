@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ChatMessage, RoomSnapshot } from '@recess/shared';
+import type { ChatMessage, MatchReward, RoomSnapshot } from '@recess/shared';
 import { emit, newActionId } from '@/lib/socket';
 import { play } from '@/lib/sound';
 import { useUi } from './ui';
@@ -12,6 +12,12 @@ interface RoomState {
   connected: boolean;
   pending: boolean;
   queue: { gameId: string; waiting: number; position: number } | null;
+  /** Coins/XP from the match that just ended (registered players). */
+  reward: MatchReward | null;
+  /** Emoji reactions currently floating over the board. */
+  reactions: { id: string; from: string; emoji: string; x: number }[];
+  setReward(r: MatchReward | null): void;
+  addReaction(r: { id: string; from: string; emoji: string }): void;
   apply(s: RoomSnapshot): void;
   addChat(m: ChatMessage): void;
   setChat(m: ChatMessage[]): void;
@@ -31,11 +37,23 @@ export const useRoom = create<RoomState>((set, get) => ({
   connected: false,
   pending: false,
   queue: null,
+  reward: null,
+  reactions: [],
+  setReward(r) {
+    set({ reward: r });
+  },
+  addReaction(r) {
+    const item = { ...r, x: 10 + Math.random() * 80 };
+    set({ reactions: [...get().reactions, item].slice(-24) });
+    setTimeout(() => set({ reactions: get().reactions.filter((x) => x.id !== r.id) }), 2600);
+  },
   apply(s) {
     const cur = get().snap;
     // Drop out-of-order updates for the same room.
     if (cur && cur.code === s.code && s.version < cur.version) return;
-    set({ snap: s, clockOffset: s.serverNow - Date.now(), ...(cur?.code !== s.code ? { chat: [] } : {}) });
+    // A new game starting clears the last match's reward.
+    const newGame = cur && cur.code === s.code && cur.status !== 'playing' && s.status === 'playing';
+    set({ snap: s, clockOffset: s.serverNow - Date.now(), ...(cur?.code !== s.code ? { chat: [], reward: null } : {}), ...(newGame ? { reward: null } : {}) });
   },
   addChat(m) {
     set({ chat: [...get().chat.filter((c) => c.id !== m.id), m].slice(-60) });
@@ -50,7 +68,7 @@ export const useRoom = create<RoomState>((set, get) => ({
     set({ queue: q });
   },
   clear() {
-    set({ snap: null, chat: [] });
+    set({ snap: null, chat: [], reward: null, reactions: [] });
   },
   async act(action) {
     set({ pending: true });

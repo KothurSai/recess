@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { HOME, LUDO_SAFE, LUDO_START, absSquare, type LudoColour, type LudoState } from '@recess/shared';
 import { Button } from '@/components/ui';
 import { PlayerStrip, TurnBanner, type BoardProps } from './common';
-import { Die, nameOf } from './kit';
+import { Die, diceSkin, nameOf } from './kit';
 
 const U = 40; // grid unit
 type XY = [number, number];
@@ -128,7 +128,7 @@ export default function LudoBoard({ game: g, snap, me, isPlayer, act, pending }:
         </svg>
         <aside className="order-first flex flex-wrap items-center justify-center gap-3 lg:order-none lg:flex-col lg:gap-4">
           <div className={clsx('rounded-3xl p-3', BG[seat.colour])}>
-            <Die value={g.dice ?? last?.dice ?? null} rollKey={`${g.turn}-${last?.dice}-${g.last?.to}-${g.sixes}`} size={64} />
+            <Die value={g.dice ?? last?.dice ?? null} rollKey={`${g.turn}-${last?.dice}-${g.last?.to}-${g.sixes}`} size={64} skin={diceSkin(snap, last?.player ?? seat.player)} />
           </div>
           <Button size="lg" variant="highlight" className="min-w-40 flex-1 lg:w-full lg:flex-none" disabled={!myTurn || g.phase !== 'roll'} loading={pending && myTurn} onClick={() => void act({ type: 'roll' })}>
             {myTurn ? (g.phase === 'roll' ? 'Roll' : 'Tap a glowing token') : `${nameOf(g.names, seat.player)} to play`}

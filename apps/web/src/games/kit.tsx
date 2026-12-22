@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { motion } from 'framer-motion';
 import clsx from 'clsx';
+import { shopItem, type RoomSnapshot } from '@recess/shared';
 import { Button } from '@/components/ui';
 
 // ── Dice ─────────────────────────────────────────────────────────────────────
@@ -14,8 +15,17 @@ const PIPS: Record<number, [number, number][]> = {
   6: [[28, 24], [72, 24], [28, 50], [72, 50], [28, 76], [72, 76]],
 };
 
-/** A die face. `rollKey` changes trigger a short tumble animation. */
-export function Die({ value, rollKey, size = 72, className }: { value: number | null; rollKey?: unknown; size?: number; className?: string }) {
+const DICE_SKINS: Record<string, { face: string; edge: string; pip: string; glow?: string }> = {
+  classic: { face: 'var(--paper-2)', edge: 'currentColor', pip: 'currentColor' },
+  gold: { face: 'url(#die-gold)', edge: '#8a6508', pip: '#6b4e05' },
+  wood: { face: 'url(#die-wood)', edge: '#5a3a1e', pip: '#3b2512' },
+  neon: { face: '#10131f', edge: '#31e7ff', pip: '#31e7ff', glow: 'drop-shadow(0 0 4px #31e7ff)' },
+  galaxy: { face: 'url(#die-galaxy)', edge: '#2a1b55', pip: '#ffffff', glow: 'drop-shadow(0 0 3px #b9a7ff)' },
+};
+
+/** A die face. `rollKey` changes trigger a short tumble animation. `skin` is a dice item's look. */
+export function Die({ value, rollKey, size = 72, className, skin }: { value: number | null; rollKey?: unknown; size?: number; className?: string; skin?: string | null }) {
+  const k = DICE_SKINS[skin ?? 'classic'] ?? DICE_SKINS.classic!;
   return (
     <motion.svg
       key={String(rollKey ?? value)}
@@ -29,8 +39,16 @@ export function Die({ value, rollKey, size = 72, className }: { value: number | 
       role="img"
       aria-label={value ? `Die showing ${value}` : 'Die'}
     >
-      <rect x="6" y="6" width="88" height="88" rx="20" fill="var(--paper-2)" stroke="currentColor" strokeWidth="5" />
-      {value ? PIPS[value]!.map(([x, y], i) => <circle key={i} cx={x} cy={y} r="8.5" fill="currentColor" />) : <text x="50" y="64" textAnchor="middle" fontSize="40" fontFamily="var(--font-hand)" fill="currentColor">?</text>}
+      <defs>
+        <linearGradient id="die-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff4c2" /><stop offset=".5" stopColor="#f5c842" /><stop offset="1" stopColor="#c99a2e" /></linearGradient>
+        <linearGradient id="die-wood" x1="0" y1="0" x2="1" y2=".3"><stop offset="0" stopColor="#d9a877" /><stop offset=".45" stopColor="#c08a58" /><stop offset=".55" stopColor="#d2a06d" /><stop offset="1" stopColor="#b07a49" /></linearGradient>
+        <radialGradient id="die-galaxy" cx=".3" cy=".3" r=".9"><stop offset="0" stopColor="#6a4cd6" /><stop offset=".6" stopColor="#2a1b55" /><stop offset="1" stopColor="#120b2b" /></radialGradient>
+      </defs>
+      <rect x="6" y="6" width="88" height="88" rx="20" fill={k.face} stroke={k.edge} strokeWidth="5" />
+      {skin === 'galaxy' && [[24, 70], [78, 30], [60, 82], [30, 22]].map(([x, y], i) => <circle key={`s${i}`} cx={x} cy={y} r="1.6" fill="#fff" opacity=".7" />)}
+      <g style={k.glow ? { filter: k.glow } : undefined}>
+        {value ? PIPS[value]!.map(([x, y], i) => <circle key={i} cx={x} cy={y} r="8.5" fill={k.pip} />) : <text x="50" y="64" textAnchor="middle" fontSize="40" fontFamily="var(--font-hand)" fill={k.pip}>?</text>}
+      </g>
     </motion.svg>
   );
 }
@@ -328,6 +346,9 @@ export function ArenaCaption({ children }: { children: React.ReactNode }) {
     </motion.div>
   );
 }
+
+/** The dice look a player has equipped (shown to everyone when they roll). */
+export const diceSkin = (snap: RoomSnapshot, playerId: string | null | undefined) => shopItem(snap.players.find((p) => p.id === playerId)?.cosmetics?.dice)?.look ?? null;
 
 export const fmtMs = (ms: number | null | undefined) => (ms == null ? '' : `${Math.ceil(ms / 1000)}s`);
 export const nameOf = (names: Record<string, string>, id: string | null | undefined) => (id ? names[id] ?? 'Player' : '');

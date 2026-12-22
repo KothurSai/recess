@@ -1,5 +1,9 @@
 import { z } from 'zod';
 import type { GameOutcome } from './engine.js';
+import type { Cosmetics, MatchReward } from './economy.js';
+
+/** Quick reactions players can float over the board. */
+export const REACTIONS = ['😂', '🔥', '👏', '😱', '😭', '🤯', '👀', '🎉'] as const;
 
 /** Room codes: 6 chars from an unambiguous alphabet (no 0/O/1/I/L). */
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -29,6 +33,8 @@ export interface RoomPlayer {
   team: 0 | 1 | null;
   /** Spectators joined after the game started (they watch until the next game). */
   spectator: boolean;
+  /** Equipped shop cosmetics (frame, name colour, dice, card back, celebration). */
+  cosmetics?: Cosmetics;
 }
 
 export type RoomStatus = 'lobby' | 'playing' | 'finished';
@@ -38,6 +44,10 @@ export interface RoomSnapshot {
   gameId: string;
   hostId: string;
   isPrivate: boolean;
+  /** Coins each player puts in (0 = not playing for coins). */
+  stake: number;
+  /** Stakes are being collected; the game starts in a moment. */
+  starting?: boolean;
   status: RoomStatus;
   config: unknown;
   players: RoomPlayer[];
@@ -62,6 +72,8 @@ export const clientEvents = {
   'room:join': z.object({ code: roomCodeSchema }),
   'room:leave': z.object({}).optional(),
   'room:ready': z.object({ ready: z.boolean() }),
+  'room:stake': z.object({ amount: z.number().int().min(0).max(100) }),
+  'room:react': z.object({ emoji: z.enum(REACTIONS) }),
   'room:config': z.object({ config: z.unknown() }),
   'room:game': z.object({ gameId: z.string().max(40) }),
   'room:team': z.object({ playerId: z.string().max(64), team: z.union([z.literal(0), z.literal(1)]) }),
@@ -94,4 +106,7 @@ export interface ServerToClient {
   'presence:update': (p: { userId: string; online: boolean; inGame?: string | null }) => void;
   'invite:received': (p: { from: PublicUser; code: string; gameId: string }) => void;
   'notify': (p: { kind: 'friend-request' | 'friend-accepted' | 'achievement' | 'level-up' | 'info'; title: string; body?: string }) => void;
+  'match:reward': (r: MatchReward) => void;
+  'room:reaction': (p: { from: string; emoji: string; id: string }) => void;
+  'wallet:changed': (p: { balance: number }) => void;
 }

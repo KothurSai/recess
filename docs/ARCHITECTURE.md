@@ -67,6 +67,15 @@ Shots are turn-based. The client sends only intent (`angle`, `power`, start posi
 
 `meta.realtime` games use held-direction input: clients send `{type:'input', dx, dy}` only when the direction changes (throttled to ≤12/s, snapped to 16 directions). The game's `deadline` is always `lastTick + 66 ms`, so the existing room timer ticks it at ~15 Hz; `tick` integrates movement, resolves touches/tags/catches and phase changes, and the RoomManager broadcasts each tick. Clients ease toward the latest positions every animation frame. Snapshots of real-time rooms are persisted every 2 s instead of every 250 ms. There is no client-side prediction, so on high-latency connections (>150 ms) your own movement visibly lags.
 
+### Coin economy
+
+Rules live in `packages/shared/src/economy.ts` (earning amounts, daily calendar, featured game, shop catalog, pot splitting) so the server enforces exactly what the UI shows.
+
+- **Ledger.** Every coin movement goes through `moveCoins` in `apps/server/src/services/economy.ts`: it locks the wallet row (`SELECT … FOR UPDATE`), refuses to go below zero (also a `CHECK` constraint), writes an append-only `coin_ledger` row with the balance after, and updates the wallet. One-off credits carry a `ref` with a unique index on (user, reason, ref), so a retried daily claim, achievement or payout can't pay twice.
+- **Match coins** are paid inside the same transaction that records the match, after the per-day cap (`dailyMatchCap`). Matches shorter than `COIN_MIN_MATCH_SECONDS` pay nothing; solo practice runs pay a little and never count as wins. Bonuses (first win, challenges, level-ups, achievements) sit outside the cap.
+- **Stakes.** The host of a private room picks a stake. On start, `holdStakes` checks every player is registered and can afford it, then debits all of them into a `stakes` escrow row in one transaction (wallets locked in id order to avoid deadlocks); if anyone can't, nothing is taken. If the room changes while stakes are being collected, they're refunded and the start is cancelled. The match result settles the pot inside the match transaction (winners share it; a draw refunds). A room that closes mid-game refunds immediately, and a sweep on boot and every 10 minutes refunds any held stake whose room no longer exists.
+- **Cosmetics** are equipped server-side and travel with each player into rooms (`RoomPlayer.cosmetics`), so frames, name colours, dice, card backs and win celebrations are visible to everyone.
+
 ## Multiplayer synchronisation
 
 **Authority.** Clients send intents (`game:action { actionId, action }`); only the server runs `apply`. Winners, scores, turn order, validity and random outcomes are never taken from the client.

@@ -22,21 +22,31 @@ export interface AchievementDef {
   icon: string;
   /** XP granted once on unlock. */
   xp: number;
+  /** Coins granted once on unlock (registered players). */
+  coins: number;
 }
 
 export const ACHIEVEMENTS: AchievementDef[] = [
-  { id: 'first-victory', name: 'First Victory', description: 'Win your first match.', icon: '🏅', xp: 50 },
-  { id: 'ten-games', name: '10 Games Played', description: 'Play 10 matches of anything.', icon: '🎒', xp: 75 },
-  { id: 'recess-regular', name: 'Recess Regular', description: 'Play on 5 different days.', icon: '🔔', xp: 100 },
-  { id: 'unbeatable', name: 'Unbeatable', description: 'Win 5 matches in a row.', icon: '🛡️', xp: 150 },
-  { id: 'cricket-champion', name: 'Cricket Champion', description: 'Win 10 Hand Cricket matches.', icon: '🏏', xp: 150 },
-  { id: 'six-machine', name: 'Six Machine', description: 'Hit 3 sixes in one Hand Cricket match.', icon: '💥', xp: 75 },
-  { id: 'word-wizard', name: 'Word Wizard', description: 'Play a 10+ letter word in Word Chain.', icon: '🪄', xp: 100 },
-  { id: 'original-thinker', name: 'Original Thinker', description: 'Score 10 unique answers in one game of Name Place Animal Thing.', icon: '💡', xp: 100 },
-  { id: 'comeback-king', name: 'Comeback King', description: 'Win a match right after losing 3 in a row.', icon: '👑', xp: 100 },
-  { id: 'box-boss', name: 'Box Boss', description: 'Claim 10+ boxes in one Dots and Boxes game.', icon: '📦', xp: 75 },
-  { id: 'social-butterfly', name: 'Social Butterfly', description: 'Make 3 friends.', icon: '🦋', xp: 50 },
-  { id: 'all-rounder', name: 'All-Rounder', description: 'Win at 5 different games.', icon: '🌟', xp: 200 },
+  { id: 'first-victory', name: 'First Victory', description: 'Win your first match.', icon: '🏅', xp: 50, coins: 50 },
+  { id: 'ten-games', name: '10 Games Played', description: 'Play 10 matches of anything.', icon: '🎒', xp: 75, coins: 75 },
+  { id: 'recess-regular', name: 'Recess Regular', description: 'Play on 5 different days.', icon: '🔔', xp: 100, coins: 100 },
+  { id: 'unbeatable', name: 'Unbeatable', description: 'Win 5 matches in a row.', icon: '🛡️', xp: 150, coins: 150 },
+  { id: 'cricket-champion', name: 'Cricket Champion', description: 'Win 10 Hand Cricket matches.', icon: '🏏', xp: 150, coins: 150 },
+  { id: 'six-machine', name: 'Six Machine', description: 'Hit 3 sixes in one Hand Cricket match.', icon: '💥', xp: 75, coins: 75 },
+  { id: 'word-wizard', name: 'Word Wizard', description: 'Play a 10+ letter word in Word Chain.', icon: '🪄', xp: 100, coins: 100 },
+  { id: 'original-thinker', name: 'Original Thinker', description: 'Score 10 unique answers in one game of Name Place Animal Thing.', icon: '💡', xp: 100, coins: 100 },
+  { id: 'comeback-king', name: 'Comeback King', description: 'Win a match right after losing 3 in a row.', icon: '👑', xp: 100, coins: 100 },
+  { id: 'box-boss', name: 'Box Boss', description: 'Claim 10+ boxes in one Dots and Boxes game.', icon: '📦', xp: 75, coins: 75 },
+  { id: 'social-butterfly', name: 'Social Butterfly', description: 'Make 3 friends.', icon: '🦋', xp: 50, coins: 50 },
+  { id: 'all-rounder', name: 'All-Rounder', description: 'Win at 5 different games.', icon: '🌟', xp: 200, coins: 200 },
+  { id: 'speed-demon', name: 'Speed Demon', description: 'Type 80 WPM or faster in Type Racer or the Typing Test.', icon: '⌨️', xp: 120, coins: 150 },
+  { id: 'wordle-genius', name: 'Wordle Genius', description: 'Solve a Wordle Race word in 2 guesses.', icon: '🟩', xp: 120, coins: 150 },
+  { id: 'elephant-memory', name: 'Elephant Memory', description: 'Reach level 12 in Sequence Memory.', icon: '🐘', xp: 120, coins: 150 },
+  { id: 'connect-master', name: 'Connect Master', description: 'Win 10 games of Connect 4.', icon: '🔴', xp: 150, coins: 150 },
+  { id: 'ludo-king', name: 'Ludo King', description: 'Win 10 games of Ludo.', icon: '🎲', xp: 150, coins: 150 },
+  { id: 'high-roller', name: 'High Roller', description: 'Win a match played for coins.', icon: '💰', xp: 75, coins: 50 },
+  { id: 'collector', name: 'Collector', description: 'Own 5 items from the shop.', icon: '🛍️', xp: 100, coins: 100 },
+  { id: 'centurion', name: 'Centurion', description: 'Play 100 matches.', icon: '💯', xp: 300, coins: 300 },
 ];
 
 export interface ChallengeDef {
@@ -61,6 +71,14 @@ export const DAILY_CHALLENGE_POOL: ChallengeDef[] = [
   { id: 'rps-3', title: 'Play 3 Rock Paper Scissors matches', metric: 'play-game', gameId: 'rock-paper-scissors', target: 3, xp: 50 },
   { id: 'charades-1', title: 'Play a round of Dumb Charades', metric: 'play-game', gameId: 'dumb-charades', target: 1, xp: 75 },
   { id: 'chain-win', title: 'Survive a Word Chain', metric: 'win-game', gameId: 'word-chain', target: 1, xp: 75 },
+  { id: 'ludo-1', title: 'Play a game of Ludo', metric: 'play-game', gameId: 'ludo', target: 1, xp: 75 },
+  { id: 'c4-win', title: 'Win at Connect 4', metric: 'win-game', gameId: 'connect-four', target: 1, xp: 60 },
+  { id: 'race-2', title: 'Run 2 Type Racer races', metric: 'play-game', gameId: 'type-racer', target: 2, xp: 60 },
+  { id: 'wordle-1', title: 'Play a Wordle Race', metric: 'play-game', gameId: 'wordle-race', target: 1, xp: 60 },
+  { id: 'skribbl-1', title: 'Play a game of Skribbl', metric: 'play-game', gameId: 'guess-the-drawing', target: 1, xp: 75 },
+  { id: 'carrom-1', title: 'Play a game of Carrom', metric: 'play-game', gameId: 'carrom', target: 1, xp: 75 },
+  { id: 'play-5', title: 'Play 5 matches', metric: 'play', target: 5, xp: 100 },
+  { id: 'snake-1', title: 'Climb to 100 in Snake and Ladder', metric: 'win-game', gameId: 'snake-and-ladder', target: 1, xp: 60 },
 ];
 
 /** Deterministic daily picks so every player sees the same challenges (UTC day). */
@@ -99,3 +117,9 @@ export const AVATAR_EMOJI: Record<AvatarId, string> = {
 };
 
 export const usernameSchemaRule = /^[a-zA-Z0-9_]{3,20}$/;
+
+import { shopItem } from './economy.js';
+
+/** Emoji for any avatar id: the free set, or a premium avatar from the shop. */
+export const avatarEmoji = (id: string): string => (AVATAR_EMOJI as Record<string, string>)[id] ?? shopItem(id)?.look ?? '🙂';
+export const isFreeAvatar = (id: string): id is AvatarId => (AVATARS as readonly string[]).includes(id);

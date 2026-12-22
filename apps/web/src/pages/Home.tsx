@@ -1,8 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import { getGame } from '@recess/shared';
-import { Avatar, Button, Empty, Spinner } from '@/components/ui';
+import { Avatar, Button, Empty, Modal, Spinner } from '@/components/ui';
+import { CoinBurst, CoinIcon, CoinPill } from '@/components/Coins';
+import { DAILY_REWARDS } from '@recess/shared';
+import { useClaimDaily, useWallet } from '@/lib/economy';
+import { play } from '@/lib/sound';
 import { GameCover } from '@/components/GameCover';
 import { CreateRoomModal, JoinRoomModal, QuickPlayModal } from '@/components/PlayActions';
 import { timeAgo, useDashboard, useFriends, useGames } from '@/lib/queries';
@@ -32,10 +36,12 @@ export default function Home() {
         <h1 className="font-display text-5xl font-extrabold sm:text-6xl">{me.displayName}</h1>
         {me.isGuest && (
           <p className="mt-3 max-w-xl text-ink-2">
-            You’re playing as a guest. <Link to="/register" className="font-semibold underline decoration-2 underline-offset-4">Create an account</Link> to keep XP, streaks and friends.
+            You’re playing as a guest. <Link to="/register" className="font-semibold underline decoration-2 underline-offset-4">Create an account</Link> to keep XP, streaks and friends — and earn coins for the shop.
           </p>
         )}
       </section>
+
+      {!me.isGuest && <DailyRewardCard />}
 
       {dash?.activeRoom && (
         <Link to={`/r/${dash.activeRoom.code}`} className="flex items-center justify-between gap-3 rounded-2xl bg-hi px-5 py-4 font-semibold text-hi-ink shadow-ink">
@@ -56,7 +62,10 @@ export default function Home() {
             <section aria-labelledby="featured-h" className="grid items-center gap-6 rounded-3xl border-2 border-ink/15 bg-paper-2 p-5 sm:grid-cols-[12rem_1fr] sm:p-6">
               <GameCover meta={featured} tilt={-2} />
               <div>
-                <h2 id="featured-h" className="font-display text-sm font-semibold text-ink-3">Game of the day</h2>
+                <h2 id="featured-h" className="flex items-center gap-2 font-display text-sm font-semibold text-ink-3">
+                  Game of the day
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#fff4c2] px-2 py-0.5 text-xs font-bold text-[#6b4e05] ring-1 ring-[#e8c15a]"><CoinIcon size={14} /> 2× coins today</span>
+                </h2>
                 <p className="font-display text-3xl font-extrabold">{featured.name}</p>
                 <p className="mt-2 text-lg text-ink-2">{featured.tagline}</p>
                 <div className="mt-4 flex flex-wrap gap-2">
@@ -204,5 +213,83 @@ function FriendsOnline() {
         </ul>
       )}
     </section>
+  );
+}
+
+/** Today's login reward: a card on Home plus a one-time pop-up per day. */
+function DailyRewardCard() {
+  const { data: w } = useWallet();
+  const claim = useClaimDaily();
+  const [open, setOpen] = useState(false);
+  const [burst, setBurst] = useState(0);
+  const [got, setGot] = useState<number | null>(null);
+  const day = w?.claimableDay ?? null;
+  useEffect(() => {
+    if (!day) return;
+    const key = `recess:daily-popup:${new Date().toISOString().slice(0, 10)}`;
+    try {
+      if (!localStorage.getItem(key)) {
+        localStorage.setItem(key, '1');
+        setOpen(true);
+      }
+    } catch {
+      /* storage unavailable: just show the card */
+    }
+  }, [day]);
+  if (!w) return null;
+  const collect = async () => {
+    try {
+      const r = await claim.mutateAsync();
+      setGot(r.amount);
+      setBurst((b) => b + 1);
+      play('coin');
+    } catch {
+      setOpen(false);
+    }
+  };
+  return (
+    <>
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-[#fffaf0] p-5 text-[#3b2c05] ring-2 ring-[#e8c15a] dark:bg-[#3a3418] dark:text-[#fff4c2]" aria-label="Coins">
+        <div className="flex items-center gap-4">
+          <CoinPill balance={w.balance} className="text-xl" />
+          <p className="text-sm">
+            {day ? <>Day {day} reward waiting: <b>{DAILY_REWARDS[day - 1]} coins</b></> : w.loginStreak ? <>{w.loginStreak}-day streak. Come back tomorrow!</> : 'Play to earn coins.'}
+            {w.firstWinAvailable && <> · First win today pays <b>+50</b></>}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          {day && <Button variant="highlight" onClick={() => setOpen(true)}>Collect</Button>}
+          <Link to="/shop" className="inline-flex h-11 items-center rounded-xl px-4 font-semibold hover:bg-black/5">Tuck shop</Link>
+        </div>
+      </section>
+      <Modal open={open} onClose={() => setOpen(false)} title={got ? 'Coins collected!' : 'Your daily reward'}>
+        <div className="flex flex-col items-center gap-5 text-center">
+          <ol className="grid grid-cols-7 gap-1.5">
+            {DAILY_REWARDS.map((amt, i) => (
+              <li key={i} className={clsx('flex flex-col items-center rounded-xl border-2 px-1 py-1.5 text-xs font-bold', i + 1 === day ? 'border-ink bg-hi text-hi-ink' : day && i + 1 < day ? 'border-good/40 bg-good/10' : 'border-rule')}>
+                <CoinIcon size={i === 6 ? 22 : 16} />
+                {amt}
+              </li>
+            ))}
+          </ol>
+          <span className="relative grid size-28 place-items-center">
+            <CoinIcon size={96} className={clsx(!got && 'animate-bounce')} />
+            <CoinBurst trigger={burst} count={16} />
+          </span>
+          {got ? (
+            <p className="font-display text-3xl font-extrabold">+{got} coins</p>
+          ) : (
+            <p className="text-ink-2">Day {day} of your streak. Miss a day and it starts again.</p>
+          )}
+          {got ? (
+            <Button onClick={() => setOpen(false)}>Let’s play</Button>
+          ) : (
+            <Button size="lg" variant="highlight" loading={claim.isPending} onClick={() => void collect()}>
+              Collect {day ? DAILY_REWARDS[day - 1] : ''} coins
+            </Button>
+          )}
+        </div>
+      </Modal>
+    </>
   );
 }

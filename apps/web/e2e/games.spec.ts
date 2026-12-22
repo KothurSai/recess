@@ -319,3 +319,134 @@ test('big boards fit a phone screen', async ({ browser }) => {
     await noErrors([host, phone]);
   }
 });
+
+// ── New games and the coin economy ─────────────────────────────────────────
+
+async function account(browser: Browser, name: string) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  contexts.push(ctx);
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => console.log(`[pageerror ${name}] ${e.message}`));
+  const username = `${name}${Date.now() % 100000}${Math.floor(Math.random() * 100)}`;
+  const r = await page.request.post('/api/auth/register', { data: { username, email: `${username}@example.com`, password: 'correct horse battery', ageConfirmed: true } });
+  expect(r.status()).toBe(201);
+  await page.goto('/home');
+  return page;
+}
+
+test('connect 4: a disc drops into a column', async ({ browser }) => {
+  const ps = await start(browser, 'connect-four');
+  const p = await whoever(ps, (x) => x.getByText('Your move — drop a disc'));
+  await p.keyboard.press('4');
+  await expect(ps[0]!.locator('svg[aria-label="Connect 4 board"] > circle[fill="#ef6461"], svg[aria-label="Connect 4 board"] > circle[fill="#f5c842"]').first()).toBeVisible();
+  await ps[0]!.waitForTimeout(700);
+  await shot(ps[0]!, 'connect-four');
+  await noErrors(ps);
+});
+
+test('type racer: typing the whole passage finishes the race', async ({ browser }) => {
+  const ps = await start(browser, 'type-racer');
+  const p = ps[0]!;
+  const passage = (await p.getByLabel('Passage').innerText()).replace(/\s+/g, ' ').trim();
+  await expect(p.getByPlaceholder('Type here…')).toBeEnabled({ timeout: 8000 });
+  await shot(p, 'type-racer-start');
+  // ~180 WPM: fast, but human. (The server rejects bot-like speeds.)
+  for (const w of passage.split(' ')) await p.keyboard.type(`${w} `, { delay: 62 });
+  await expect(p.getByText(/Finished 1st/)).toBeVisible({ timeout: 15_000 });
+  await shot(p, 'type-racer');
+  await noErrors(ps);
+});
+
+test('typing test: solo run counts correct words', async ({ browser }) => {
+  const ps = await start(browser, 'typing-test', 1);
+  const p = ps[0]!;
+  await expect(p.getByLabel('Type the highlighted word, then press space')).toBeEnabled({ timeout: 8000 });
+  const words = (await p.getByLabel('Words to type').locator('span.relative').allInnerTexts()).slice(0, 8);
+  for (const w of words) await p.keyboard.type(`${w.trim()} `, { delay: 30 });
+  await expect(p.getByText(/% accuracy/).first()).toBeVisible();
+  await shot(p, 'typing-test');
+  await noErrors(ps);
+});
+
+test('wordle race: a guess is coloured and opponents see only colours', async ({ browser }) => {
+  const ps = await start(browser, 'wordle-race');
+  for (const p of ps) await expect(p.getByLabel('Your guesses')).toBeVisible();
+  for (const p of ps) {
+    await p.keyboard.type('about');
+    await p.keyboard.press('Enter');
+  }
+  await expect(ps[0]!.getByRole('gridcell').first()).toHaveClass(/bg-\[#/, { timeout: 5000 });
+  await ps[0]!.waitForTimeout(900);
+  await shot(ps[0]!, 'wordle-race');
+  await noErrors(ps);
+});
+
+test('sequence memory: tiles flash, then taps are judged', async ({ browser }) => {
+  const ps = await start(browser, 'sequence-memory', 1);
+  const p = ps[0]!;
+  await shot(p, 'sequence-show');
+  await expect(p.getByText(/Your turn — repeat all/)).toBeVisible({ timeout: 10_000 });
+  await p.getByRole('button', { name: 'Tile 1', exact: true }).click();
+  await p.waitForTimeout(400);
+  await shot(p, 'sequence-memory');
+  await noErrors(ps);
+});
+
+test('shop: collect the daily reward, buy and equip a frame that others can see', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const a = await account(browser, 'Shopper');
+  await expect(a.getByRole('dialog')).toBeVisible(); // daily pop-up
+  await shot(a, 'daily-popup');
+  await a.getByRole('button', { name: /Collect \d+ coins/ }).click();
+  await expect(a.getByText(/\+20 coins/).first()).toBeVisible();
+  await a.getByRole('button', { name: 'Let’s play' }).click();
+  await a.goto('/shop');
+  await expect(a.getByRole('heading', { name: 'The Tuck Shop' })).toBeVisible();
+  await a.getByRole('tab', { name: 'Avatar frames' }).click();
+  await a.getByRole('button', { name: /80/ }).first().click();
+  await a.getByRole('button', { name: 'Buy it' }).click();
+  await expect(a.getByText(/is yours/)).toBeVisible();
+  await a.getByRole('button', { name: 'Use it' }).first().click();
+  await expect(a.getByText('On', { exact: true }).first()).toBeVisible();
+  await shot(a, 'shop');
+  await a.getByRole('tab', { name: 'Coin history' }).click();
+  await expect(a.getByText('Welcome gift')).toBeVisible();
+  await noErrors([a]);
+});
+
+test('friendly stakes: both players pay in, the banner shows the pot', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const a = await account(browser, 'Stakey');
+  const b = await account(browser, 'Punter');
+  for (const p of [a, b]) {
+    const dlg = p.getByRole('dialog');
+    if (await dlg.isVisible().catch(() => false)) await p.keyboard.press('Escape');
+  }
+  await a.goto('/games/connect-four');
+  await a.getByRole('button', { name: 'Create a room' }).click();
+  await a.waitForURL('**/r/*');
+  await b.goto(`/r/${a.url().split('/r/')[1]}`);
+  await a.getByRole('radio', { name: '25' }).click();
+  await expect(b.getByText('Playing for 25 coins each')).toBeVisible();
+  await shot(b, 'stake-lobby');
+  await b.getByRole('button', { name: 'I’m ready' }).click();
+  await a.getByRole('button', { name: 'Start game' }).click();
+  await expect(a.getByText('Playing for 50 coins')).toBeVisible({ timeout: 8000 });
+  await expect(a.getByRole('link', { name: /75 coins/ }).first()).toBeVisible();
+  // Play it out: A stacks column 1, B stacks column 2, until someone connects four.
+  const done = () => a.getByText(/coins · \+\d+ XP/).isVisible().catch(() => false);
+  for (let i = 0; i < 40 && !(await done()); i++) {
+    for (const [p, col] of [[a, '1'], [b, '2']] as const) {
+      if (await p.getByText('Your move — drop a disc').isVisible().catch(() => false)) {
+        await p.keyboard.press(col);
+        await p.waitForTimeout(150);
+      }
+    }
+    await a.waitForTimeout(100);
+  }
+  await expect(a.getByText(/coins · \+\d+ XP/)).toBeVisible({ timeout: 10_000 });
+  await a.waitForTimeout(600);
+  await shot(a, 'stake-results');
+  await shot(b, 'stake-results-b');
+  await noErrors([a, b]);
+});

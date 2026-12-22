@@ -4,6 +4,7 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
+import compress from '@fastify/compress';
 import path from 'node:path';
 import fs from 'node:fs';
 import { sql } from 'drizzle-orm';
@@ -19,6 +20,8 @@ import { createRealtime, type Realtime } from './realtime/socket.js';
 import { authRoutes } from './routes/auth.js';
 import { socialRoutes } from './routes/social.js';
 import { statsRoutes } from './routes/stats.js';
+import { economyRoutes } from './routes/economy.js';
+import { refundOrphanStakes } from './services/economy.js';
 import { cleanup, userForSession } from './services/users.js';
 
 export interface BuiltApp {
@@ -51,7 +54,33 @@ export async function buildApp(cfg: Config, opts: { store?: EphemeralStore; migr
   const deps: Deps = { cfg, db, store, mailer: createMailer(cfg, app.log), log: app.log };
   loadDictionary();
 
-  await app.register(helmet, { contentSecurityPolicy: false, crossOriginResourcePolicy: { policy: 'same-site' } });
+  // Strict CSP: no inline or third-party scripts. Inline style attributes are allowed (React/animation libs set them).
+  const sockets = webOrigins(cfg).flatMap((o) => [o, o.replace(/^http/, 'ws')]);
+  const apiOrigins = cfg.API_URL ? [cfg.API_URL, cfg.API_URL.replace(/^http/, 'ws')] : [];
+  await app.register(helmet, {
+    contentSecurityPolicy: {
+      useDefaults: false,
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:', 'blob:'],
+        fontSrc: ["'self'", 'data:'],
+        connectSrc: [...new Set(["'self'", ...sockets, ...apiOrigins])],
+        manifestSrc: ["'self'"],
+        workerSrc: ["'self'", 'blob:'],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+        frameAncestors: ["'none'"],
+        ...(webOrigins(cfg).every((o) => o.startsWith('https://')) ? { upgradeInsecureRequests: [] } : {}),
+      },
+    },
+    crossOriginResourcePolicy: { policy: 'same-site' },
+    crossOriginEmbedderPolicy: false,
+    hsts: cfg.NODE_ENV === 'production' ? { maxAge: 31536000, includeSubDomains: true } : false,
+  });
+  await app.register(compress, { global: true, threshold: 1024, encodings: ['br', 'gzip'] });
   await app.register(cors, { origin: webOrigins(cfg), credentials: true, methods: ['GET', 'POST', 'PATCH', 'DELETE'] });
   await app.register(cookie);
   await app.register(rateLimit, { max: cfg.NODE_ENV === 'test' ? 10_000 : 300, timeWindow: '1 minute' });
@@ -84,6 +113,14 @@ export async function buildApp(cfg: Config, opts: { store?: EphemeralStore; migr
   const rt = createRealtime(app.server, deps);
   const restored = await rt.rooms.restore();
   if (restored) app.log.info(`restored ${restored} live room(s) from ${store.kind} store`);
+  // Stakes held for games that no longer exist (e.g. the room's snapshot expired) go back to players.
+  const sweepStakes = () =>
+    refundOrphanStakes(db, rt.rooms.liveRoundKeys())
+      .then((n) => n && app.log.info(`refunded ${n} orphaned stake round(s)`))
+      .catch((e: Error) => app.log.error({ err: e.message }, 'stake sweep failed'));
+  void sweepStakes();
+  const sweepTimer = setInterval(sweepStakes, 10 * 60_000);
+  sweepTimer.unref();
 
   app.get('/api/health', async () => {
     await db.execute(sql`select 1`);
@@ -92,14 +129,26 @@ export async function buildApp(cfg: Config, opts: { store?: EphemeralStore; migr
   authRoutes(app, deps);
   socialRoutes(app, deps, rt);
   statsRoutes(app, deps, rt);
+  economyRoutes(app, deps, rt);
 
   // Optional single-service deploy: serve the built SPA with history fallback.
   if (cfg.SERVE_WEB_DIST) {
     const root = path.resolve(cfg.SERVE_WEB_DIST);
     if (fs.existsSync(path.join(root, 'index.html'))) {
-      await app.register(fastifyStatic, { root, wildcard: false, maxAge: '1h' });
+      await app.register(fastifyStatic, {
+        root,
+        wildcard: false,
+        cacheControl: false,
+        // Vite fingerprints everything in /assets, so it can be cached forever; other files briefly.
+        setHeaders(res, filePath) {
+          const p = filePath.replaceAll('\\', '/');
+          if (p.includes('/assets/')) res.header('cache-control', 'public, max-age=31536000, immutable');
+          else if (p.endsWith('index.html')) res.header('cache-control', 'no-cache');
+          else res.header('cache-control', 'public, max-age=3600');
+        },
+      });
       app.setNotFoundHandler((req, reply) =>
-        req.url.startsWith('/api/') ? reply.code(404).send({ error: 'Not found' }) : reply.type('text/html').sendFile('index.html', { maxAge: 0 }),
+        req.url.startsWith('/api/') ? reply.code(404).send({ error: 'Not found' }) : reply.header('cache-control', 'no-cache').type('text/html').sendFile('index.html'),
       );
     } else app.log.warn(`SERVE_WEB_DIST set but ${root}/index.html not found`);
   }

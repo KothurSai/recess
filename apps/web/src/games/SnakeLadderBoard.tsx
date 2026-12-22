@@ -2,7 +2,7 @@ import { motion } from 'framer-motion';
 import type { SnakeLadderState } from '@recess/shared';
 import { Button } from '@/components/ui';
 import { PlayerStrip, SEAT_COLORS, SEAT_STROKE, TurnBanner, type BoardProps } from './common';
-import { Die, nameOf } from './kit';
+import { Die, diceSkin, nameOf } from './kit';
 
 const C = 50; // cell size in SVG units
 
@@ -103,7 +103,7 @@ export default function SnakeLadderBoard({ game: g, snap, me, isPlayer, act, pen
           })}
         </svg>
         <aside className="order-first flex flex-wrap items-center justify-center gap-3 lg:order-none lg:flex-col lg:gap-4">
-          <Die value={last?.roll ?? null} rollKey={g.log.length} size={64} />
+          <Die value={last?.roll ?? null} rollKey={g.log.length} size={64} skin={diceSkin(snap, last?.player ?? current)} />
           <Button size="lg" variant="highlight" disabled={!myTurn} loading={pending && myTurn} onClick={() => void act({ type: 'roll' })} className="min-w-40 flex-1 lg:w-full lg:flex-none">
             {myTurn ? 'Roll the die' : `${nameOf(g.names, current)}’s turn`}
           </Button>

@@ -4,17 +4,23 @@
 
 RECESS brings back the games people played on the last page of their notebooks, at home and in the playground. Everything is real-time multiplayer: create a room, share a six-letter code, play.
 
-**26 games, all playable:**
+**31 games, all playable:**
 - **Notebook**: Hand Cricket, Name Place Animal Thing, Tic Tac Toe, Dots and Boxes, SOS, Hangman, Paper Football
-- **Board**: Snake and Ladder, Ludo, Memory Cards, Tambola, Carrom
-- **Party**: Rock Paper Scissors, Dumb Charades, Word Chain, Would You Rather, 20 Questions, Chinese Whispers, Truth or Dare (private rooms only), Antakshari, Guess the Drawing
+- **Board**: Snake and Ladder, Ludo, Memory Cards, Tambola, Carrom, Connect 4
+- **Word**: Word Chain, Wordle Race, Type Racer, Typing Test (solo or with friends)
+- **Party**: Rock Paper Scissors, Dumb Charades, Would You Rather, 20 Questions, Chinese Whispers, Truth or Dare (private rooms only), Antakshari, Skribbl, Sequence Memory
 - **Playground**: Goli (marbles), Stapoo (hopscotch), Kabaddi, Kho Kho, Lagori (real-time, keyboard or on-screen thumbstick)
+
+**Coins** (registered players): earn them by playing (more for wins and longer games, double on the featured game of the day, +50 for your first win each day), from a 7-day login calendar, daily challenges, level-ups and achievements. Spend them in the Tuck Shop on avatars, avatar frames, name colours, dice, card backs and win celebrations that everyone in the room sees. Friends can also play for coins in private rooms: everyone puts in the same stake (10–100) and the winner takes the pot. Coins can't be bought or cashed out, and nothing in the shop changes how a game plays.
 
 - One shared, server-authoritative game engine: turn-based, physics-shot and real-time games all run on the server
 - Private rooms with codes and invite links, public rooms, and Quick Play matchmaking
 - Guest mode (no sign-up) plus accounts with email/password and optional Google sign-in
 - Friends, invites, online presence, blocking and reporting
-- XP, levels, 12 achievements, daily challenges, win streaks, match history
+- XP, levels, 20 achievements, daily challenges, win streaks, match history
+- Coin economy: wallet, daily rewards, shop with 31 cosmetic items, friendly stakes in private rooms, full coin history
+- Emoji reactions, win celebrations, start countdowns and animated rewards
+- Installable on phones (web app manifest), strict Content-Security-Policy, Brotli compression
 - Weekly, seasonal, all-time, friends and per-game leaderboards
 - Reconnects into a running game after a refresh, network drop or even a server restart
 - Light "exercise book" and dark "chalkboard" themes, synthesized sound effects, mobile-first

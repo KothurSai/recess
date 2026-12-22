@@ -3,7 +3,7 @@ import { and, desc, eq, gt, inArray, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   ACHIEVEMENTS,
-  AVATARS,
+  isFreeAvatar,
   GAME_MODULES,
   ROADMAP_GAMES,
   dailyChallengesFor,
@@ -27,6 +27,7 @@ import { badRequest, containsProfanity, notFound } from '../lib/errors.js';
 import type { Realtime } from '../realtime/socket.js';
 import { friendIds } from '../services/social.js';
 import { seasonKey, weekKey } from '../services/progression.js';
+import { cosmeticsFor, featuredGame, ownsItem } from '../services/economy.js';
 import { toAuthUser, toPublic } from '../services/users.js';
 import { parse, requireAccount, requireUser } from './helpers.js';
 
@@ -74,18 +75,21 @@ export function statsRoutes(app: FastifyInstance, deps: Deps, rt: Realtime) {
     const body = parse(
       z.object({
         displayName: z.string().trim().min(1).max(24).regex(/^[\p{L}\p{N} _.'-]+$/u).optional(),
-        avatar: z.enum(AVATARS).optional(),
+        avatar: z.string().max(40).optional(),
         bio: z.string().trim().max(160).optional(),
       }),
       req.body,
     );
     if (body.displayName && containsProfanity(body.displayName)) throw badRequest('Please pick a friendlier name');
+    // Free avatars for everyone; premium ones only if bought in the shop.
+    if (body.avatar && !isFreeAvatar(body.avatar) && (me.isGuest || !(await ownsItem(db, me.id, body.avatar)))) throw badRequest('Get that avatar from the shop first');
     const [u] = await db
       .update(users)
       .set({ ...(body.displayName ? { displayName: body.displayName } : {}), ...(body.avatar ? { avatar: body.avatar } : {}) })
       .where(eq(users.id, me.id))
       .returning();
     if (body.bio !== undefined) await db.update(userProfiles).set({ bio: body.bio }).where(eq(userProfiles.userId, me.id));
+    if (body.avatar || body.displayName) rt.rooms.updateUser(me.id, { ...(body.avatar ? { avatar: body.avatar } : {}), ...(body.displayName ? { displayName: body.displayName } : {}) });
     return { user: await toAuthUser(db, u!) };
   });
 
@@ -143,9 +147,8 @@ export function statsRoutes(app: FastifyInstance, deps: Deps, rt: Realtime) {
     const xp = profile?.xp ?? 0;
     const roomCode = rt.rooms.roomOf(me.id);
     const room = roomCode ? rt.rooms.publicInfo(roomCode) : null;
-    // Game of the day: deterministic per date.
-    const ids = Object.keys(GAME_MODULES);
-    const featured = ids[[...today].reduce((a, c) => a + c.charCodeAt(0), 0) % ids.length]!;
+    // Same pick that pays double coins today.
+    const featured = featuredGame();
     const msToReset = new Date(`${today}T00:00:00Z`).getTime() + 86400_000 - Date.now();
     return {
       progress: { xp, ...levelFromXp(xp), winStreak: profile?.winStreak ?? 0, gamesPlayed: profile?.gamesPlayed ?? 0, wins: profile?.wins ?? 0 },
@@ -212,6 +215,7 @@ export function statsRoutes(app: FastifyInstance, deps: Deps, rt: Realtime) {
     const decided = p.wins + p.losses;
     return {
       user: toPublic(row.u, p.xp),
+      cosmetics: row.u.isGuest ? {} : await cosmeticsFor(db, row.u.id),
       isMe,
       isFriend: friendSet.has(row.u.id),
       online: (settings?.showOnline ?? true) && rt.presence.isOnline(row.u.id),

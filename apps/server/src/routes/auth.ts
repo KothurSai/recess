@@ -25,7 +25,7 @@ const displayName = z.string().trim().min(1).max(24).regex(/^[\p{L}\p{N} _.'-]+$
 const password = z.string().min(8, 'Passwords need at least 8 characters').max(128);
 const email = z.string().trim().toLowerCase().email().max(200);
 /** Players must confirm they're 18+ (see the legal page: under-18 data needs verifiable parental consent in India). */
-const ageConfirmed = z.literal(true, { errorMap: () => ({ message: 'Please confirm you’re 18 or older' }) });
+const ageConfirmed = z.literal(true, { error: 'Please confirm you’re 18 or older' });
 
 export function setSessionCookie(reply: FastifyReply, deps: Deps, token: string) {
   const { cfg } = deps;

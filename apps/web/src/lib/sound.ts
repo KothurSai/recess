@@ -43,6 +43,8 @@ const cues = {
   lose: () => [392, 330, 262].forEach((f, i) => blip(f, i * 0.12, 0.2, 'sine')),
   bell: () => [1318, 1318, 1318].forEach((f, i) => blip(f, i * 0.16, 0.12, 'sine', 0.06)),
   join: () => (blip(440, 0, 0.08), blip(660, 0.07, 0.1)),
+  /** Arcade coin pickup: two quick bright notes, then a sparkle. */
+  coin: () => (blip(988, 0, 0.07, 'square', 0.04), blip(1319, 0.06, 0.16, 'square', 0.04), blip(2637, 0.14, 0.08, 'sine', 0.02)),
 };
 
 export type Cue = keyof typeof cues;

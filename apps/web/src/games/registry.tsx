@@ -31,6 +31,11 @@ export const BOARDS: Record<string, ComponentType<BoardProps<never>>> = {
   kabaddi: lazy(() => import('./KabaddiBoard')),
   'kho-kho': lazy(() => import('./KhoKhoBoard')),
   lagori: lazy(() => import('./LagoriBoard')),
+  'connect-four': lazy(() => import('./ConnectFourBoard')),
+  'type-racer': lazy(() => import('./TypeRacerBoard')),
+  'typing-test': lazy(() => import('./TypingTestBoard')),
+  'wordle-race': lazy(() => import('./WordleBoard')),
+  'sequence-memory': lazy(() => import('./SequenceBoard')),
 } as Record<string, ComponentType<BoardProps<never>>>;
 
 type Field =
@@ -142,9 +147,32 @@ export const SETTINGS: Record<string, Field[]> = {
     { key: 'turnSeconds', label: 'Time to sing', kind: 'choice', options: secs(20, 40, 60) },
   ],
   'guess-the-drawing': [
+    { key: 'rounds', label: 'Rounds', kind: 'choice', options: n(1, 2, 3, 4, 5) },
+    { key: 'drawSeconds', label: 'Drawing time', kind: 'choice', options: secs(45, 80, 120, 180) },
     { key: 'difficulty', label: 'Words', kind: 'choice', options: opts({ easy: 'Easy', medium: 'Medium', hard: 'Hard', mixed: 'Mixed' }) },
-    { key: 'turnsEach', label: 'Turns each', kind: 'choice', options: n(1, 2, 3) },
-    { key: 'drawSeconds', label: 'Drawing time', kind: 'choice', options: secs(45, 80, 120) },
+    { key: 'wordChoices', label: 'Word choices', kind: 'choice', options: n(1, 2, 3, 4, 5) },
+    { key: 'hints', label: 'Letter hints', kind: 'choice', options: [{ value: 0, label: 'None' }, ...n(1, 2, 3, 4)] },
+    { key: 'customWords', label: 'Your own words', kind: 'lines', max: 300, hint: 'One per line (2–30 letters)' },
+    { key: 'customOnly', label: 'Only use my words', kind: 'toggle', hint: 'Needs at least 5 custom words' },
+  ],
+  'connect-four': [
+    { key: 'size', label: 'Board', kind: 'choice', options: opts({ classic: '7 × 6', large: '8 × 7', huge: '9 × 7' }) },
+    { key: 'turnSeconds', label: 'Move timer', kind: 'choice', options: secs(0, 10, 20, 30) },
+  ],
+  'type-racer': [
+    { key: 'maxSeconds', label: 'Time limit', kind: 'choice', options: secs(60, 150, 300) },
+  ],
+  'typing-test': [
+    { key: 'seconds', label: 'Test length', kind: 'choice', options: secs(15, 30, 60, 120) },
+  ],
+  'wordle-race': [
+    { key: 'rounds', label: 'Words', kind: 'choice', options: n(1, 3, 5, 7) },
+    { key: 'roundSeconds', label: 'Time per word', kind: 'choice', options: secs(90, 150, 240) },
+  ],
+  'sequence-memory': [
+    { key: 'grid', label: 'Grid', kind: 'choice', options: [{ value: 3, label: '3 × 3' }, { value: 4, label: '4 × 4' }] },
+    { key: 'lives', label: 'Lives', kind: 'choice', options: n(1, 2, 3) },
+    { key: 'speed', label: 'Speed', kind: 'choice', options: opts({ relaxed: 'Relaxed', normal: 'Normal', fast: 'Fast' }) },
   ],
   carrom: [{ key: 'turnSeconds', label: 'Shot timer', kind: 'choice', options: secs(15, 30, 45) }],
   goli: [

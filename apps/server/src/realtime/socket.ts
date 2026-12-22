@@ -1,19 +1,20 @@
 import type { Server as HttpServer } from 'node:http';
 import { Server, type Socket } from 'socket.io';
 import { fastifyCookie } from '@fastify/cookie';
-import { GameError, clientEvents, type Ack, type ClientEvent, type ServerToClient } from '@recess/shared';
+import { GameError, clientEvents, type Ack, type ClientEvent, type Cosmetics, type ServerToClient } from '@recess/shared';
 import { webOrigins } from '../config.js';
 import { SESSION_COOKIE, type Deps } from '../context.js';
 import { RoomError, RoomManager } from '../rooms/RoomManager.js';
 import { userForSession, touchUser, toPublic, getProfileXp, type UserRow } from '../services/users.js';
 import { areFriends, friendIds, isBlockedBetween } from '../services/social.js';
 import { recordMatch } from '../services/progression.js';
-import { gameRooms, notifications, userSettings } from '../db/schema.js';
+import { CoinError, balanceOf, cosmeticsFor, holdStakes, refundStakes } from '../services/economy.js';
+import { gameRooms, notifications, stakes, userSettings } from '../db/schema.js';
 import { eq } from 'drizzle-orm';
 import { Presence } from './presence.js';
 import { Matchmaker } from './matchmaking.js';
 
-interface SocketData { user: UserRow }
+interface SocketData { user: UserRow; cosmetics: Cosmetics }
 type IO = Server<Record<string, never>, ServerToClient, Record<string, never>, SocketData>;
 
 const userRoom = (id: string) => `user:${id}`;
@@ -53,8 +54,10 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
     emitTo,
     {
       async recordMatch(rec) {
-        const { matchId, rewards } = await recordMatch(db, rec);
+        const { matchId, rewards } = await recordMatch(db, rec, new Date(), { minMatchSeconds: cfg.COIN_MIN_MATCH_SECONDS });
         for (const r of rewards) {
+          emitTo(r.userId, 'match:reward', { xp: r.xp, coins: r.coins, breakdown: r.breakdown, balance: r.balance, levelUp: r.levelUp, capped: r.capped });
+          emitTo(r.userId, 'wallet:changed', { balance: r.balance });
           for (const a of r.achievements) emitTo(r.userId, 'notify', { kind: 'achievement', title: `${a.icon} ${a.name}`, body: 'Achievement unlocked!' });
           if (r.levelUp) emitTo(r.userId, 'notify', { kind: 'level-up', title: `Level ${r.levelUp}!`, body: `+${r.xp} XP this match` });
           for (const c of r.challenges) emitTo(r.userId, 'notify', { kind: 'info', title: 'Daily challenge complete', body: c });
@@ -62,6 +65,20 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
         return matchId;
       },
       isBlocked: (userId, members) => isBlockedBetween(db, userId, members),
+      async holdStakes(roundKey, code, gameId, ids, amount, names) {
+        try {
+          await holdStakes(db, roundKey, code, gameId, ids, amount, names);
+        } catch (e) {
+          if (e instanceof CoinError) throw new RoomError(e.message);
+          throw e;
+        }
+        for (const id of ids) emitTo(id, 'wallet:changed', { balance: await balanceOf(db, id) });
+      },
+      async refundStakes(roundKey) {
+        const staked = await db.select({ userId: stakes.userId }).from(stakes).where(eq(stakes.roundKey, roundKey));
+        await refundStakes(db, roundKey);
+        for (const u of staked) emitTo(u.userId, 'wallet:changed', { balance: await balanceOf(db, u.userId) });
+      },
       onRoomCreated(code, gameId, hostId, isPrivate) {
         db.insert(gameRooms).values({ code, gameId, hostId, isPrivate }).catch((e: Error) => log.warn({ err: e.message }, 'room audit insert failed'));
       },
@@ -100,6 +117,7 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
       const user = await userForSession(db, cookies[SESSION_COOKIE]);
       if (!user) return next(new Error('unauthorized'));
       socket.data.user = user;
+      socket.data.cosmetics = user.isGuest ? {} : await cosmeticsFor(db, user.id);
       next();
     } catch (e) {
       log.warn({ err: (e as Error).message }, 'socket auth failed');
@@ -109,7 +127,7 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
 
   io.on('connection', (socket: Socket<Record<string, never>, ServerToClient, Record<string, never>, SocketData>) => {
     const user = socket.data.user;
-    const me = { id: user.id, username: user.username, displayName: user.displayName, avatar: user.avatar, isGuest: user.isGuest };
+    const me = { id: user.id, username: user.username, displayName: user.displayName, avatar: user.avatar, isGuest: user.isGuest, cosmetics: socket.data.cosmetics };
     void socket.join(userRoom(user.id));
     const cameOnline = presence.connect(user.id);
     if (cameOnline) void announcePresence(user, true);
@@ -162,8 +180,10 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
     on('room:start', () => {
       const snap = rooms.roomOf(user.id) ? rooms.snapshot(rooms.roomOf(user.id)!, null) : null;
       if (snap?.status === 'finished') rooms.toLobby(user.id);
-      rooms.start(user.id);
+      return rooms.start(user.id);
     });
+    on('room:stake', ({ amount }) => rooms.setStake(user.id, amount));
+    on('room:react', ({ emoji }) => rooms.react(user.id, emoji));
     on('room:lobby', () => rooms.toLobby(user.id));
     on('room:rematch', ({ vote }) => rooms.rematch(user.id, vote));
     on('room:chat', ({ text }) => rooms.chat(user.id, text));
