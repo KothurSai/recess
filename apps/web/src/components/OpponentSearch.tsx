@@ -75,11 +75,11 @@ function Panel({ queue }: { queue: NonNullable<ReturnType<typeof useRoom.getStat
         <Radar avatar={me?.avatar ?? 'fox'} found={false} />
         <div className="min-w-0 flex-1" aria-live="polite">
           <p className="font-display text-xl font-bold">{queue.offerBot ? 'Nobody’s free just yet' : 'Looking for an opponent'}</p>
-          <p className="flex items-center gap-1.5 text-sm text-ink-2">
+          <div className="flex items-center gap-1.5 text-sm text-ink-2">
             <GameThumb meta={getGame(queue.gameId)!.meta} className="size-8" />
             <span className="truncate">{meta?.name}</span>
             <span className="tabular-nums text-ink-3">{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}</span>
-          </p>
+          </div>
           {queue.waiting > 1 && need > 0 && <p className="text-sm text-ink-3">{queue.waiting} waiting, {need} more needed</p>}
         </div>
         <Button size="sm" variant="ghost" onClick={() => void stop()}>Stop</Button>
