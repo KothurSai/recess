@@ -1,3 +1,4 @@
+import { Mark } from '@/components/Sticker';
 import { useEffect, useRef, useState } from 'react';
 import { gearOf } from '@/components/Gear';
 import clsx from 'clsx';
@@ -99,7 +100,7 @@ export default function CarromBoard({ game: g, snap, me, isPlayer, act, pending 
               <circle cx={replay?.get('S')?.[0] ?? striker[0]} cy={replay?.get('S')?.[1] ?? striker[1]} r={24} fill={COIN_FILL.S} stroke="#1e2b5c" strokeWidth="3" className={clsx(myTurn && !playing && 'cursor-grab')} />
             )}
             {strikerMark && (replay?.get('S') || !playing) && (
-              <text transform={`translate(${replay?.get('S')?.[0] ?? striker[0]} ${replay?.get('S')?.[1] ?? striker[1]}) rotate(${-rot})`} y={11} textAnchor="middle" fontSize={32} pointerEvents="none">{strikerMark}</text>
+              <g transform={`translate(${replay?.get('S')?.[0] ?? striker[0]} ${replay?.get('S')?.[1] ?? striker[1]}) rotate(${-rot})`}><Mark e={strikerMark} s={46} /></g>
             )}
             {myTurn && !playing && (
               <g pointerEvents="none">

@@ -1,5 +1,6 @@
-import { avatarEmoji } from '@recess/shared';
+import { useRef } from 'react';
 import { Avatar, Button } from './ui';
+import { sharePicture, svgImage } from '@/lib/picture';
 import { useUi } from '@/stores/ui';
 
 export interface IdInfo { name: string; username: string; avatar: string; frame?: string | null; level: number; into: number; needed: number; played: number; wins: number; streak: number; cards: number; total: number }
@@ -13,6 +14,7 @@ const bars = (seed: string) => {
 /** Your school ID, made of what you've done here. */
 export function IdCard({ who, share }: { who: IdInfo; share?: boolean }) {
   const toast = useUi((s) => s.toast);
+  const face = useRef<HTMLSpanElement>(null);
   return (
     <div className="space-y-3">
       <article aria-label="Your school ID" className="panel relative overflow-hidden">
@@ -21,7 +23,7 @@ export function IdCard({ who, share }: { who: IdInfo; share?: boolean }) {
           <span aria-hidden className="h-2.5 w-12 rounded-full border-2 border-[#17204a] bg-paper" />
         </header>
         <div className="flex items-center gap-4 p-4">
-          <span className="grid size-24 shrink-0 place-items-center rounded-2xl border-2 border-[var(--edge)] bg-paper-3"><Avatar avatar={who.avatar} size={74} frame={who.frame} /></span>
+          <span ref={face} className="grid size-24 shrink-0 place-items-center rounded-2xl border-2 border-[var(--edge)] bg-paper-3"><Avatar avatar={who.avatar} size={74} frame={who.frame} /></span>
           <div className="min-w-0 flex-1">
             <p className="headline line-clamp-2 font-display text-2xl font-extrabold">{who.name}</p>
             <p className="truncate text-sm text-ink-3">@{who.username}</p>
@@ -35,7 +37,7 @@ export function IdCard({ who, share }: { who: IdInfo; share?: boolean }) {
         <div aria-hidden className="flex h-7 items-stretch gap-[2px] px-4 pb-3">{bars(who.username).map((w, i) => <span key={i} className="bg-ink" style={{ flexGrow: w, opacity: i % 2 ? 0 : 1 }} />)}</div>
       </article>
       {share && (
-        <Button size="sm" variant="secondary" className="w-full" onClick={() => void saveCard(who).then((r) => r === 'saved' && toast({ title: 'ID card saved as a picture', tone: 'good' }), () => toast({ title: 'Couldn’t make the picture on this browser', tone: 'bad' }))}>
+        <Button size="sm" variant="secondary" className="w-full" onClick={() => void saveCard(who, face.current?.querySelector('svg') ?? null).then((r) => r === 'saved' && toast({ title: 'ID card saved as a picture', tone: 'good' }), () => toast({ title: 'Couldn’t make the picture on this browser', tone: 'bad' }))}>
           Share my ID card
         </Button>
       )}
@@ -44,7 +46,7 @@ export function IdCard({ who, share }: { who: IdInfo; share?: boolean }) {
 }
 
 /** Draws the card as a picture on this device and hands it to the share sheet, or saves it. */
-async function saveCard(who: IdInfo): Promise<'shared' | 'saved' | 'cancelled'> {
+async function saveCard(who: IdInfo, face: SVGSVGElement | null): Promise<'shared' | 'saved' | 'cancelled'> {
   await Promise.all([document.fonts.load('60px Shrikhand'), document.fonts.load('800 60px "Bricolage Grotesque Variable"')]);
   const [W, H] = [1080, 1080];
   const c = Object.assign(document.createElement('canvas'), { width: W, height: H });
@@ -91,7 +93,15 @@ async function saveCard(who: IdInfo): Promise<'shared' | 'saved' | 'cancelled'> 
   x.restore();
   text('School ID', 130, 318, '50px Shrikhand', CREAM);
   box(130, 390, 240, 240, 34, '#ffd83f');
-  text(avatarEmoji(who.avatar), 250, 560, '150px sans-serif', INK, 'center');
+  if (face) {
+    const img = await svgImage(face);
+    x.save();
+    x.beginPath();
+    x.arc(250, 510, 98, 0, Math.PI * 2);
+    x.clip();
+    x.drawImage(img, 152, 412, 196, 196);
+    x.restore();
+  }
   text(who.name, 410, 470, `800 68px ${D}`, INK, 'left', 540);
   text(`@${who.username}`, 410, 522, `500 34px ${D}`, '#66709a', 'left', 540);
   text(`Class ${who.level}`, 410, 602, `800 50px ${D}`);
@@ -104,18 +114,5 @@ async function saveCard(who: IdInfo): Promise<'shared' | 'saved' | 'cancelled'> 
   });
   text('Childhood games, live with friends', W / 2, 985, `800 44px ${D}`, CREAM, 'center');
   text(location.host, W / 2, 1035, `600 34px ${D}`, CREAM, 'center');
-  const blob = await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('no image'))), 'image/png'));
-  const file = new File([blob], `recess-id-${who.username}.png`, { type: 'image/png' });
-  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title: 'My RECESS ID' });
-      return 'shared';
-    } catch (e) {
-      if ((e as Error).name === 'AbortError') return 'cancelled';
-    }
-  }
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: file.name });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-  return 'saved';
+  return sharePicture(c, `recess-id-${who.username}.png`, 'My RECESS ID');
 }

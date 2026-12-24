@@ -1,3 +1,4 @@
+import { Mark } from '@/components/Sticker';
 import { emblems } from '@/components/Gear';
 import type { DotsState } from '@recess/shared';
 import { PlayerStrip, SEAT_COLORS, SEAT_STROKE, TurnBanner, playerById, type BoardProps } from './common';
@@ -75,8 +76,9 @@ export default function DotsBoard({ game: g, snap, me, isPlayer, act, pending }:
                 <g key={`b${r}-${c}`} className="stamp">
                   <rect x={PAD + c * GAP + 5} y={PAD + r * GAP + 5} width={GAP - 10} height={GAP - 10} rx={6} fill={SEAT_STROKE[owner]} fillOpacity={0.22} />
                   <text x={PAD + c * GAP + GAP / 2} y={PAD + r * GAP + GAP / 2 + 9} textAnchor="middle" fontFamily="var(--font-hand)" fontSize="28" fontWeight="700" fill={SEAT_STROKE[owner]}>
-                    {marks[g.players[owner]!] ?? (playerById(snap, g.players[owner]!)?.displayName ?? '?')[0]?.toUpperCase()}
+                    {marks[g.players[owner]!] ? '' : (playerById(snap, g.players[owner]!)?.displayName ?? '?')[0]?.toUpperCase()}
                   </text>
+                  {marks[g.players[owner]!] && <Mark e={marks[g.players[owner]!]!} x={PAD + c * GAP + GAP / 2} y={PAD + r * GAP + GAP / 2} s={GAP * 0.68} />}
                 </g>
               ) : null,
             ),

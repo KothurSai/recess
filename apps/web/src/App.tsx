@@ -3,6 +3,11 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { RealtimeBridge } from './components/RealtimeBridge';
 import { Toaster } from './components/Toaster';
+import { Moments } from './components/Moments';
+import { PacketOpener } from './components/PacketOpener';
+import { AwayReminder, BusyDialog } from './components/StillPlaying';
+import { BugReport } from './components/Footer';
+import { WaterBreak } from './components/WaterBreak';
 import { Spinner } from './components/ui';
 import { useMe } from './stores/auth';
 
@@ -23,6 +28,7 @@ const Moderation = lazy(() => import('./pages/Moderation'));
 const Suspended = lazy(() => import('./pages/Suspended'));
 const Album = lazy(() => import('./pages/Album'));
 const Replay = lazy(() => import('./pages/Replay'));
+const About = lazy(() => import('./pages/About'));
 const Legal = lazy(() => import('./pages/Legal'));
 
 export function PageLoader() {
@@ -55,6 +61,12 @@ export function App() {
     <>
       <RealtimeBridge />
       <Toaster />
+      <Moments />
+      <PacketOpener />
+      <BusyDialog />
+      <AwayReminder />
+      <BugReport />
+      <WaterBreak />
       <Suspense fallback={<PageLoader />}>
         <Routes>
           <Route path="/" element={isLoading ? <PageLoader /> : user ? <Navigate to="/home" replace /> : <Landing />} />
@@ -76,6 +88,7 @@ export function App() {
             <Route path="/mod" element={<RequireUser>{user?.role === 'player' ? <NotFound /> : <Moderation />}</RequireUser>} />
             <Route path="/replay/:id" element={<RequireUser><Replay /></RequireUser>} />
             <Route path="/shared/:token" element={<Replay />} />
+            <Route path="/about" element={<About />} />
             <Route path="/legal" element={<Legal />} />
             <Route path="*" element={<NotFound />} />
           </Route>

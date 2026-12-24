@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import { motion } from 'framer-motion';
 import { MASTERY_REWARD_TIER, MASTERY_TIERS, masteryFor, masteryItem } from '@recess/shared';
 import { ease } from '@/lib/motion';
+import { Sticker } from './Sticker';
 
 /** Five pips and a progress line for one game. */
 export function MasteryTrack({ points, gameId }: { points: number; gameId: string }) {
@@ -22,7 +23,7 @@ export function MasteryTrack({ points, gameId }: { points: number; gameId: strin
               </span>
             )}
             <span title={t.name} className={clsx('grid size-9 place-items-center rounded-full border-2 text-sm font-bold', i <= m.tier ? 'border-ink bg-hi text-hi-ink' : 'border-rule text-ink-3')}>
-              {i === MASTERY_REWARD_TIER && item ? item.look.split('|')[0] : i + 1}
+              {i === MASTERY_REWARD_TIER && item ? <Sticker e={item.look.split('|')[0]!} size={26} /> : i + 1}
             </span>
           </li>
         ))}

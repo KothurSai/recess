@@ -20,6 +20,9 @@ export function ChallengeModal({ friend, onClose }: { friend: { id: string; disp
       if (!inv.ok) toast({ title: inv.error, body: 'The room is open. Share its code instead.', tone: 'bad' });
       onClose();
       navigate(`/r/${room.data!.code}`);
+    } else if (room.busy) {
+      onClose();
+      useUi.getState().setBusy({ ...room.busy, retry: () => void go(gameId) });
     } else toast({ title: room.error, tone: 'bad' });
     setBusy(null);
   };

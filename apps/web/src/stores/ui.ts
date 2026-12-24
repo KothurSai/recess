@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { setSoundEnabled } from '@/lib/sound';
+import { setSoundEnabled, setVoiceEnabled } from '@/lib/sound';
 
 export type Theme = 'system' | 'light' | 'dark';
 
@@ -8,15 +8,25 @@ export interface Toast {
   title: string;
   body?: string;
   tone: 'info' | 'good' | 'bad';
+  /** A sticker to lead with. */
+  icon?: string;
   action?: { label: string; href: string };
 }
 
 interface UiState {
   theme: Theme;
   sound: boolean;
+  /** The announcer. */
+  voice: boolean;
+  /** "You're still in a game": which one, and what to do once they've left it. */
+  busy: { code: string; gameId: string; retry(): void } | null;
+  bugOpen: boolean;
   toasts: Toast[];
   setTheme(t: Theme): void;
   setSound(v: boolean): void;
+  setVoice(v: boolean): void;
+  setBusy(b: UiState['busy']): void;
+  setBugOpen(v: boolean): void;
   toast(t: Omit<Toast, 'id' | 'tone'> & { tone?: Toast['tone'] }): void;
   dismiss(id: number): void;
 }
@@ -40,10 +50,22 @@ let nextId = 1;
 export const useUi = create<UiState>((set, get) => {
   const sound = read('recess-sound', true);
   setSoundEnabled(sound);
+  const voice = read('recess-voice', true);
+  setVoiceEnabled(voice);
   return {
     theme: (localStorage.getItem('recess-theme') as Theme | null) ?? 'system',
     sound,
+    voice,
+    busy: null,
+    bugOpen: false,
     toasts: [],
+    setVoice(v) {
+      localStorage.setItem('recess-voice', JSON.stringify(v));
+      setVoiceEnabled(v);
+      set({ voice: v });
+    },
+    setBusy: (busy) => set({ busy }),
+    setBugOpen: (bugOpen) => set({ bugOpen }),
     setTheme(theme) {
       localStorage.setItem('recess-theme', theme);
       applyTheme(theme);

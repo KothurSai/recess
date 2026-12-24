@@ -80,6 +80,7 @@ export const useRoom = create<RoomState>((set, get) => ({
       return false;
     }
     play('move');
+    window.dispatchEvent(new Event('recess:moved'));
     return true;
   },
   send(action) {

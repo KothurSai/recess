@@ -19,22 +19,24 @@ export function useFindOpponent() {
     setBusy(gameId);
     const r = await emit<{ code: string; person: boolean }>('bot:play', { gameId });
     setBusy(null);
-    if (!r.ok) return void toast({ title: r.error, tone: 'bad' });
+    if (!r.ok) return void (r.busy ? useUi.getState().setBusy({ ...r.busy, retry: () => void bot(gameId) }) : toast({ title: r.error, tone: 'bad' }));
     useRoom.getState().setQueue(null);
     if (r.data!.person) toast({ title: 'A real opponent just turned up!', body: 'You’re playing them instead.', tone: 'good' });
     navigate(`/r/${r.data!.code}`);
   };
+  const find = async (gameId: string): Promise<void> => {
+    // Truth or Dare is never matched with strangers, so go straight to the bots.
+    if (getGame(gameId)?.meta.privateOnly) return bot(gameId);
+    setBusy(gameId);
+    const r = await emit<{ matched: string | null }>('queue:join', { gameId });
+    setBusy(null);
+    if (!r.ok && r.busy) useUi.getState().setBusy({ ...r.busy, retry: () => void find(gameId) });
+    else if (!r.ok) toast({ title: r.error, tone: 'bad' });
+  };
   return {
     busy,
     bot,
-    async find(gameId: string) {
-      // Truth or Dare is never matched with strangers, so go straight to the bots.
-      if (getGame(gameId)?.meta.privateOnly) return bot(gameId);
-      setBusy(gameId);
-      const r = await emit<{ matched: string | null }>('queue:join', { gameId });
-      setBusy(null);
-      if (!r.ok) toast({ title: r.error, tone: 'bad' });
-    },
+    find,
     async stop() {
       await emit('queue:leave');
       useRoom.getState().setQueue(null);

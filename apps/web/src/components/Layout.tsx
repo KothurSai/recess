@@ -1,6 +1,6 @@
 import { NavLink, Link, Outlet, useLocation } from 'react-router-dom';
 import clsx from 'clsx';
-import { Suspense, type ReactNode } from 'react';
+import { Suspense, useEffect, type ReactNode } from 'react';
 import { useMe } from '@/stores/auth';
 import { useRoom } from '@/stores/room';
 import { Avatar, Logo, Spinner } from './ui';
@@ -10,7 +10,10 @@ import { ThemeToggle } from './ThemeToggle';
 import { NotificationsBell } from './NotificationsBell';
 import { OpponentSearch } from './OpponentSearch';
 import { motion } from 'framer-motion';
-import { ease } from '@/lib/motion';
+import { ease, spring } from '@/lib/motion';
+import { setSoundPack } from '@/lib/sound';
+import { lookOf } from './Gear';
+import { Footer } from './Footer';
 
 const Icon = {
   home: <path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z" />,
@@ -55,6 +58,8 @@ export function Layout() {
   // Staff reach the desk from the margin on a computer, and from Settings on a phone.
   const rail = user && user.role !== 'player' ? [...visible, { to: '/mod', label: 'Desk', icon: Icon.desk }] : visible;
   const { data: wallet } = useWallet();
+  const pack = lookOf(wallet?.equipped, 'sound');
+  useEffect(() => setSoundPack(pack), [pack]);
 
   return (
     <div className="ruled min-h-dvh">
@@ -69,17 +74,25 @@ export function Layout() {
             <path d="M12 28 28 12M12 12l16 16" stroke="#17204a" strokeWidth="5" strokeLinecap="round" />
           </svg>
         </Link>
-        <nav className="mt-8 flex w-full flex-1 flex-col gap-2" aria-label="Main">
+        <nav className="mt-6 flex w-full flex-1 flex-col gap-1.5" aria-label="Main">
           {rail.map((l) => (
             <NavLink
               key={l.to}
               to={l.to}
               className={({ isActive }) =>
-                clsx('flex flex-col items-center gap-1 py-2.5 text-xs font-bold transition-[width,background-color]', isActive ? 'rail-tab ml-2 w-[6.6rem] self-start rounded-l-2xl rounded-r-xl border-2 border-[var(--edge)] bg-hi pr-3 text-hi-ink shadow-[0_3px_0_var(--edge)]' : 'w-20 self-center rounded-2xl text-ink-2 hover:bg-ink/8 hover:text-ink')
+                clsx('group flex w-full flex-col items-center gap-1 py-1.5 text-xs font-bold', isActive ? 'text-ink' : 'text-ink-2 hover:text-ink')
               }
             >
-              <NavIcon d={l.icon} />
-              {l.label}
+              {({ isActive }) => (
+                <>
+                  <span className="relative grid h-10 w-14 place-items-center">
+                    {/* One highlight that glides between items and always stays inside the rail. */}
+                    {isActive ? <motion.span layoutId="rail-now" transition={spring.settle} className="absolute inset-0 rounded-2xl border-2 border-[var(--edge)] bg-hi" /> : <span className="absolute inset-0 rounded-2xl transition group-hover:bg-ink/8" />}
+                    <span className={clsx('relative transition-transform group-hover:scale-110', isActive && 'text-hi-ink')}><NavIcon d={l.icon} /></span>
+                  </span>
+                  {l.label}
+                </>
+              )}
             </NavLink>
           ))}
         </nav>
@@ -147,6 +160,7 @@ export function Layout() {
           <motion.div key={inRoom ? 'room' : loc.pathname} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease }}>
             <Outlet />
           </motion.div>
+          {!inRoom && <Footer />}
         </Suspense>
       </main>
       {!inRoom && <OpponentSearch />}

@@ -29,6 +29,7 @@ export default function Legal() {
           <li><strong>Social:</strong> your friends list, friend requests, blocks, and any reports you send.</li>
           <li><strong>Chat:</strong> room chat is shown only to people in that room and is not saved to our database. It disappears when the room closes. One exception: if someone reports a player from the room, that player’s last few messages are kept with the report so a moderator can judge it.</li>
           <li><strong>Replays:</strong> the moves of most finished games, for up to 30 days. Only the people who played can watch, unless one of them shares a link.</li>
+          <li><strong>Bug reports:</strong> what you write, the page and game you were on, and your browser and screen size, so the problem can be found.</li>
           <li><strong>Security and moderation:</strong> the browsers you’re signed in with and when they were last used, decisions moderators made about your account, and your appeals. We also look for unusual coin movements between accounts; a person checks before anything happens.</li>
         </ul>
         <p>Your email is used only for password resets and is never shown to other players. We don’t sell your data, show ads, or use tracking or analytics cookies.</p>

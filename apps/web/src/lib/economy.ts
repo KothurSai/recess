@@ -25,7 +25,7 @@ export function useLedger(enabled: boolean) {
 export function useClaimDaily() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api<{ amount: number; day: number; streak: number; balance: number }>('/api/wallet/daily', { body: {} }),
+    mutationFn: () => api<{ amount: number; day: number; streak: number; packet: boolean; balance: number }>('/api/wallet/daily', { body: {} }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['wallet'] }),
   });
 }

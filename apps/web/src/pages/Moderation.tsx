@@ -12,7 +12,7 @@ interface Report { id: string; reason: string; details: string; evidence: string
 interface Entry { id: string; action: string; reason: string; until: string | null; createdAt: string; by: string | null; target?: Who }
 interface Flag { id: string; kind: string; detail: string; createdAt: string; status?: string; target?: Who }
 interface Appeal { id: string; message: string; createdAt: string; target: Who; suspendReason: string | null }
-interface Overview { role: 'moderator' | 'admin'; reports: number; appeals: number; flags: number }
+interface Overview { role: 'moderator' | 'admin'; reports: number; appeals: number; flags: number; bugs: number }
 
 const REASONS: Record<string, string> = { abuse: 'Abusive chat or behaviour', cheating: 'Cheating', spam: 'Spam', 'inappropriate-name': 'Inappropriate name', other: 'Something else' };
 const FLAGS: Record<string, string> = { 'chat-spam': 'Flooding the chat', 'coin-funnel': 'Coins moving one way', 'match-farming': 'Same opponent, over and over', 'ledger-mismatch': 'Wallet doesn’t match the ledger' };
@@ -28,9 +28,9 @@ const ACTS: Act[] = [
   { action: 'ban', label: 'Ban for good', button: 'Ban for good', admin: true },
 ];
 
-const TABS = ['reports', 'appeals', 'flags', 'players', 'history'] as const;
+const TABS = ['reports', 'appeals', 'flags', 'bugs', 'players', 'history'] as const;
 type Tab = (typeof TABS)[number];
-const NAMES: Record<Tab, string> = { reports: 'Reports', appeals: 'Appeals', flags: 'Flags', players: 'Players', history: 'History' };
+const NAMES: Record<Tab, string> = { reports: 'Reports', appeals: 'Appeals', flags: 'Flags', bugs: 'Bugs', players: 'Players', history: 'History' };
 
 export default function Moderation() {
   const [params, setParams] = useSearchParams();
@@ -41,7 +41,7 @@ export default function Moderation() {
     return <Empty title="Turn on two-step sign-in first" action={<Link to="/settings" className="font-semibold underline">Open Settings</Link>}>Staff accounts can close other people’s accounts, so they need more than a password.</Empty>;
   if (error) return <Empty title={error.message} />;
   if (!o) return <Spinner />;
-  const count: Partial<Record<Tab, number>> = { reports: o.reports, appeals: o.appeals, flags: o.flags };
+  const count: Partial<Record<Tab, number>> = { reports: o.reports, appeals: o.appeals, flags: o.flags, bugs: o.bugs };
   return (
     <div>
       <PageHeader title="Moderation desk" />
@@ -56,6 +56,7 @@ export default function Moderation() {
       {tab === 'appeals' && <Appeals onOpen={(id) => setPlayer({ id })} />}
       {tab === 'flags' && <Flags onOpen={(id) => setPlayer({ id })} />}
       {tab === 'players' && <Players onOpen={(id) => setPlayer({ id })} />}
+      {tab === 'bugs' && <Bugs />}
       {tab === 'history' && <History onOpen={(id) => setPlayer({ id })} />}
       <Modal open={!!player} onClose={() => setPlayer(null)} title="Player" wide>
         {player && <PlayerSheet key={player.id} {...player} role={o.role} onClose={() => setPlayer(null)} />}
@@ -291,3 +292,23 @@ function PlayerSheet({ id, reportId, role, onClose }: { id: string; reportId?: s
   );
 }
 const Part = ({ title, children }: { title: string; children: ReactNode }) => <section><h3 className="mb-1 font-display text-lg font-bold">{title}</h3>{children}</section>;
+
+interface Bug { id: string; message: string; context: Record<string, string>; status: 'open' | 'done'; createdAt: string; from: { displayName: string; username: string } | null }
+function Bugs() {
+  const qc = useQueryClient();
+  const { data } = useQuery({ queryKey: ['mod', 'bugs'], queryFn: () => api<{ bugs: Bug[] }>('/api/mod/bugs').then((r) => r.bugs) });
+  if (!data) return null;
+  if (!data.length) return <p className="text-ink-2">No bug reports. Either it’s perfect or nobody has looked yet.</p>;
+  return (
+    <ul className="space-y-3">
+      {data.map((b) => (
+        <li key={b.id} className={clsx('rounded-2xl border-2 border-rule bg-paper-2 p-4', b.status === 'done' && 'opacity-60')}>
+          <p className="whitespace-pre-wrap font-semibold">{b.message}</p>
+          <p className="mt-2 text-sm text-ink-2">{b.from ? `${b.from.displayName} (@${b.from.username})` : 'Someone not signed in'}, {timeAgo(b.createdAt)}</p>
+          <p className="mt-1 break-words text-sm text-ink-3">{Object.entries(b.context).map(([k, v]) => `${k}: ${v}`).join(' | ')}</p>
+          <button className="mt-2 text-sm font-semibold underline" onClick={() => void api(`/api/mod/bugs/${b.id}`, { body: { status: b.status === 'open' ? 'done' : 'open' } }).then(() => qc.invalidateQueries({ queryKey: ['mod'] }))}>{b.status === 'open' ? 'Mark fixed' : 'Open again'}</button>
+        </li>
+      ))}
+    </ul>
+  );
+}

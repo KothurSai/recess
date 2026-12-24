@@ -1,3 +1,6 @@
+import { Sticker } from '@/components/Sticker';
+import { say, soundOn } from '@/lib/sound';
+import { useUi } from '@/stores/ui';
 import { useEffect, useRef, useState } from 'react';
 import { gearOf } from '@/components/Gear';
 import clsx from 'clsx';
@@ -15,16 +18,12 @@ export default function TambolaBoard({ game: g, snap, me, isPlayer, act, pending
   const last = g.called.at(-1);
   const [dabbed, setDabbed] = useState<Set<number>>(new Set());
   const [autoDab, setAutoDab] = useState(false);
-  const [speak, setSpeak] = useState(false);
+  const [speak, setSpeak] = useState(() => soundOn() && useUi.getState().voice);
   const spoken = useRef(g.called.length);
   useEffect(() => {
     if (g.called.length <= spoken.current) return;
     spoken.current = g.called.length;
-    if (speak && last && 'speechSynthesis' in window) {
-      const u = new SpeechSynthesisUtterance(last < 10 ? `Single number ${last}` : `${String(last).split('').join(' ')}, ${last}`);
-      u.rate = 1.05;
-      speechSynthesis.speak(u);
-    }
+    if (speak && last) say(`housie/${last}`, { force: true });
   }, [g.called.length, last, speak]);
   const isDabbed = (n: number) => (autoDab ? called.has(n) : dabbed.has(n));
   const strikes = g.strikes[me] ?? 0;
@@ -52,7 +51,7 @@ export default function TambolaBoard({ game: g, snap, me, isPlayer, act, pending
           </div>
           <div className="w-full space-y-2 max-lg:order-1">
             <Toggle checked={autoDab} onChange={setAutoDab} label="Auto-mark my ticket" />
-            <Toggle checked={speak} onChange={setSpeak} label="Read numbers aloud" />
+            <Toggle checked={speak} onChange={setSpeak} label="Caller’s voice" />
           </div>
         </div>
         <div className="min-w-0 space-y-5">
@@ -76,7 +75,7 @@ export default function TambolaBoard({ game: g, snap, me, isPlayer, act, pending
                                 className={clsx('relative grid aspect-square w-full place-items-center font-display text-sm font-bold sm:text-lg', isDabbed(n) && 'text-paper')}
                               >
                                 {isDabbed(n) && <span className="stamp absolute inset-0.5 rounded-full bg-c-red/90" aria-hidden />}
-                                {isDabbed(n) && dauber && <span className="stamp absolute -right-0.5 -top-0.5 text-sm" aria-hidden>{dauber}</span>}
+                                {isDabbed(n) && dauber && <Sticker e={dauber} size={26} className="stamp absolute -right-1.5 -top-1.5 z-10" />}
                                 <span className="relative">{n}</span>
                               </button>
                             )}

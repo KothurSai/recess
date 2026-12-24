@@ -1,3 +1,4 @@
+import { Mark } from '@/components/Sticker';
 import clsx from 'clsx';
 import { motion } from 'framer-motion';
 import { HOME, LUDO_SAFE, LUDO_START, absSquare, type LudoColour, type LudoState } from '@recess/shared';
@@ -138,7 +139,7 @@ export default function LudoBoard({ game: g, snap, me, isPlayer, act, pending }:
               >
                 {movable && <circle r={U * 0.5} fill="none" stroke="var(--hi)" strokeWidth={5} className="animate-pulse" />}
                 <circle r={U * 0.34} fill={FILL[t.colour]} stroke="var(--ink)" strokeWidth={3} />
-                {marks[t.player] ? <text y={U * 0.13} textAnchor="middle" fontSize={U * 0.4}>{marks[t.player]}</text> : <circle r={U * 0.14} fill="var(--paper-2)" opacity={0.85} />}
+                {marks[t.player] ? <Mark e={marks[t.player]!} s={U * 0.74} /> : <circle r={U * 0.14} fill="var(--paper-2)" opacity={0.85} />}
               </Walker>
             );
           })}

@@ -1,3 +1,4 @@
+import { Mark } from '@/components/Sticker';
 import { useEffect } from 'react';
 import { gearOf } from '@/components/Gear';
 import { spring } from '@/lib/motion';
@@ -68,7 +69,7 @@ export default function PaperFootballBoard({ game: g, snap, me, isPlayer, act, p
               </g>
             ))}
           <motion.g initial={false} animate={{ x: X(g.ball[0]), y: Y(g.ball[1]) }} transition={spring.settle}>
-            {ballMark ? <text y={8} textAnchor="middle" fontSize={24}>{ballMark}</text> : <circle r={9} fill="var(--ink)" stroke="var(--paper-2)" strokeWidth={3} />}
+            {ballMark ? <Mark e={ballMark} s={38} /> : <circle r={9} fill="var(--ink)" stroke="var(--paper-2)" strokeWidth={3} />}
           </motion.g>
         </svg>
       </div>

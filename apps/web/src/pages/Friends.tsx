@@ -1,3 +1,4 @@
+import { Sticker } from '@/components/Sticker';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -76,7 +77,7 @@ function FriendsInner() {
                 <li key={f.id} className="flex items-center gap-3 px-4 py-3">
                   <Avatar avatar={f.avatar} size={40} online={f.online} />
                   <Link to={`/u/${f.username}`} className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">{f.displayName}</span>
+                    <span className="flex items-center gap-2 font-semibold"><span className="truncate">{f.displayName}</span>{!!f.streak && <span title={`You’ve played together ${f.streak} days in a row`} className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#f07b34] pl-0.5 pr-2 text-sm font-bold text-[#17204a]"><Sticker e="🔥" size={20} />{f.streak}</span>}</span>
                     <span className="block text-sm text-ink-3">{f.online ? (f.roomCode ? `In room ${f.roomCode}` : 'Online') : 'Offline'}, level {f.level}</span>
                   </Link>
                   {f.online && !f.roomCode && <Button size="sm" variant="secondary" onClick={() => setRival(f)}>Challenge</Button>}

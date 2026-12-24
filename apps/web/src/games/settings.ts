@@ -102,6 +102,7 @@ export const SETTINGS: Record<string, Field[]> = {
     { key: 'turnsEach', label: 'Turns each', kind: 'choice', options: n(1, 2, 3, 5) },
     { key: 'skipsEach', label: 'Skips each', kind: 'choice', options: n(0, 1, 2, 3) },
     { key: 'performSeconds', label: 'Time to answer / perform', kind: 'choice', options: secs(60, 90, 120) },
+    { key: 'friendsAsk', label: 'Players make up the questions', kind: 'toggle' },
     { key: 'customTruths', label: 'Your own truths', kind: 'lines', max: 30, hint: 'One per line' },
     { key: 'customDares', label: 'Your own dares', kind: 'lines', max: 30, hint: 'One per line' },
   ],

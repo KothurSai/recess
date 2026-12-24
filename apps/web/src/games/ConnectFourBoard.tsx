@@ -1,3 +1,4 @@
+import { Mark } from '@/components/Sticker';
 import { useEffect, useState } from 'react';
 import { emblems } from '@/components/Gear';
 import { spring } from '@/lib/motion';
@@ -72,7 +73,7 @@ export default function ConnectFourBoard({ game: g, snap, me, isPlayer, act, pen
               >
                 <circle r={CELL * 0.38} fill={DISC[v]} />
                 <circle r={CELL * 0.28} fill="none" stroke="#00000022" strokeWidth="3" />
-                {marks[g.players[v]] && <text y={9} textAnchor="middle" fontSize={26}>{marks[g.players[v]]}</text>}
+                {marks[g.players[v]] && <Mark e={marks[g.players[v]]!} s={CELL * 0.62} />}
               </motion.g>
             );
           })}

@@ -1,3 +1,4 @@
+import { Mark } from '@/components/Sticker';
 import { useEffect, useRef, useState } from 'react';
 import { gearOf } from '@/components/Gear';
 import clsx from 'clsx';
@@ -110,7 +111,7 @@ export default function StapooBoard({ game: g, snap, me, isPlayer, act, pending 
               <ellipse cx={sx(g.stone.x)} cy={sy(g.stone.y)} rx="16" ry="11" fill="#3c3a36" stroke="#fff" strokeWidth="3">
                 <title>{g.stone.box ? `Stone in box ${g.stone.box}` : 'Stone on a line'}</title>
               </ellipse>
-              {gearOf(snap, g.stone.player) && <text x={sx(g.stone.x)} y={sy(g.stone.y) + 8} textAnchor="middle" fontSize="24">{gearOf(snap, g.stone.player)!.emblem}</text>}
+              {gearOf(snap, g.stone.player) && <Mark e={gearOf(snap, g.stone.player)!.emblem} x={sx(g.stone.x)} y={sy(g.stone.y)} s={38} />}
             </g>
           )}
           {g.phase === 'hop' && (

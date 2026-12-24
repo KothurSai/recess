@@ -11,16 +11,15 @@ export function useCreateRoom() {
   const navigate = useNavigate();
   const toast = useUi((s) => s.toast);
   const [busy, setBusy] = useState(false);
-  return {
-    busy,
-    async create(gameId: string, isPrivate = true, config?: Record<string, unknown>) {
-      setBusy(true);
-      const r = await emit<{ code: string }>('room:create', { gameId, isPrivate, ...(config ? { config } : {}) });
-      setBusy(false);
-      if (r.ok) navigate(`/r/${r.data!.code}`);
-      else toast({ title: r.error, tone: 'bad' });
-    },
+  const create = async (gameId: string, isPrivate = true, config?: Record<string, unknown>): Promise<void> => {
+    setBusy(true);
+    const r = await emit<{ code: string }>('room:create', { gameId, isPrivate, ...(config ? { config } : {}) });
+    setBusy(false);
+    if (r.ok) navigate(`/r/${r.data!.code}`);
+    else if (r.busy) useUi.getState().setBusy({ ...r.busy, retry: () => void create(gameId, isPrivate, config) });
+    else toast({ title: r.error, tone: 'bad' });
   };
+  return { busy, create };
 }
 
 export function JoinRoomModal({ open, onClose }: { open: boolean; onClose(): void }) {

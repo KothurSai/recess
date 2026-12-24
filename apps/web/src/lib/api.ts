@@ -61,7 +61,7 @@ export interface MatchSummary {
   players: { userId: string; name: string; username: string; avatar: string; result: string; score: number }[];
 }
 
-export interface FriendEntry extends PublicUser {
+export interface FriendEntry extends PublicUser { /** Days in a row you've played together. */ streak?: number;
   online: boolean;
   roomCode: string | null;
 }

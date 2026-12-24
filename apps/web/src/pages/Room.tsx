@@ -2,11 +2,20 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import clsx from 'clsx';
-import { REACTIONS, SERVER_RESTARTING, STAKE_OPTIONS, getGame, hasReplay, listGameMeta, roomCodeSchema, shopItem, type RoomPlayer, type RoomSnapshot } from '@recess/shared';
+import { PACKET, REACTIONS, SERVER_RESTARTING, STAKE_OPTIONS, getGame, hasReplay, listGameMeta, roomCodeSchema, shopItem, type RoomPlayer, type RoomSnapshot } from '@recess/shared';
 import { BotBadge, Avatar, Button, Empty, Input, Modal, PlayerName, Spinner } from '@/components/ui';
-import { Table, gearOf } from '@/components/Gear';
+import { GearBanner, gearOf, lookOf } from '@/components/Gear';
+import { MoveEffects } from '@/components/MoveEffects';
+import { GameCheer } from '@/components/celebrate/GameCheer';
+import { SavingFor } from '@/components/SavingFor';
+import { AlmostThere, useAlmostThere } from '@/components/AlmostThere';
+import { ShareWin } from '@/components/ShareWin';
+import { RoomCall } from '@/components/RoomCall';
+import { PacketArt } from '@/components/Chakri';
+import { Sticker } from '@/components/Sticker';
+import { useMoments } from '@/stores/moments';
 import { VersusIntro } from '@/components/VersusIntro';
-import { spring } from '@/lib/motion';
+import { reducedMotion, spring } from '@/lib/motion';
 import { CoinIcon, CountUp } from '@/components/Coins';
 import { Celebration, type CelebrationStyle } from '@/components/Celebration';
 import { useWallet } from '@/lib/economy';
@@ -17,7 +26,7 @@ import { TEAM_LABEL } from '@/games/common';
 import { api } from '@/lib/api';
 import { useFriends } from '@/lib/queries';
 import { emit } from '@/lib/socket';
-import { play } from '@/lib/sound';
+import { play, say } from '@/lib/sound';
 import { useMe } from '@/stores/auth';
 import { useRoom } from '@/stores/room';
 import { useUi } from '@/stores/ui';
@@ -96,7 +105,10 @@ function RoomView({ snap, me }: { snap: RoomSnapshot; me: string }) {
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
-  const { sound, setSound } = useUi();
+  const { sound, setSound, setBugOpen } = useUi();
+  const table = useRef<HTMLElement>(null);
+  const gear = snap.status !== 'lobby' ? gearOf(snap, me) : null;
+  const theme = lookOf(snap.players.find((p) => p.id === me)?.cosmetics, 'table');
   const meP = snap.players.find((p) => p.id === me);
   const isHost = snap.hostId === me;
   const inGame = snap.status === 'playing' && meP && !meP.spectator;
@@ -140,6 +152,8 @@ function RoomView({ snap, me }: { snap: RoomSnapshot; me: string }) {
           </div>
         </div>
         <div className="flex shrink-0 items-center sm:gap-1">
+          <RoomCall snap={snap} me={me} />
+          <IconBtn label="Report a bug" onClick={() => setBugOpen(true)} className="max-sm:hidden"><Sticker e="🐞" size={24} /></IconBtn>
           <IconBtn label="How to play" onClick={() => setRulesOpen(true)}>?</IconBtn>
           <IconBtn label={sound ? 'Mute sounds' : 'Unmute sounds'} onClick={() => setSound(!sound)}>{sound ? '🔊' : '🔇'}</IconBtn>
           <IconBtn label="Open chat" onClick={() => setChatOpen(true)} className="xl:hidden">💬</IconBtn>
@@ -149,9 +163,11 @@ function RoomView({ snap, me }: { snap: RoomSnapshot; me: string }) {
 
       <ReactionBar snap={snap} me={me} />
       <div className="grid gap-6 xl:grid-cols-[1fr_20rem]">
-        <section className="relative min-w-0 rounded-3xl border-2 border-[var(--edge)] bg-paper-2/70 p-4 shadow-[0_5px_0_var(--edge)] sm:p-6" aria-label="Game">
-          {/* Your gear dresses the edge of the table; the play area itself stays plain and readable. */}
-          {snap.status !== 'lobby' && <Table look={gearOf(snap, me)} className="-mx-4 -mt-4 mb-4 h-3 rounded-t-[22px] sm:-mx-6 sm:-mt-6 sm:mb-6 sm:h-4" />}
+        <section ref={table} className={clsx('relative min-w-0 rounded-3xl border-2 border-[var(--edge)] p-4 shadow-[0_5px_0_var(--edge)] sm:p-6', theme ? `tt tt-${theme}` : 'bg-paper-2/70')} aria-label="Game">
+          {/* Your gear hangs across the top of the table; the theme changes the table itself. */}
+          <GearBanner look={gear} className={clsx('mb-4 h-12 sm:mb-6', theme ? 'rounded-2xl border-2' : '-mx-4 -mt-4 rounded-t-[22px] sm:-mx-6 sm:-mt-6')} />
+          <MoveEffects snap={snap} me={me} table={table} />
+          <div className={theme && snap.status !== 'lobby' ? 'tt-mat' : undefined}>
           {snap.stake > 0 && snap.status !== 'lobby' && (
             <p className="mb-4 inline-flex items-center gap-2 rounded-full bg-[#fff4c2] px-3 py-1 text-sm font-bold text-[#6b4e05] ring-2 ring-[#e8c15a]">
               <CoinIcon size={16} /> Playing for {snap.stake * snap.players.filter((p) => !p.spectator).length} coins
@@ -160,6 +176,7 @@ function RoomView({ snap, me }: { snap: RoomSnapshot; me: string }) {
           {snap.status === 'lobby' && <Lobby snap={snap} me={me} isHost={isHost} />}
           {snap.status !== 'lobby' && snap.game !== null && <Game snap={snap} me={me} />}
           {snap.status === 'finished' && <Results snap={snap} me={me} isHost={isHost} />}
+          </div>
           <VersusIntro snap={snap} me={me} />
           <FloatingReactions snap={snap} />
           {snap.starting && (
@@ -348,7 +365,7 @@ function PlayerList({ players, snap, me, isHost, onTeam }: { players: RoomPlayer
       <ul className="space-y-2">
         <AnimatePresence initial={false}>
           {players.map((p) => (
-            <motion.li key={p.id} layout initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className="flex items-center gap-3 rounded-xl bg-paper-2 px-3 py-2">
+            <motion.li key={p.id} layout initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className={clsx('flex items-center gap-3 rounded-xl px-3 py-2', lookOf(p.cosmetics, 'plate') ? `plate plate-${lookOf(p.cosmetics, 'plate')} border-2` : 'bg-paper-2')}>
               <Avatar avatar={p.avatar} size={36} online={p.connected} frame={p.cosmetics?.frame} />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-semibold">
@@ -501,27 +518,44 @@ function Results({ snap, me, isHost }: { snap: RoomSnapshot; me: string; isHost:
   const participant = meP && !meP.spectator;
   const voted = snap.rematchVotes.includes(me);
   const { data: user } = useMe();
-  const played = useRef(false);
+  // The game's own celebration, for whoever's in the room. A bot's win stays quiet.
+  const champ = o.winners[0] ? snap.players.find((p) => p.id === o.winners[0]) : undefined;
+  const show = !!champ && !champ.isBot && !o.draw;
   useEffect(() => {
-    if (played.current) return;
-    played.current = true;
     play(o.draw ? 'tap' : won ? 'win' : 'lose');
-  }, [o.draw, won]);
+    if (!champ && participant) say(o.solo ? 'ui/badge' : 'ui/draw', { after: 500 });
+    else if (!won && participant) say('ui/lose', { after: 900 });
+    // Badges and level-ups wait for the show to finish.
+    if (show) useMoments.getState().setHold(true);
+    return () => useMoments.getState().setHold(false);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [encore, setEncore] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  /** The board stays in view for the celebration, then the page moves down to what you won. */
+  const reveal = () => panel.current?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+  useEffect(() => {
+    if (show) return;
+    const t = setTimeout(reveal, 1300);
+    return () => clearTimeout(t);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const reward = useRoom((s) => s.reward);
   const ranked = Object.entries(o.scores).sort((a, b) => b[1] - a[1]);
   const name = (id: string) => snap.players.find((p) => p.id === id)?.displayName ?? 'Player';
   const eligible = snap.players.filter((p) => !p.spectator && p.connected && !p.isBot);
   const bots = snap.players.some((p) => p.isBot && !p.spectator);
-  // Everyone in the room sees the winner's celebration (their shop pick, or sparkles).
-  const champ = o.winners[0] ? snap.players.find((p) => p.id === o.winners[0]) : undefined;
-  const celebration = (shopItem(champ?.cosmetics?.celebration)?.look ?? 'sparkles') as CelebrationStyle;
+  // Then the winner's finisher from the shop, if they have one on.
+  const finisher = shopItem(champ?.cosmetics?.celebration)?.look as CelebrationStyle | undefined;
   const solo = o.solo;
+  const near = useAlmostThere({}, snap.gameId);
   return (
-    <motion.div initial={{ y: 24, opacity: 0, scale: 0.97 }} animate={{ y: 0, opacity: 1, scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 22 }} className="panel relative mt-6 p-6 sm:p-8" role="status">
-      {champ && !champ.isBot && <Celebration style={celebration} play={snap.matchId ?? snap.version} label={champ.displayName} />}
+    <motion.div ref={panel} initial={{ y: 24, opacity: 0, scale: 0.97 }} animate={{ y: 0, opacity: 1, scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 22 }} className="panel relative mt-6 scroll-mt-20 p-6 sm:p-8 lg:scroll-mt-6" role="status">
+      {show && <GameCheer gameId={snap.gameId} seed={snap.code + o.summary} voice={won || !participant} onDone={() => { useMoments.getState().setHold(false); setEncore(true); reveal(); }} />}
+      {show && finisher && encore && <Celebration style={finisher} play={1} label={champ!.displayName} />}
       <motion.p initial={{ scale: 0.6, rotate: -4 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 300, damping: 12, delay: 0.1 }} className={clsx('origin-left', won ? 'poster text-6xl sm:text-8xl' : 'headline font-display text-5xl font-extrabold sm:text-6xl')}>
         {solo ? 'Run complete!' : o.draw ? 'It’s a draw!' : won ? 'You won!' : participant ? 'Good game!' : 'Game over'}
       </motion.p>
       <p className="mt-3 text-lg text-ink-2">{o.summary}</p>
+      {won && (reward?.streak ?? 0) > 1 && <motion.p initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ ...spring.heavy, delay: 0.4 }} className="mt-3 inline-flex items-center gap-2 rounded-full border-2 border-[#17204a] bg-[#f07b34] py-1 pl-2 pr-4 font-display text-xl font-extrabold text-[#17204a]"><Sticker e="🔥" size={30} /> {reward!.streak} wins in a row</motion.p>}
       {participant && <RewardPanel />}
       <ol className="mt-4 space-y-1">
         {ranked.map(([id, score], i) => (
@@ -543,12 +577,15 @@ function Results({ snap, me, isHost }: { snap: RoomSnapshot; me: string; isHost:
             {voted ? 'Cancel rematch' : 'Rematch'}
           </Button>
         )}
+        {won && !solo && <ShareWin snap={snap} me={me} streak={reward?.streak} />}
         {isHost && <Button size="lg" variant="secondary" onClick={() => void emit('room:lobby')}>Change game or settings</Button>}
         {participant && snap.matchId && hasReplay(snap.gameId) && <Link to={`/replay/${snap.matchId}`} className="font-semibold underline decoration-2 underline-offset-4">Watch the replay</Link>}
         <span className="text-sm text-ink-2">
           {eligible.length > 1 ? `${snap.rematchVotes.length}/${eligible.length} want a rematch` : bots ? 'Bots are always up for another.' : ''}
         </span>
       </div>
+      {participant && reward && near.length > 0 && <div className="mt-8"><AlmostThere items={near} /></div>}
+      <button onClick={() => useUi.getState().setBugOpen(true)} className="mt-5 text-left text-sm text-ink-3 hover:text-ink">Something not right? <span className="font-semibold underline">Report a bug</span>, it would greatly help in improving the site :)</button>
     </motion.div>
   );
 }
@@ -679,12 +716,22 @@ function RewardPanel() {
         )}
         {reward.capped && <li className="text-xs opacity-80">You’ve hit today’s limit for match coins — bonuses and stakes still count.</li>}
       </ul>
+      {reward.packet && (
+        <div className="flex items-center gap-3 self-center">
+          <motion.span initial={{ rotate: -14 }} animate={{ rotate: [0, -8, 8, 0] }} transition={{ delay: 0.9, duration: 0.5 }}><PacketArt className="h-20" /></motion.span>
+          <div className="w-28">
+            <div className="flex gap-1" role="img" aria-label={`${reward.packet.crunches} of ${PACKET.size} crunches`}>{Array.from({ length: PACKET.size }, (_, i) => { const on = reward.packet!.packets > 0 && reward.packet!.crunches === 0 ? true : i < reward.packet!.crunches; return <motion.span key={i} initial={{ scale: 0.4 }} animate={{ scale: 1 }} transition={{ ...spring.snap, delay: 0.7 + i * 0.12 }} className={clsx('h-3.5 flex-1 rounded-full border-2 border-[#17204a]', on ? 'bg-[#ffd23f]' : 'bg-white/60')} />; })}</div>
+            {reward.packet.packets > 0 ? <button onClick={() => useMoments.getState().setPacket(true)} className="press press-sm mt-2 h-9 rounded-xl bg-[#e2473f] px-3 text-sm font-bold text-white">Open packet</button> : <p className="mt-1.5 text-sm font-semibold">+{reward.packet.gained} crunch{reward.packet.gained > 1 ? 'es' : ''}</p>}
+          </div>
+        </div>
+      )}
       {reward.newCard && getGame(reward.newCard) && (
         <Link to="/album" className="flex items-center gap-3 self-center" aria-label={`New card for your album: ${getGame(reward.newCard)!.meta.name}`}>
           <motion.span className="block w-20" initial={{ rotateY: 180, scale: 0.6 }} animate={{ rotateY: 0, scale: 1 }} transition={{ ...spring.heavy, delay: 0.7 }} style={{ transformPerspective: 700 }}><GameCover meta={getGame(reward.newCard)!.meta} still /></motion.span>
           <span className="text-sm font-bold">New card for<br />your album</span>
         </Link>
       )}
+      <SavingFor bare className="min-w-52 self-center" />
       <Link to="/shop" className="self-center rounded-xl bg-[#f5c842] px-3 py-2 text-sm font-bold text-[#3b2c05] hover:brightness-95">
         <CountUp value={reward.balance} /> coins in your wallet
       </Link>
@@ -701,10 +748,10 @@ function ReactionBar({ snap, me }: { snap: RoomSnapshot; me: string }) {
         <button
           key={e}
           onClick={() => void emit('room:react', { emoji: e }).then((r) => !r.ok && r.error !== 'Easy there!' && toast({ title: r.error, tone: 'bad' }))}
-          className="grid size-9 shrink-0 place-items-center rounded-full text-xl transition hover:scale-125 hover:bg-ink/5 active:scale-90"
+          className="grid size-10 shrink-0 place-items-center rounded-full transition hover:-rotate-6 hover:scale-125 active:scale-90"
           aria-label={`React ${e}`}
         >
-          {e}
+          <Sticker e={e} size={32} />
         </button>
       ))}
     </div>
@@ -717,7 +764,7 @@ function FloatingReactions({ snap }: { snap: RoomSnapshot }) {
     <div className="pointer-events-none absolute inset-x-0 bottom-0 h-0 overflow-visible" aria-hidden>
       {reactions.map((r) => (
         <span key={r.id} className="float-up absolute bottom-6 flex flex-col items-center" style={{ left: `${r.x}%` }}>
-          <span className="text-4xl drop-shadow">{r.emoji}</span>
+          <Sticker e={r.emoji} size={52} />
           <span className="rounded-full bg-ink/70 px-1.5 text-[10px] font-semibold text-paper">{snap.players.find((p) => p.id === r.from)?.displayName ?? ''}</span>
         </span>
       ))}

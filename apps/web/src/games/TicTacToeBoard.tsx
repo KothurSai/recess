@@ -1,3 +1,4 @@
+import { stickerUrl } from '@/components/Sticker';
 import clsx from 'clsx';
 import { emblems } from '@/components/Gear';
 import { motion } from 'framer-motion';
@@ -55,8 +56,8 @@ export function TicTacToeGrid({
             )}
           >
             {v !== null && marks?.[v] ? (
-              <span className={clsx('stamp absolute inset-[12%] grid place-items-center rounded-full', v === 0 ? 'bg-c-blue/20' : 'bg-c-red/20')} style={{ fontSize: `clamp(1.1rem, ${38 / size}vw, ${11 / size}rem)`, lineHeight: 1 }} aria-hidden>
-                {marks[v]}
+              <span className={clsx('stamp absolute inset-[9%] grid place-items-center rounded-full', v === 0 ? 'bg-c-blue/25' : 'bg-c-red/25')} aria-hidden>
+                <img src={stickerUrl(marks[v]!)} alt="" draggable={false} className="size-[82%]" />
               </span>
             ) : v === 0 ? (
               <XMark className="absolute inset-[14%] text-c-blue" />

@@ -1,3 +1,4 @@
+import { Mark } from '@/components/Sticker';
 import { useState } from 'react';
 import { emblems } from '@/components/Gear';
 import { motion } from 'framer-motion';
@@ -54,7 +55,7 @@ export default function SosBoard({ game: g, snap, me, isPlayer, act, pending }: 
               return (
                 <g key={k}>
                   <motion.line x1={x1} y1={y1} x2={x2} y2={y2} stroke={SEAT_STROKE[l.player]} strokeOpacity={0.55} strokeWidth={1.6} strokeLinecap="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.4, ease }} />
-                  {mark && <text className="stamp" x={x2} y={y2 + 1.4} textAnchor="middle" fontSize={cell * 0.34}>{mark}</text>}
+                  {mark && <g className="stamp"><Mark e={mark} x={x2} y={y2} s={cell * 0.6} /></g>}
                 </g>
               );
             })}

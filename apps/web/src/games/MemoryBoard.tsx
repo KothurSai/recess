@@ -1,3 +1,4 @@
+import { Sticker, stickerUrl } from '@/components/Sticker';
 import clsx from 'clsx';
 import { emblems } from '@/components/Gear';
 import { ease } from '@/lib/motion';
@@ -41,13 +42,13 @@ export default function MemoryBoard({ game: g, snap, me, isPlayer, act, pending 
               )}
             >
               {up ? (
-                <span style={{ transform: 'rotateY(0deg)' }}>{c}</span>
+                <span className="grid w-[72%] place-items-center"><img src={stickerUrl(c)} alt="" draggable={false} className="w-full" onError={(e) => { e.currentTarget.replaceWith(c); }} /></span>
               ) : (
                 <span className={clsx('font-hand text-2xl [transform:rotateY(180deg)]', back ? 'opacity-0' : 'text-paper/80')} aria-hidden>
                   ?
                 </span>
               )}
-              {owner && (marks[owner] ? <span className="stamp absolute right-1 top-1 text-base sm:text-lg" aria-hidden>{marks[owner]}</span> : <span className={clsx('absolute right-1.5 top-1.5 size-3 rounded-full', SEAT_COLORS[seatOf(owner) % 4])} aria-hidden />)}
+              {owner && (marks[owner] ? <Sticker e={marks[owner]!} size={34} className="stamp absolute -right-2 -top-2" /> : <span className={clsx('absolute right-1.5 top-1.5 size-3 rounded-full', SEAT_COLORS[seatOf(owner) % 4])} aria-hidden />)}
             </motion.button>
           );
         })}

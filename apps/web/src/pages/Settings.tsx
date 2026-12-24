@@ -92,6 +92,7 @@ export default function Settings() {
           />
         </div>
         <Toggle label="Sound effects" checked={ui.sound} onChange={(v) => { ui.setSound(v); void patchSettings({ sound: v }); }} />
+        <Toggle label="Announcer" hint="The voice that calls wins, badges and Tambola numbers" checked={ui.voice} onChange={ui.setVoice} />
       </section>
 
       {!me.isGuest && s && (

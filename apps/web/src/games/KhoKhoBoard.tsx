@@ -1,3 +1,4 @@
+import { Mark } from '@/components/Sticker';
 import { useEffect } from 'react';
 import { emblems } from '@/components/Gear';
 import clsx from 'clsx';
@@ -79,7 +80,7 @@ export default function KhoKhoBoard({ game: g, snap, me, isPlayer, send, act }: 
           <g transform={`translate(${cx[0]} ${cx[1]})`}>
             <circle r={KHO.r + 7} fill="none" stroke="#fff" strokeWidth="4" strokeDasharray="5 5" />
             <circle r={KHO.r} fill={TEAM_FILL[g.chasing]} stroke={amChaser ? '#ffe45c' : '#1e2b5c'} strokeWidth={amChaser ? 6 : 3} />
-            {marks[g.chaser.controller] && <text y="7" textAnchor="middle" fontSize="20">{marks[g.chaser.controller]}</text>}
+            {marks[g.chaser.controller] && <Mark e={marks[g.chaser.controller]!} s={32} />}
             <text y="40" textAnchor="middle" fontSize="18" fontWeight="700" fill="#1e2b5c">{nameOf(g.names, g.chaser.controller).slice(0, 8)}</text>
           </g>
           {Object.values(g.runners).filter((r) => !r.out).map((r) => {
@@ -87,7 +88,7 @@ export default function KhoKhoBoard({ game: g, snap, me, isPlayer, send, act }: 
             return (
               <g key={r.id} transform={`translate(${x} ${y})`}>
                 <circle r={KHO.r} fill={TEAM_FILL[runnerTeam]} stroke={r.id === me ? '#ffe45c' : '#1e2b5c'} strokeWidth={r.id === me ? 6 : 3} />
-                {marks[r.id] && <text y="7" textAnchor="middle" fontSize="20">{marks[r.id]}</text>}
+                {marks[r.id] && <Mark e={marks[r.id]!} s={32} />}
                 <text y="40" textAnchor="middle" fontSize="18" fontWeight="700" fill="#1e2b5c">{nameOf(g.names, r.id).slice(0, 8)}</text>
               </g>
             );

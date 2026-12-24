@@ -1,3 +1,4 @@
+import { Sticker } from '@/components/Sticker';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { gearFor, gearLook, getGame, ROADMAP_GAMES } from '@recess/shared';
@@ -88,7 +89,7 @@ export default function GameDetail() {
               const look = gearLook(i.id)!;
               return (
                 <li key={i.id}>
-                  <Table look={look} className="grid h-20 place-items-center rounded-2xl text-4xl">{look.emblem}</Table>
+                  <Table look={look} className="grid h-20 place-items-center rounded-2xl"><Sticker e={look.emblem} size={60} /></Table>
                   <p className="mt-1.5 font-semibold leading-tight">{i.name}</p>
                   <p className="text-sm text-ink-3">{wallet?.owned.includes(i.id) ? 'Yours' : i.mastery ? 'Earned at Captain' : `${i.price} coins`}</p>
                 </li>

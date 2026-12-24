@@ -1,3 +1,4 @@
+import { Mark } from '@/components/Sticker';
 import clsx from 'clsx';
 import { emblems } from '@/components/Gear';
 import { KABADDI, type KabaddiState } from '@recess/shared';
@@ -55,7 +56,7 @@ export default function KabaddiBoard({ game: g, snap, me, isPlayer, send }: Boar
               <g key={id} transform={`translate(${x} ${y})`}>
                 {isRaider && <circle r={KABADDI.r + 10} fill="none" stroke="#fff" strokeWidth="4" strokeDasharray="6 6" />}
                 <circle r={KABADDI.r} fill={TEAM_FILL[p.team]} stroke={id === me ? '#ffe45c' : '#1e2b5c'} strokeWidth={id === me ? 6 : 3} />
-                {marks[id] && <text y="7" textAnchor="middle" fontSize="21">{marks[id]}</text>}
+                {marks[id] && <Mark e={marks[id]!} s={34} />}
                 {touched && <text y="-26" textAnchor="middle" fontSize="22">✋</text>}
                 <text y="44" textAnchor="middle" fontSize="20" fontWeight="700" fill="#1e2b5c">{nameOf(g.names, id).slice(0, 8)}</text>
               </g>

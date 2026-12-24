@@ -1,3 +1,7 @@
+import { AlmostThere, useAlmostThere } from '@/components/AlmostThere';
+import { ChallengeModal } from '@/components/Challenge';
+import { Sticker } from '@/components/Sticker';
+import { PacketMeter } from '@/components/PacketOpener';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
@@ -31,6 +35,8 @@ export default function Home() {
   const [createFor, setCreateFor] = useState<string | undefined>();
   const queue = useRoom((s) => s.queue);
   const { data: wallet } = useWallet();
+  const [rival, setRival] = useState<{ id: string; displayName: string } | null>(null);
+  const near = useAlmostThere({ level: dash?.progress, homework: dash?.challenges.map((c) => ({ ...c, done: c.completed })) });
   if (!me) return null;
   const featured = dash ? getGame(dash.featured)?.meta : undefined;
   const popular = (games?.games ?? []).slice().sort((a, b) => b.plays30d - a.plays30d).slice(0, 4);
@@ -75,7 +81,7 @@ export default function Home() {
               <svg viewBox="0 0 40 40" className="size-12 shrink-0" aria-hidden><rect x="4" y="4" width="32" height="32" rx="8" fill="#fff6e0" stroke="#17204a" strokeWidth="2.5" transform="rotate(12 20 20)" /><g fill="#17204a" transform="rotate(12 20 20)"><circle cx="13" cy="13" r="3" /><circle cx="27" cy="13" r="3" /><circle cx="20" cy="20" r="3" /><circle cx="13" cy="27" r="3" /><circle cx="27" cy="27" r="3" /></g></svg>
             </button>
           </section>
-          {!me.isGuest && <DailyRewardCard />}
+          {!me.isGuest && <div className="grid gap-4 sm:grid-cols-2"><DailyRewardCard /><PacketMeter /></div>}
         </div>
         {dash ? (
           <IdCard share who={{ name: me.displayName, username: me.username, avatar: me.avatar, frame: wallet?.equipped.frame, level: dash.progress.level, into: dash.progress.into, needed: dash.progress.needed, played: dash.progress.gamesPlayed, wins: dash.progress.wins, streak: dash.progress.winStreak, cards: have, total: cards.length }} />
@@ -83,6 +89,8 @@ export default function Home() {
           <div className="panel h-72 animate-pulse" aria-hidden />
         )}
       </div>
+
+      <AlmostThere items={near} />
 
       {featured && (
         <section aria-labelledby="featured-h">
@@ -179,10 +187,12 @@ export default function Home() {
             </section>
           )}
 
+          {!me.isGuest && <FriendStreaks onPick={setRival} />}
           {!me.isGuest && <FriendsOnline />}
         </aside>
       </div>
 
+      <ChallengeModal friend={rival} onClose={() => setRival(null)} />
       <QuickPlayModal open={modal === 'quick'} onClose={() => setModal(null)} />
       <CreateRoomModal open={modal === 'create'} onClose={() => setModal(null)} initial={createFor} key={createFor ?? 'none'} />
       <RouletteModal open={modal === 'spin'} onClose={() => setModal(null)} />
@@ -197,6 +207,29 @@ function ActionTile({ title, body, onClick }: { title: string; body: string; onC
       <span className="headline block font-display text-2xl font-extrabold sm:text-3xl">{title}</span>
       <span className="mt-1.5 block text-ink-2">{body}</span>
     </button>
+  );
+}
+
+/** Friends you've played with day after day, with a nudge to keep it going. */
+function FriendStreaks({ onPick }: { onPick(f: { id: string; displayName: string }): void }) {
+  const { data: friends } = useFriends();
+  const list = (friends ?? []).filter((f) => f.streak).sort((a, b) => b.streak! - a.streak!).slice(0, 4);
+  if (!list.length) return null;
+  return (
+    <section aria-labelledby="fs-h">
+      <h2 id="fs-h" className="mb-1 font-display text-2xl font-extrabold">Friend streaks</h2>
+      <p className="mb-3 text-sm text-ink-2">Days in a row you’ve played together.</p>
+      <ul className="space-y-2.5">
+        {list.map((f) => (
+          <li key={f.id} className="flex items-center gap-3">
+            <Avatar avatar={f.avatar} size={40} online={f.online} />
+            <span className="min-w-0 flex-1 truncate font-semibold">{f.displayName}</span>
+            <span className="inline-flex items-center gap-0.5 font-display text-xl font-extrabold"><Sticker e="🔥" size={30} />{f.streak}</span>
+            <Button size="sm" variant="secondary" onClick={() => onPick(f)}>Play</Button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -265,7 +298,8 @@ function DailyRewardCard() {
         <div className="flex items-center gap-4">
           <CoinPill balance={w.balance} className="text-xl" />
           <p className="text-sm">
-            {day ? <>Day {day} reward waiting: <b>{DAILY_REWARDS[day - 1]} coins</b>.</> : w.loginStreak ? <>{w.loginStreak}-day streak. Come back tomorrow!</> : 'Play to earn coins.'}
+            {w.sickNote === 'covering' && <b>Sick note accepted: your streak is safe. </b>}
+            {day ? <>Day {day} reward waiting: <b>{DAILY_REWARDS[day - 1]} coins</b>.</> : w.loginStreak ? <>{w.loginStreak}-day streak. {w.sickNote === 'ready' ? 'Miss a day and a sick note covers it.' : 'See you tomorrow!'}</> : 'Play to earn coins.'}
             {w.firstWinAvailable && <> First win today pays <b>+50</b>.</>}
           </p>
         </div>

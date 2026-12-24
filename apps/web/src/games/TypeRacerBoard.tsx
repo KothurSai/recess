@@ -1,3 +1,4 @@
+import { Sticker } from '@/components/Sticker';
 import { useEffect, useRef, useState } from 'react';
 import { gearOf } from '@/components/Gear';
 import clsx from 'clsx';
@@ -111,7 +112,7 @@ export default function TypeRacerBoard({ game: g, snap, me, isPlayer, send }: Bo
                 transition={{ type: 'spring', stiffness: 120, damping: 18 }}
                 aria-label={`${nameOf(g.names, p)} ${Math.round(pct)}%`}
               >
-                <span className="inline-block -scale-x-100" style={{ color: SEAT_STROKE[i % 4] }}>{gearOf(snap, p)?.emblem ?? CARS[i % CARS.length]}</span>
+                <span className="inline-block -scale-x-100" style={{ color: SEAT_STROKE[i % 4] }}><Sticker e={gearOf(snap, p)?.emblem ?? CARS[i % CARS.length]!} size={38} /></span>
               </motion.span>
             </div>
           );

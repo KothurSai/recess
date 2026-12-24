@@ -1,3 +1,4 @@
+import { Footer } from '@/components/Footer';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -121,13 +122,7 @@ export default function Landing() {
         </section>
       </main>
 
-      <footer className="border-t-2 border-rule">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-6 text-sm text-ink-2">
-          <Logo className="text-lg" />
-          <p>Made for everyone who played on the last page of their notebook.</p>
-          <Link to="/legal" className="underline">Terms and privacy</Link>
-        </div>
-      </footer>
+      <div className="mx-auto max-w-6xl px-5 pb-12"><Footer className="!mt-0" /></div>
       <JoinRoomModal open={joinOpen} onClose={() => setJoinOpen(false)} />
     </div>
   );

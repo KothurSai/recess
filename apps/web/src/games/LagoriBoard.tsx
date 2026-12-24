@@ -1,3 +1,4 @@
+import { Mark } from '@/components/Sticker';
 import { useRef, useState } from 'react';
 import { emblems } from '@/components/Gear';
 import clsx from 'clsx';
@@ -103,7 +104,7 @@ export default function LagoriBoard({ game: g, snap, me, isPlayer, send, act, pe
             return (
               <g key={m.id} transform={`translate(${x} ${y})`}>
                 <circle r={LAGORI.r} fill={TEAM_FILL[m.team]} stroke={m.id === me ? '#ffe45c' : '#1e2b5c'} strokeWidth={m.id === me ? 6 : 3} />
-                {marks[m.id] && <text y="7" textAnchor="middle" fontSize="20">{marks[m.id]}</text>}
+                {marks[m.id] && <Mark e={marks[m.id]!} s={32} />}
                 <text y="38" textAnchor="middle" fontSize="17" fontWeight="700" fill="#1e2b5c">{nameOf(g.names, m.id).slice(0, 8)}</text>
               </g>
             );

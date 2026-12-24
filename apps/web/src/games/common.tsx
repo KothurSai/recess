@@ -2,7 +2,7 @@ import clsx from 'clsx';
 import type { ReactNode } from 'react';
 import type { RoomPlayer, RoomSnapshot } from '@recess/shared';
 import { Avatar, BotBadge, Countdown, PlayerName } from '@/components/ui';
-import { Emblem, gearOf } from '@/components/Gear';
+import { Emblem, gearOf, lookOf } from '@/components/Gear';
 import { motion } from 'framer-motion';
 
 export interface BoardProps<G = unknown> {
@@ -40,22 +40,25 @@ export function PlayerStrip({
       {ids.map((id) => {
         const p = playerById(snap, id);
         const active = snap.activePlayers.includes(id);
+        const plate = lookOf(p?.cosmetics, 'plate');
         return (
           <li
             key={id}
+            data-player={id}
             className={clsx(
               'flex items-center gap-2 rounded-2xl border-2 py-1.5 pl-1.5 pr-3 transition',
-              active ? 'border-transparent bg-hi text-hi-ink' : 'border-rule bg-paper-2',
+              plate ? `plate plate-${plate}` : active ? 'border-transparent bg-hi text-hi-ink' : 'border-rule bg-paper-2',
+              plate && active && 'outline-3 outline-offset-2 outline-hi',
               p && !p.connected && 'opacity-60',
             )}
           >
             <Avatar avatar={p?.avatar ?? 'ghost'} size={30} frame={p?.cosmetics?.frame} />
             <span className="max-w-[9rem] truncate font-semibold">
-              <PlayerName name={p?.displayName ?? 'Left'} colour={active ? null : p?.cosmetics?.nameColour} />
+              <PlayerName name={p?.displayName ?? 'Left'} colour={active || plate ? null : p?.cosmetics?.nameColour} />
               {id === me && <span className="font-normal opacity-70"> (you)</span>}
             </span>
             {p?.isBot && <BotBadge />}
-            <Emblem look={gearOf(snap, id)} size={22} />
+            <Emblem look={gearOf(snap, id)} size={26} />
             {colors?.[id] && <span className={clsx('size-3 rounded-full', colors[id])} aria-hidden />}
             {scores?.[id] !== undefined && (
               // Scores pop when they change.

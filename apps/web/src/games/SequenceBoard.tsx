@@ -1,3 +1,4 @@
+import { Sticker } from '@/components/Sticker';
 import { useEffect, useRef, useState } from 'react';
 import { gearOf } from '@/components/Gear';
 import clsx from 'clsx';
@@ -104,7 +105,7 @@ export default function SequenceBoard({ game: g, snap, me, isPlayer, act }: Boar
                 transition={{ duration: 0.12 }}
                 className={clsx('grid aspect-square place-items-center rounded-2xl border-2 border-ink/20 text-4xl', canTap && 'cursor-pointer hover:border-ink/50')}
               >
-                {on && spark}
+                {on && spark && <Sticker e={spark} size={52} />}
               </motion.button>
             );
           })}

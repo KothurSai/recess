@@ -1,3 +1,4 @@
+import { Sticker } from '@/components/Sticker';
 import { useEffect, useRef, useState } from 'react';
 import { gearOf } from '@/components/Gear';
 import { reducedMotion, spring } from '@/lib/motion';
@@ -216,7 +217,7 @@ function Hand({ n, label, emblem }: { n: number; label: string; emblem?: string 
     <div className="flex flex-col items-center">
       <span className="relative text-4xl" aria-hidden>
         {open ? FINGERS[n] : <span className="pump" style={{ animationIterationCount: 2 }}>✊</span>}
-        {emblem && <span className="absolute -bottom-1 -right-4 text-xl">{emblem}</span>}
+        {emblem && <Sticker e={emblem} size={44} className="absolute -bottom-2 -right-7" />}
       </span>
       <span className={clsx('font-hand text-3xl font-bold leading-none transition-opacity', !open && 'opacity-0')}>{n}</span>
       <span className="max-w-24 truncate text-xs text-ink-3">{label}</span>

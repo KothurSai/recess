@@ -1,3 +1,4 @@
+import { Medal } from '@/components/Moments';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -155,13 +156,13 @@ export default function Profile() {
 
       <section aria-labelledby="ach-h">
         <h2 id="ach-h" className="mb-4 font-display text-2xl font-bold">
-          Achievements <span className="text-base font-normal text-ink-3">{p.achievements.filter((a) => a.unlockedAt).length} of {p.achievements.length}</span>
+          Badges <span className="text-base font-normal text-ink-3">{p.achievements.filter((a) => a.unlockedAt).length} of {p.achievements.length}</span>
         </h2>
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {p.achievements.map((a) => (
-            <li key={a.id} className={clsx('rounded-2xl border-2 p-3', a.unlockedAt ? 'border-transparent bg-hi/70 text-hi-ink' : 'border-dashed border-rule text-ink-3')} title={a.description}>
-              <span className={clsx('text-3xl', !a.unlockedAt && 'grayscale opacity-40')} aria-hidden>{a.icon}</span>
-              <p className="mt-1 font-semibold">{a.name}</p>
+            <li key={a.id} className={clsx('flex flex-col items-center rounded-2xl border-2 p-4 text-center', a.unlockedAt ? 'border-[var(--edge)] bg-paper-2 shadow-[0_3px_0_var(--edge)]' : 'border-dashed border-rule text-ink-3')} title={a.description}>
+              <Medal icon={a.icon} xp={a.xp} size={84} locked={!a.unlockedAt} />
+              <p className="mt-3 font-bold leading-tight">{a.name}</p>
               <p className="text-xs opacity-80">{a.unlockedAt ? `Unlocked ${timeAgo(a.unlockedAt)}` : a.description}</p>
             </li>
           ))}

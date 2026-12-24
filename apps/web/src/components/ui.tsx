@@ -2,7 +2,9 @@ import { forwardRef, useEffect, useId, useRef, useState, type ButtonHTMLAttribut
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import clsx from 'clsx';
-import { avatarEmoji, shopItem } from '@recess/shared';
+import { shopItem } from '@recess/shared';
+import { AvatarArt } from './art/avatars';
+import { Sticker } from './Sticker';
 import { serverNow } from '@/stores/room';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'highlight';
@@ -78,23 +80,18 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
   );
 }
 
-const AVATAR_BG = ['bg-c-yellow', 'bg-c-blue', 'bg-c-green', 'bg-c-orange', 'bg-c-purple', 'bg-c-red'];
-
 /** Avatar chip. `frame` is a shop frame item id; it draws a decorative ring (see .frame-* in CSS). */
 export function Avatar({ avatar, size = 40, ring, className, online, frame }: { avatar: string; size?: number; ring?: boolean; className?: string; online?: boolean; frame?: string | null }) {
-  const idx = Math.abs([...avatar].reduce((a, c) => a + c.charCodeAt(0), 0)) % AVATAR_BG.length;
   const look = shopItem(frame)?.slot === 'frame' ? shopItem(frame)!.look : null;
   return (
     <span
-      className={clsx('relative inline-grid shrink-0 place-items-center rounded-full', AVATAR_BG[idx], ring && 'ring-4 ring-hi', look && `frame frame-${look}`, className)}
+      className={clsx('relative inline-grid shrink-0 place-items-center rounded-full', ring && 'ring-4 ring-hi', look && `frame frame-${look}`, className)}
       style={{ width: size, height: size }}
     >
-      <span style={{ fontSize: size * 0.56, lineHeight: 1 }} aria-hidden>
-        {avatarEmoji(avatar)}
-      </span>
+      <AvatarArt avatar={avatar} className="size-full" />
       {look === 'crown' && (
-        <span className="absolute -top-[38%] left-1/2 -translate-x-1/2 rotate-[-8deg]" style={{ fontSize: size * 0.42 }} aria-hidden>
-          👑
+        <span className="absolute -top-[38%] left-1/2 -translate-x-1/2 rotate-[-8deg]" aria-hidden>
+          <Sticker e="👑" size={size * 0.5} />
         </span>
       )}
       {online !== undefined && (

@@ -1,14 +1,16 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { getGame } from '@recess/shared';
+import { ACHIEVEMENTS, gearFor, getGame } from '@recess/shared';
 import { connectSocket, emit, getSocket, useSocketEpoch } from '@/lib/socket';
-import { play } from '@/lib/sound';
+import { play, say } from '@/lib/sound';
 import { setCachedBalance } from '@/lib/economy';
 import { meKey, useMe } from '@/stores/auth';
 import type { AuthUser } from '@/lib/api';
 import { useRoom } from '@/stores/room';
 import { useUi } from '@/stores/ui';
+import { useMoments } from '@/stores/moments';
+import { splitIcon } from '@/components/Sticker';
 
 /** Owns the socket lifecycle and routes server events into stores, toasts and navigation. */
 export function RealtimeBridge() {
@@ -64,14 +66,16 @@ export function RealtimeBridge() {
     s.on('queue:matched', ({ code }) => {
       useRoom.getState().setQueue(null);
       play('bell');
+      say('ui/matched', { after: 300 });
       navigate(`/r/${code}`);
     });
     s.on('invite:received', ({ from, code, gameId }) => {
       play('join');
-      toast({ title: `${from.displayName} invited you`, body: getGame(gameId)?.meta.name ?? 'a game', action: { label: 'Join', href: `/r/${code}` } });
+      toast({ title: `${from.displayName} invited you`, icon: '🎮', body: getGame(gameId)?.meta.name ?? 'a game', action: { label: 'Join', href: `/r/${code}` } });
     });
     s.on('presence:update', () => qc.invalidateQueries({ queryKey: ['friends'] }));
     s.on('match:reward', (r) => {
+      if (r.mastery) useMoments.getState().push({ kind: 'mastery', title: r.mastery.tier, icon: gearFor(r.mastery.game).find((i) => i.mastery)?.look.split('|')[0] ?? '🎖️', body: `${getGame(r.mastery.game)?.meta.name}${r.mastery.item ? `. You earned “${r.mastery.item}”` : ''}` });
       useRoom.getState().setReward(r);
       setCachedBalance(qc, r.balance);
       qc.invalidateQueries({ queryKey: ['wallet'] });
@@ -79,8 +83,13 @@ export function RealtimeBridge() {
     s.on('wallet:changed', ({ balance }) => setCachedBalance(qc, balance));
     s.on('room:reaction', (r) => useRoom.getState().addReaction(r));
     s.on('notify', (n) => {
-      if (n.kind === 'achievement' || n.kind === 'level-up') play('win');
-      toast({ title: n.title, body: n.body, tone: n.kind === 'achievement' || n.kind === 'level-up' ? 'good' : 'info' });
+      const [icon, title] = splitIcon(n.title);
+      if (n.kind === 'achievement') useMoments.getState().push({ kind: 'badge', title, icon: icon ?? '🏅', body: ACHIEVEMENTS.find((a) => a.name === title)?.description });
+      else if (n.kind === 'level-up') useMoments.getState().push({ kind: 'level', title, icon: '🚀', body: n.body });
+      else {
+        play('join');
+        toast({ title: n.title, body: n.body, icon: icon ?? { 'friend-request': '🤝', 'friend-accepted': '🎉', info: undefined }[n.kind], tone: 'info' });
+      }
       qc.invalidateQueries({ queryKey: ['notifications'] });
       if (n.kind.startsWith('friend')) qc.invalidateQueries({ queryKey: ['friends'] });
     });

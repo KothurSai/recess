@@ -3,9 +3,9 @@ import { AnimatePresence, motion } from 'framer-motion';
 import clsx from 'clsx';
 import { getGame, type RoomPlayer, type RoomSnapshot } from '@recess/shared';
 import { Avatar, BotBadge, PlayerName } from './ui';
-import { Emblem, gearOf } from './Gear';
+import { Emblem, gearOf, lookOf } from './Gear';
 import { ease, reducedMotion, spring } from '@/lib/motion';
-import { play } from '@/lib/sound';
+import { play, say } from '@/lib/sound';
 
 const HOLD_MS = 1500;
 /** Games that count players in themselves get the intro without the "Go!". */
@@ -24,6 +24,7 @@ export function VersusIntro({ snap, me }: { snap: RoomSnapshot; me: string }) {
     if (was === 'playing' || snap.status !== 'playing' || reducedMotion()) return;
     setShow(true);
     play('bell');
+    if (!OWN_COUNTDOWN.has(snap.gameId)) say('ui/start', { after: 350 });
     const t = setTimeout(() => setShow(false), OWN_COUNTDOWN.has(snap.gameId) ? 1100 : HOLD_MS);
     return () => clearTimeout(t);
   }, [snap.status, snap.gameId]);
@@ -76,12 +77,12 @@ function Half({ side, players, snap }: { side: 'left' | 'right'; players: RoomPl
         <motion.div key={p.id} className={clsx('flex max-w-[82%] gap-1.5 sm:items-center sm:gap-3', shown.length === 1 ? 'flex-col sm:flex-row' : 'items-center', side === 'right' && (shown.length === 1 ? 'items-end text-right sm:flex-row-reverse' : 'flex-row-reverse text-right'))} initial={{ opacity: 0, x: side === 'left' ? -24 : 24 }} animate={{ opacity: 1, x: 0, transition: { ...spring.settle, delay: 0.2 + i * 0.06 } }}>
           <Avatar avatar={p.avatar} size={shown.length > 1 ? 44 : 72} frame={p.cosmetics?.frame} />
           <span className="min-w-0 max-w-full">
-            <span className={clsx('block truncate font-display font-extrabold', shown.length > 1 ? 'text-lg' : 'text-xl sm:text-4xl')}>
+            <span className={clsx('block truncate font-display font-extrabold', lookOf(p.cosmetics, 'plate') && `plate plate-${lookOf(p.cosmetics, 'plate')} rounded-xl border-2 px-3`, shown.length > 1 ? 'text-lg' : 'text-xl sm:text-4xl')}>
               <PlayerName name={p.displayName} />
             </span>
             <span className={clsx('flex items-center gap-1.5 text-sm opacity-80', side === 'right' && 'justify-end')}>
               {p.isBot && <BotBadge />}
-              <Emblem look={gearOf(snap, p.id)} />
+              <Emblem look={gearOf(snap, p.id)} size={shown.length > 1 ? 24 : 40} />
             </span>
           </span>
         </motion.div>

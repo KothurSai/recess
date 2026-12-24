@@ -1,3 +1,4 @@
+import { Mark } from '@/components/Sticker';
 import { useRef, useState } from 'react';
 import { gearOf } from '@/components/Gear';
 import { RING, type GoliState } from '@recess/shared';
@@ -58,7 +59,7 @@ export default function GoliBoard({ game: g, snap, me, isPlayer, act, pending }:
             <g>
               <circle cx={shooterPos[0]} cy={shooterPos[1]} r={SHOOTER_R} fill={SEAT_STROKE[seat % 4]} stroke="#1e2b5c" strokeWidth="3" />
               <circle cx={shooterPos[0]} cy={shooterPos[1]} r={SHOOTER_R} fill="url(#glass)" />
-              {shooterMark && <text x={shooterPos[0]} y={shooterPos[1] + 7} textAnchor="middle" fontSize={20}>{shooterMark}</text>}
+              {shooterMark && <Mark e={shooterMark} x={shooterPos[0]!} y={shooterPos[1]!} s={34} />}
             </g>
           )}
           {myTurn && !playing && (
