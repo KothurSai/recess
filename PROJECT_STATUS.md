@@ -154,4 +154,4 @@ Nothing else half-finished is shipped. Items below are not started.
 - Sequence Memory sends the sequence to clients while it's being shown, so a modified client could record it. That's inherent to the game (you're meant to see it); it only matters for leaderboard bragging.
 - Arena games are best on a laptop (keyboard). On phones they use an on-screen thumbstick.
 - Playwright tests were run against a system Chrome (`CHROME_PATH`) in this environment; CI should run `npx playwright install chromium` first.
-7. **Team names in results**: boards say Team Chalk / Team Duster, but the result sentences of Kabaddi, Kho Kho, Lagori and Antakshari use other names. Make them match.
+- **Team names in results**: boards say Team Chalk / Team Duster, but the result sentences of Kabaddi, Kho Kho, Lagori and Antakshari use other names. Make them match.
