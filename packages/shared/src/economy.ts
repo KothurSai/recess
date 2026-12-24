@@ -235,4 +235,6 @@ export interface MatchReward {
   capped: boolean;
   /** New mastery tier reached in this game, and the item it unlocked. */
   mastery?: { game: string; tier: string; item: string | null } | null;
+  /** First time this game counted: its card joins the player's album. */
+  newCard?: string | null;
 }

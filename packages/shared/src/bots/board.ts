@@ -1,3 +1,4 @@
+import { CARD_STATS, DECK, cardFor } from '../data/cards.js';
 import { findLine, type TicTacToeState } from '../games/tictactoe.js';
 import { dropRow, fourFrom, type ConnectFourState } from '../games/connectfour.js';
 import { sosLinesThrough, type SosState } from '../games/sos.js';
@@ -352,5 +353,15 @@ export const paperFootballBot: BotBrain = {
       step = pickBest(rng, legal.map((d) => ({ a: d, s: d[1] * fwd })), 0.2, 1.6);
     }
     return { action: { type: 'move', dx: step[0], dy: step[1] }, delay: think(rng, 1000) };
+  },
+};
+
+/** Calls the number that beats most of the deck. It sees only its own top card, like anyone else. */
+export const trumpBot: BotBrain = {
+  key: (v, id) => (v.phase === 'call' && v.leader === id && v.mine ? `${v.round}` : null),
+  plan({ view, skill, rng }) {
+    const mine = cardFor(view.mine as string)!;
+    const options = CARD_STATS.map((stat) => ({ a: stat, s: DECK.filter((c) => c.stats[stat] < mine.stats[stat]).length / DECK.length }));
+    return { action: { type: 'call', stat: pickBest(rng, options, skill, 0.7) }, delay: think(rng, 2200) };
   },
 };

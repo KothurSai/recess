@@ -30,6 +30,7 @@ import { typeRacer } from './games/typeracer.js';
 import { typingTest } from './games/typingtest.js';
 import { wordleRace } from './games/wordlerace.js';
 import { sequenceMemory } from './games/sequencememory.js';
+import { trumpCards } from './games/trumpcards.js';
 
 /** Playable games, in MVP priority order. Adding a game = adding a module here + a UI board. */
 export const GAME_MODULES: Record<string, AnyGameModule> = Object.fromEntries(
@@ -37,7 +38,7 @@ export const GAME_MODULES: Record<string, AnyGameModule> = Object.fromEntries(
     handCricket, namePlaceAnimalThing, ticTacToe, dotsAndBoxes, sos, rockPaperScissors, dumbCharades, wordChain,
     snakeAndLadder, memoryCards, hangman, wouldYouRather, twentyQuestions, tambola,
     ludo, paperFootball, chineseWhispers, truthOrDare, antakshari, guessTheDrawing,
-    carrom, goli, stapoo, kabaddi, khoKho, lagori, connectFour, typeRacer, typingTest, wordleRace, sequenceMemory,
+    carrom, goli, stapoo, kabaddi, khoKho, lagori, connectFour, typeRacer, typingTest, wordleRace, sequenceMemory, trumpCards,
   ].map((m) => [m.meta.id, m]),
 );
 

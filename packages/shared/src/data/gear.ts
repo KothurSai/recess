@@ -37,4 +37,5 @@ export const GEAR_RAW: Record<string, [Row, Row, Row]> = {
   'typing-test': [['Typewriter', '📠|#7d5a3c|ruled', 100, 'Clack, clack, ding'], ['Neon Keys', '⌨️|#2bb7c9|grid', 340, 'Glow while you go'], ['Lightning Fingers', '⚡|#c99a2e|rays', 0, 'Faster than autocorrect']],
   'wordle-race': [['Leaf Tiles', '🍃|#2e9a68|grid', 100, 'Green suits you'], ['Night Owl', '🌙|#4f7cff|stars', 340, 'One more word before bed'], ['Word Wizard', '🧙|#c99a2e|stars', 0, 'Gets it in three']],
   'sequence-memory': [['Fireflies', '✨|#e0a21a|stars', 100, 'Tiles that twinkle'], ['Disco Floor', '🪩|#e86aa6|grid', 360, 'Remember the moves'], ['Perfect Recall', '🧩|#c99a2e|grid', 0, 'Every light, every time']],
+  'trump-cards': [['Rubber Band', '🎴|#ef6461|stripes', 100, 'Keeps the good ones together'], ['Card Shark', '🦈|#4f7cff|waves', 360, 'Smells a weak number'], ['Full Deck', '👑|#c99a2e|rays', 0, 'You’ve played every card']],
 };

@@ -1,5 +1,5 @@
 import type { BotBrain } from './types.js';
-import { connectFourBot, dotsBot, ludoBot, memoryBot, paperFootballBot, snakeLadderBot, sosBot, tambolaBot, ticTacToeBot } from './board.js';
+import { connectFourBot, dotsBot, trumpBot, ludoBot, memoryBot, paperFootballBot, snakeLadderBot, sosBot, tambolaBot, ticTacToeBot } from './board.js';
 import { carromBot, goliBot, kabaddiBot, khoKhoBot, lagoriBot, stapooBot } from './arena.js';
 import { hangmanBot, npatBot, sequenceBot, typeRacerBot, typingTestBot, wordChainBot, wordleBot } from './words.js';
 import { antakshariBot, charadesBot, drawingBot, handCricketBot, rpsBot, truthOrDareBot, twentyQBot, whispersBot, wyrBot } from './party.js';
@@ -37,10 +37,11 @@ export const BOT_BRAINS: Record<string, BotBrain> = {
   'typing-test': typingTestBot,
   'wordle-race': wordleBot,
   'sequence-memory': sequenceBot,
+  'trump-cards': trumpBot,
 };
 
 /** How many players a bot game should have in total, where two wouldn't be much fun. */
-const TABLE_SIZE: Record<string, number> = { 'would-you-rather': 4, tambola: 4, 'chinese-whispers': 4, 'guess-the-drawing': 3, 'wordle-race': 2, 'snake-and-ladder': 2, 'typing-test': 2, 'sequence-memory': 2 };
+const TABLE_SIZE: Record<string, number> = { 'would-you-rather': 4, tambola: 4, 'chinese-whispers': 4, 'guess-the-drawing': 3, 'wordle-race': 2, 'snake-and-ladder': 2, 'typing-test': 2, 'sequence-memory': 2, 'trump-cards': 3 };
 export const botTableSize = (gameId: string, min: number) => Math.max(TABLE_SIZE[gameId] ?? 2, min);
 
 /** The regulars. Names are reserved, so no player can pass as one (or be mistaken for one). */
