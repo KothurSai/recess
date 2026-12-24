@@ -38,7 +38,7 @@ export default function GameDetail() {
   }
   const m = mod.meta;
   const requireUser = () => {
-    if (!me) navigate(`/login?next=/games/${id}`);
+    if (!me) navigate(`/login?as=guest&next=/games/${id}`);
     return !!me;
   };
 

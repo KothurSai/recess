@@ -158,3 +158,16 @@ test('winning: the game’s own celebration, the packet fills, and the win can b
   await (await download).saveAs('e2e-shots/share-win.png');
   expect([...a.errors, ...b.errors]).toEqual([]);
 });
+
+test('a stranger from a shared win plays without signing up', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Play now, no sign-up' }).click();
+  await expect(page.getByLabel('What should we call you?')).toBeVisible();
+  await page.goto('/games/tic-tac-toe');
+  await page.getByRole('button', { name: 'Find an opponent' }).first().click();
+  await page.getByLabel('What should we call you?').fill(`stranger${Date.now().toString(36).slice(-5)}`);
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Play as guest' }).click();
+  await expect(page).toHaveURL(/\/games\/tic-tac-toe/);
+  await expect(page.getByRole('button', { name: 'Find an opponent' }).first()).toBeVisible();
+});

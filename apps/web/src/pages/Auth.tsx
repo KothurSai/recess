@@ -41,7 +41,7 @@ export default function Auth({ mode }: { mode: Mode }) {
         <div className="mx-auto w-full max-w-md">
           <Link to="/" className="mb-8 inline-block lg:hidden" aria-label="RECESS home"><Logo /></Link>
           {params.get('error') === 'oauth' && <p className="mb-4 rounded-xl bg-bad/10 px-3 py-2 text-sm text-bad">Google sign-in didn’t go through. Try again or use your email.</p>}
-          {mode === 'login' && (needsCode ? <CodeStep onDone={done} /> : <Login onDone={done} next={next} />)}
+          {mode === 'login' && (needsCode ? <CodeStep onDone={done} /> : <Login key={params.get('as')} onDone={done} next={next} guest={params.get('as') === 'guest'} />)}
           {mode === 'register' && <Register onDone={done} next={next} />}
           {mode === 'forgot' && <Forgot />}
           {mode === 'reset' && <Reset token={params.get('token') ?? ''} onDone={() => navigate('/home', { replace: true })} />}
@@ -67,10 +67,11 @@ function GoogleButton() {
   );
 }
 
-function Login({ onDone, next }: { onDone(): void; next: string }) {
+/** `guest`: they pressed a “play” button, so open on the name-and-go form instead of a password. */
+function Login({ onDone, next, guest }: { onDone(): void; next: string; guest: boolean }) {
   const { login } = useAuthActions();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<'account' | 'guest'>('account');
+  const [tab, setTab] = useState<'account' | 'guest'>(guest ? 'guest' : 'account');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);

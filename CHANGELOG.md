@@ -22,6 +22,7 @@
 - A bot is offered after 7 to 8 seconds (was 12)
 - Snake and Ladder has a new board: curling snakes, wooden ladders, printed squares and real pawns, with six token colours
 - Notifications, toasts and badges redesigned. The side menu's highlight stays inside its rail
+- “Play now, no sign-up” opens the guest form (it used to open sign-in), and so does starting from a shared game link
 - Sounds are played on modelled instruments instead of beeps
 
 ### Database

@@ -1341,7 +1341,7 @@ Every point brings back one of the scoring team's players who are out, longest o
 **Browser tests** (Playwright, 1280 px and 390 px): sign-up to first finished game, two browsers in one room, bot flow, shop, every board mounts without console errors and without sideways scrolling.
 **Whole games:** a script plays all 32 games to the end in real Chrome, one person against bots.
 
-Totals in the current project: 360 unit and server tests, 89 browser tests, 32 full games.
+Totals in the current project: 360 unit and server tests, 90 browser tests, 32 full games.
 
 **A game is done when** its rules, idle handling and leaving are tested; its view hides secrets; its bot can finish a game; its board works with touch and keyboard at 390 px; its sounds and motion follow section 3; its lobby settings, three gear items, line drawing, rules text and challenge or achievement hooks exist.
 

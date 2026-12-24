@@ -23,7 +23,7 @@ export default function Landing() {
   const [joinOpen, setJoinOpen] = useState(false);
   const navigate = useNavigate();
   const { data: me } = useMe();
-  const start = () => navigate(me ? '/home' : '/login');
+  const start = () => navigate(me ? '/home' : '/login?as=guest');
   const all = listGameMeta();
   const hand = HAND.map((id) => getGame(id)?.meta).filter((g): g is GameMeta => !!g);
   return (
