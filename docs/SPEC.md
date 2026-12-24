@@ -2,7 +2,7 @@
 
 *Your childhood. One more round.*
 
-This document describes the whole RECESS app: what it is, how every screen looks and behaves, how the server works, and the exact rules, numbers and interface of all 31 games. It was written from the source code of version `97c4756` (24 December 2026). Someone who has only this file should be able to build the same app.
+This document describes the whole RECESS app: what it is, how every screen looks and behaves, how the server works, and the exact rules, numbers and interface of all 32 games. It was written from the source code of version `97c4756` (24 December 2026). Someone who has only this file should be able to build the same app.
 
 ## Contents
 - [0. How to use this document](#0-how-to-use-this-document)
@@ -61,7 +61,8 @@ This document describes the whole RECESS app: what it is, how every screen looks
 - [Appendix I. Bot characters](#appendix-i-bot-characters)
 - [Appendix J. Pictures bots can draw](#appendix-j-pictures-bots-can-draw)
 - [Appendix K. Line drawings and board geometry](#appendix-k-line-drawings-and-board-geometry)
-- [Appendix L. Environment variables and packages](#appendix-l-environment-variables-and-packages)
+- [Appendix L. The deck, card illustrations and Trump Cards](#appendix-l-the-deck-card-illustrations-and-trump-cards)
+- [Appendix M. Environment variables and packages](#appendix-m-environment-variables-and-packages)
 
 ## 0. How to use this document
 
@@ -99,18 +100,18 @@ RECESS is a free website where people play Indian school-days games together, li
 
 | Area | What it does |
 |---|---|
-| Games | 31 fully playable games in five categories: Paper & Pen, Word Games, Playground, Party, Board |
+| Games | 32 fully playable games in five categories: Paper & Pen, Word Games, Playground, Party, Board |
 | Rooms | Private or public rooms with a six-character code, share link, friend invites, ready checks, host controls, up to 20 spectators, chat, emoji reactions, rematch, change game without leaving |
 | House rules | Every game has settings the host can change in the lobby |
 | Quick play | Finds a real opponent first, offers a bot after 12 s and keeps looking until you accept |
-| Bots | 8 named bot characters that can play all 31 games, with hidden strength that follows how you are doing |
+| Bots | 8 named bot characters that can play all 32 games, with hidden strength that follows how you are doing |
 | Accounts | Guest (name and avatar only), username/email + password, optional Google sign-in, guest-to-account upgrade that keeps the seat, password reset, account deletion |
 | Unique names | No two people can use the same display name; the name box checks while you type and suggests free ones |
 | Social | Friends, requests, search, online status, recent opponents, block, report, notifications |
 | Progress | XP, levels, win streaks, 22 achievements, 3 daily challenges, per-game mastery with 5 tiers |
 | Leaderboards | This week, season (quarter), all time, friends; for all games or one game |
 | Coins | Earned by playing; daily reward calendar; featured game pays double; friendly stakes in private rooms |
-| Shop | Avatars, frames, name colours, dice, card backs, win celebrations, and 3 gear items for each of the 31 games (93 gear items) |
+| Shop | Avatars, frames, name colours, dice, card backs, win celebrations, and 3 gear items for each of the 32 games (96 gear items) |
 | Fair play | Server-side rules, replay-safe actions, rate limits, reconnect grace, forfeits |
 | Recovery | Refresh or lost signal puts you back in your game; live games survive a server restart when Redis is used |
 | Access | Keyboard controls for every game, screen-reader labels, reduced-motion support, 390 px phones to desktops |
@@ -164,7 +165,7 @@ recess/
     economy.ts              coins, shop catalogue, stakes
     progression.ts          XP, achievements, challenges, mastery, avatars
     moderation.ts           word filter
-    registry.ts             list of the 31 game modules
+    registry.ts             list of the 32 game modules
     games/*.ts              one pure rules engine per game
     bots/*.ts               one brain per game, plus the driver
     data/*.ts               word lists, prompts, gear, bot characters
@@ -181,7 +182,7 @@ recess/
     App.tsx, main.tsx, styles/index.css
     pages/                  13 pages
     components/             shared interface parts
-    games/                  31 boards, kit.tsx, common.tsx, registry.tsx (settings)
+    games/                  32 boards, kit.tsx, common.tsx, registry.tsx (settings)
     lib/                    api, socket, queries, economy, sound, motion
     stores/                 auth, room, ui
   scripts/                  precompress, verify-deploy, measure-bandwidth
@@ -1334,12 +1335,12 @@ Every point brings back one of the scoring team's players who are out, longest o
 
 ## 20. Quality rules and tests
 
-**Unit tests (shared):** for every module: rules, scoring, timeouts, leaving, redacted views (a test that a secret never appears in another player's view), configuration limits. For all 31 games: init → random play with bots → an outcome; idle players never freeze a game; state is plain JSON (`structuredClone` and `JSON` round trip are equal); `apply` never changes its input. For bots: every game has a brain; stronger bots beat weaker ones; no brain is given a field that a player would not get.
+**Unit tests (shared):** for every module: rules, scoring, timeouts, leaving, redacted views (a test that a secret never appears in another player's view), configuration limits. For all 32 games: init → random play with bots → an outcome; idle players never freeze a game; state is plain JSON (`structuredClone` and `JSON` round trip are equal); `apply` never changes its input. For bots: every game has a brain; stronger bots beat weaker ones; no brain is given a field that a player would not get.
 **Server tests** (real server with embedded Postgres and real socket clients): sign-up, login, guest upgrade, reset, name rules and races; rooms, ready, kick, host change, blocking, spectators; duplicate actions; reconnect in time and too late; restart with restored rooms; matchmaking order; bot offer; adaptive strength; ledger idempotency, daily cap, shop, mastery items, escrow, refunds; security headers and origin checks.
 **Browser tests** (Playwright, 1280 px and 390 px): sign-up to first finished game, two browsers in one room, bot flow, shop, every board mounts without console errors and without sideways scrolling.
-**Whole games:** a script plays all 31 games to the end in real Chrome, one person against bots.
+**Whole games:** a script plays all 32 games to the end in real Chrome, one person against bots.
 
-Totals in the current project: 293 unit and server tests, 70 browser tests, 31 full games.
+Totals in the current project: 338 unit and server tests, 82 browser tests, 32 full games.
 
 **A game is done when** its rules, idle handling and leaving are tested; its view hides secrets; its bot can finish a game; its board works with touch and keyboard at 390 px; its sounds and motion follow section 3; its lobby settings, three gear items, line drawing, rules text and challenge or achievement hooks exist.
 
@@ -1361,7 +1362,7 @@ Totals in the current project: 293 unit and server tests, 70 browser tests, 31 f
 
 ## 22. Configuration and hosting
 
-All settings are environment variables (Appendix L), checked with zod at start. Production refuses to start on the embedded database, because a free host wipes its disk.
+All settings are environment variables (Appendix M), checked with zod at start. Production refuses to start on the embedded database, because a free host wipes its disk.
 
 **Docker:** build stage installs, builds, precompresses and removes development packages; the final stage runs as `node` with a 384 MB heap limit and a health check on `/api/health`. The server serves the built web app when `SERVE_WEB_DIST` is set: fingerprinted files cached for a year, `index.html` never.
 
@@ -2211,8 +2212,9 @@ The complete `styles/index.css`: tokens for both themes, patterns, card backs, f
 
 ````css
 @import 'tailwindcss';
-@import '@fontsource-variable/bricolage-grotesque';
+@import '@fontsource-variable/bricolage-grotesque/wdth.css';
 @import '@fontsource-variable/figtree';
+@import '@fontsource/shrikhand/latin-400.css';
 @import '@fontsource/caveat/500.css';
 @import '@fontsource/caveat/700.css';
 
@@ -2224,25 +2226,26 @@ The complete `styles/index.css`: tokens for both themes, patterns, card backs, f
  * Dark  = classroom slate: green board, chalk text, yellow & pink chalk.
  */
 :root {
-  --paper: #f6f8fb;
+  --paper: #f3f6fb;
   --paper-2: #ffffff;
   --paper-3: #eaf0f7;
   --rule: #d5e1f0;
-  --ink: #1e2b5c;
+  --ink: #17204a;
   --ink-2: #4a5683;
-  --ink-3: #7d87ab;
+  --ink-3: #5c668f;
   --margin: #e04a4f;
-  --hi: #ffe45c;
-  --hi-ink: #1e2b5c;
-  --good: #2e9a68;
+  --hi: #ffd83f;
+  --hi-ink: #17204a;
+  --good: #1f7d53;
   --bad: #e04a4f;
-  --c-red: #ef6461;
+  --c-red: #e8544c;
   --c-blue: #4f7cff;
   --c-green: #3fae7a;
   --c-yellow: #f5c842;
   --c-purple: #8c6cf0;
   --c-orange: #f2894a;
   --shadow-ink: 0 1px 0 rgb(30 43 92 / 0.08), 0 6px 18px -10px rgb(30 43 92 / 0.35);
+  --edge: #17204a;
   color-scheme: light;
 }
 
@@ -2253,13 +2256,14 @@ The complete `styles/index.css`: tokens for both themes, patterns, card backs, f
   --rule: #33584e;
   --ink: #edf1ea;
   --ink-2: #c2cfc6;
-  --ink-3: #8fa69b;
+  --ink-3: #a0b6ab;
   --margin: #f29ba8;
   --hi: #f3d46c;
   --hi-ink: #1f3a33;
   --good: #8fe0b0;
   --bad: #f29ba8;
   --shadow-ink: 0 1px 0 rgb(0 0 0 / 0.15), 0 10px 24px -12px rgb(0 0 0 / 0.6);
+  --edge: #0c1c17;
   color-scheme: dark;
 }
 
@@ -2284,6 +2288,7 @@ The complete `styles/index.css`: tokens for both themes, patterns, card backs, f
   --color-c-orange: var(--c-orange);
   --font-display: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
   --font-sans: 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-poster: 'Shrikhand', 'Bricolage Grotesque Variable', serif;
   --font-hand: 'Caveat', 'Comic Sans MS', cursive;
   --shadow-ink: var(--shadow-ink);
   --radius-card: 14px;
@@ -2306,17 +2311,14 @@ body {
   min-height: 100dvh;
 }
 
-/* Ruled notebook paper (light) / faint chalk smudge grid (dark). */
-.ruled {
-  background-color: var(--paper);
-  background-image: linear-gradient(to bottom, transparent calc(100% - 1px), var(--rule) calc(100% - 1px));
-  background-size: 100% 32px;
+/* Graph paper at the head of a page, fading out before the reading starts. */
+.ruled { position: relative; isolation: isolate; background-color: var(--paper); }
+.ruled::before {
+  content: ''; position: absolute; inset: 0 0 auto 0; height: 36rem; z-index: -1; pointer-events: none;
+  background: linear-gradient(var(--rule) 1px, transparent 1px) 0 0 / 28px 28px, linear-gradient(90deg, var(--rule) 1px, transparent 1px) 0 0 / 28px 28px;
+  -webkit-mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.75), transparent); mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.75), transparent);
 }
-[data-theme='dark'] .ruled {
-  background-image: radial-gradient(circle at 20% 10%, rgb(255 255 255 / 0.04), transparent 40%),
-    radial-gradient(circle at 80% 70%, rgb(255 255 255 / 0.03), transparent 45%);
-  background-size: auto;
-}
+[data-theme='dark'] .ruled::before { opacity: 0.55; }
 
 /* Highlighter stroke behind inline text. */
 .hl {
@@ -2329,9 +2331,27 @@ body {
 }
 
 .font-display {
-  font-variation-settings: 'wdth' 100;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.015em;
 }
+/* Headings are set narrow and tight, like a poster; small display text keeps its normal width. */
+h1.font-display, .headline { font-stretch: 82%; letter-spacing: -0.03em; line-height: 0.95; text-wrap: balance; }
+h2.font-display { font-stretch: 88%; letter-spacing: -0.022em; text-wrap: balance; }
+
+/* Painted lettering, as on the cards. Used for game names and the moments that matter. */
+.poster {
+  font-family: var(--font-poster); font-weight: 400; line-height: 0.95; letter-spacing: 0.005em;
+  color: #fff6e0; paint-order: stroke fill; -webkit-text-stroke: 0.17em #17204a; filter: drop-shadow(0 0.08em 0 #17204a); text-wrap: balance;
+}
+
+/* Buttons are printed blocks with a thick lower edge that gives when pressed. */
+.press { --lift: 4px; border: 2px solid var(--edge); box-shadow: 0 var(--lift) 0 var(--edge); transform: translateY(0); transition: transform 90ms ease-out, box-shadow 90ms ease-out, background-color 140ms, filter 140ms; }
+.press:hover:not(:disabled) { filter: brightness(1.04); }
+.press:active:not(:disabled) { transform: translateY(var(--lift)); box-shadow: 0 0 0 var(--edge); }
+.press-sm { --lift: 3px; }
+.press:disabled { box-shadow: 0 var(--lift) 0 color-mix(in oklab, var(--edge) 40%, transparent); }
+
+/* A sheet of card on the desk. */
+.panel { background: var(--paper-2); border: 2px solid var(--edge); border-radius: 22px; box-shadow: 0 4px 0 var(--edge); }
 
 :focus-visible {
   outline: 3px solid var(--c-blue);
@@ -2461,6 +2481,76 @@ body {
   .radar-ring { animation: none; opacity: 0.4; }
   .pump, .stamp { animation: none; }
 }
+
+
+/* ── Collectible game cards ────────────────────────────────────────────────
+   Printed like matchbox labels: a cream border, flat inks, painted lettering. */
+.cover { perspective: 900px; transform: rotate(var(--tilt, 0deg)); transition: transform 320ms cubic-bezier(0.16, 1, 0.3, 1); }
+.cover-body {
+  background: #fff6e0;
+  border-radius: 7cqw;
+  box-shadow: 0 0 0 1.5px #17204a, 0 2px 0 1.5px #17204a, 0 14px 22px -14px rgb(23 32 74 / 0.6);
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 180ms ease-out, box-shadow 260ms ease-out;
+}
+.cover-face { box-shadow: inset 0 0 0 1.5px #17204a; }
+.cover-title {
+  font-family: var(--font-poster);
+  font-weight: 400;
+  line-height: 0.94;
+  letter-spacing: 0.005em;
+  overflow-wrap: normal;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.2em var(--edge);
+  filter: drop-shadow(0 0.09em 0 var(--edge));
+}
+.cover-no { border-radius: 999px; font-family: var(--font-display); font-weight: 800; box-shadow: 0 0 0 0.9cqw #17204a; }
+.cover-art { transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1); transform-origin: 50% 90%; }
+.cover-glare { pointer-events: none; opacity: 0; transition: opacity 260ms; background: radial-gradient(circle at var(--px, 50%) var(--py, 30%), rgb(255 255 255 / 0.42), transparent 46%); }
+@media (hover: hover) {
+  .cover:not(.cover-still):hover, a:focus-visible > .cover { transform: translateY(-8px) rotate(0deg); z-index: 5; }
+  .cover:not(.cover-still):hover .cover-body { box-shadow: 0 0 0 1.5px #17204a, 0 2px 0 1.5px #17204a, 0 30px 34px -20px rgb(23 32 74 / 0.62); }
+  .cover:not(.cover-still):hover .cover-art { transform: scale(1.07) translateY(-1%); }
+  .cover:not(.cover-still):hover .cover-glare { opacity: 1; }
+}
+.cover:active .cover-body { transform: scale(0.98); }
+@media (prefers-reduced-motion: reduce) { .cover, .cover-body, .cover-art { transition: none !important; transform: none !important; } }
+
+.stat-pick { cursor: pointer; transition: background-color 120ms, transform 120ms; }
+.stat-pick:hover { background: #ffd23f; transform: translateX(1.5cqw); }
+/* Foil, earned by playing: bronze edge, silver edge, then a gold edge with a moving shine. */
+.foil-1 { background: #d98a4e; }
+.foil-2 { background: #c9d3e4; }
+.foil-3 { background: #f2c14b; }
+.foil::before {
+  content: ''; position: absolute; inset: 0; z-index: 0;
+  background: repeating-linear-gradient(115deg, rgb(255 255 255 / 0.75) 0 3%, transparent 3% 11%, rgb(255 255 255 / 0.35) 11% 13%, transparent 13% 24%);
+  background-size: 220% 100%; background-position: calc(var(--px, 40%) * 1.4) 0;
+}
+.foil-3 .cover-face::after {
+  content: ''; position: absolute; inset: 0; z-index: 11; pointer-events: none; mix-blend-mode: soft-light;
+  background: linear-gradient(105deg, transparent 30%, #fff 42%, #ffd23f 48%, #ff9ad5 54%, #8fd0ff 60%, transparent 72%); background-size: 260% 100%;
+  animation: foil-sweep 5.5s ease-in-out infinite;
+}
+@keyframes foil-sweep { 0%, 35% { background-position: 130% 0; } 75%, 100% { background-position: -60% 0; } }
+@media (prefers-reduced-motion: reduce) { .foil-3 .cover-face::after { animation: none; background-position: 40% 0; } }
+
+/* ── Landing ───────────────────────────────────────────────────────────── */
+.hero-rays { background: repeating-conic-gradient(from 0deg at 50% 88%, #3f70ec 0 5deg, transparent 5deg 10deg); }
+.hand { margin-bottom: clamp(-9rem, -8vw, -4rem); }
+.hand-card { width: clamp(8.6rem, 15.5vw, 13.5rem); margin-inline: clamp(-1.6rem, -1.5vw, -0.5rem); transform-origin: 50% 130%; }
+@media (max-width: 639px) { .hand-card { width: 9.4rem; margin-inline: -1.1rem; } }
+
+.quick-fan { right: 7.6rem; bottom: 4.9rem; }
+@media (min-width: 640px) { .quick-fan { right: auto; left: 1.6rem; bottom: 8.2rem; } }
+.group:hover .quick-fan > :nth-child(1) { translate: -10px -4px; }
+.group:hover .quick-fan > :nth-child(2) { translate: 0 -12px; }
+.group:hover .quick-fan > :nth-child(3) { translate: 10px -4px; }
+
+.ticket-art { -webkit-mask-image: linear-gradient(to left, #000 62%, transparent); mask-image: linear-gradient(to left, #000 62%, transparent); }
+
+.hero-nav button { color: #fff6e0; }
+.hero-nav button:hover { background: rgb(255 255 255 / 0.15); color: #fff; }
 ````
 
 ## Appendix C. Database schema
@@ -3362,6 +3452,7 @@ Generated from the game modules. The rules column of each game page is `rules` i
 | `typing-test` | Typing Test | 1–10 | word | 1 | easy | green | – | `{"seconds":30}` |
 | `wordle-race` | Wordle Race | 1–10 | word | 6 | medium | green | – | `{"rounds":3,"roundSeconds":150}` |
 | `sequence-memory` | Sequence Memory | 1–10 | party | 4 | medium | purple | – | `{"grid":3,"lives":2,"speed":"normal"}` |
+| `trump-cards` | Trump Cards | 2–6 | party | 4 | easy | purple | – | `{"cards":8,"rounds":20,"turnSeconds":20}` |
 
 **Rules text shown to players**
 
@@ -3588,6 +3679,14 @@ Generated from the game modules. The rules column of each game page is `rules` i
 2. Every level adds one more tile to the sequence.
 3. A wrong tap or running out of time costs a life. Last memory standing wins.
 
+*Trump Cards*
+
+1. Everyone gets a pile of cards, one for each RECESS game, and sees only their own top card.
+2. The leader calls a number from their card: Brains, Luck, Speed, Noise or Legend.
+3. All top cards turn over. The highest number takes them all and leads the next round.
+4. If the highest is a tie, the cards stay in the middle for the next winner.
+5. No cards left means you’re out. When the rounds run out, the biggest pile wins.
+
 ## Appendix G. What bots know
 
 Everyday words, category answers, facts for 20 Questions, clue emoji, song titles, funny swaps.
@@ -3767,6 +3866,7 @@ export const GEAR_RAW: Record<string, [Row, Row, Row]> = {
   'typing-test': [['Typewriter', '📠|#7d5a3c|ruled', 100, 'Clack, clack, ding'], ['Neon Keys', '⌨️|#2bb7c9|grid', 340, 'Glow while you go'], ['Lightning Fingers', '⚡|#c99a2e|rays', 0, 'Faster than autocorrect']],
   'wordle-race': [['Leaf Tiles', '🍃|#2e9a68|grid', 100, 'Green suits you'], ['Night Owl', '🌙|#4f7cff|stars', 340, 'One more word before bed'], ['Word Wizard', '🧙|#c99a2e|stars', 0, 'Gets it in three']],
   'sequence-memory': [['Fireflies', '✨|#e0a21a|stars', 100, 'Tiles that twinkle'], ['Disco Floor', '🪩|#e86aa6|grid', 360, 'Remember the moves'], ['Perfect Recall', '🧩|#c99a2e|grid', 0, 'Every light, every time']],
+  'trump-cards': [['Rubber Band', '🎴|#ef6461|stripes', 100, 'Keeps the good ones together'], ['Card Shark', '🦈|#4f7cff|waves', 360, 'Smells a weak number'], ['Full Deck', '👑|#c99a2e|rays', 0, 'You’ve played every card']],
 };
 ````
 
@@ -3776,7 +3876,7 @@ export const GEAR_RAW: Record<string, [Row, Row, Row]> = {
 
 ````ts
 /** How many players a bot game should have in total, where two wouldn't be much fun. */
-const TABLE_SIZE: Record<string, number> = { 'would-you-rather': 4, tambola: 4, 'chinese-whispers': 4, 'guess-the-drawing': 3, 'wordle-race': 2, 'snake-and-ladder': 2, 'typing-test': 2, 'sequence-memory': 2 };
+const TABLE_SIZE: Record<string, number> = { 'would-you-rather': 4, tambola: 4, 'chinese-whispers': 4, 'guess-the-drawing': 3, 'wordle-race': 2, 'snake-and-ladder': 2, 'typing-test': 2, 'sequence-memory': 2, 'trump-cards': 3 };
 export const botTableSize = (gameId: string, min: number) => Math.max(TABLE_SIZE[gameId] ?? 2, min);
 
 /** The regulars. Names are reserved, so no player can pass as one (or be mistaken for one). */
@@ -4726,7 +4826,1065 @@ export const fmtMs = (ms: number | null | undefined) => (ms == null ? '' : `${Ma
 export const nameOf = (names: Record<string, string>, id: string | null | undefined) => (id ? names[id] ?? 'Player' : '');
 ````
 
-## Appendix L. Environment variables and packages
+## Appendix L. The deck, card illustrations and Trump Cards
+
+Numbers printed on each card, the 32 illustrations, the card component and the game.
+
+**data/cards.ts**
+
+````ts
+/**
+ * The RECESS deck: one collectible card per game. The numbers on a card are its trump values,
+ * 1–99, and decide rounds of Trump Cards. Every card is strong somewhere and weak somewhere.
+ */
+export const CARD_STATS = ['brains', 'luck', 'speed', 'noise', 'legend'] as const;
+export type CardStat = (typeof CARD_STATS)[number];
+export const CARD_STAT_LABELS: Record<CardStat, string> = { brains: 'Brains', luck: 'Luck', speed: 'Speed', noise: 'Noise', legend: 'Legend' };
+
+//                                 brains luck speed noise legend
+const V: Record<string, [number, number, number, number, number]> = {
+  'hand-cricket': [38, 74, 71, 66, 97],
+  'name-place-animal-thing': [81, 28, 78, 72, 96],
+  'tic-tac-toe': [44, 12, 58, 14, 92],
+  'dots-and-boxes': [84, 9, 34, 22, 86],
+  sos: [70, 11, 46, 31, 79],
+  'rock-paper-scissors': [16, 95, 90, 49, 93],
+  'dumb-charades': [52, 24, 48, 91, 85],
+  'word-chain': [76, 18, 73, 44, 68],
+  'snake-and-ladder': [3, 99, 25, 47, 95],
+  'memory-cards': [88, 33, 40, 13, 64],
+  hangman: [72, 36, 29, 26, 82],
+  'would-you-rather': [21, 42, 31, 80, 55],
+  'twenty-questions': [87, 30, 19, 53, 62],
+  tambola: [6, 98, 37, 84, 88],
+  ludo: [47, 89, 15, 78, 99],
+  'paper-football': [80, 7, 27, 17, 57],
+  'chinese-whispers': [14, 63, 36, 86, 83],
+  'truth-or-dare': [10, 70, 22, 94, 87],
+  antakshari: [61, 20, 52, 98, 94],
+  'guess-the-drawing': [66, 39, 76, 82, 60],
+  carrom: [67, 26, 43, 35, 91],
+  goli: [41, 45, 38, 32, 90],
+  stapoo: [27, 34, 62, 40, 84],
+  kabaddi: [50, 16, 93, 96, 98],
+  'kho-kho': [43, 13, 97, 88, 89],
+  lagori: [35, 40, 87, 92, 81],
+  'connect-four': [78, 8, 50, 19, 67],
+  'type-racer': [54, 5, 99, 11, 41],
+  'typing-test': [48, 4, 96, 8, 36],
+  'wordle-race': [92, 32, 65, 10, 45],
+  'sequence-memory': [95, 6, 59, 15, 39],
+  'trump-cards': [57, 81, 54, 58, 80],
+};
+
+export interface DeckCard { id: string; no: number; stats: Record<CardStat, number> }
+export const DECK: DeckCard[] = Object.entries(V).map(([id, v], i) => ({ id, no: i + 1, stats: Object.fromEntries(CARD_STATS.map((s, k) => [s, v[k]!])) as Record<CardStat, number> }));
+export const cardFor = (gameId: string): DeckCard | undefined => DECK.find((c) => c.id === gameId);
+````
+
+**games/trumpcards.ts**
+
+````ts
+import { z } from 'zod';
+import { assertGame, type GameModule } from '../engine.js';
+import { CARD_STAT_LABELS, CARD_STATS, DECK, cardFor, type CardStat } from '../data/cards.js';
+import { parseWith } from './util.js';
+import { later, nextActive, rankOutcome } from './turns.js';
+
+/**
+ * Trump Cards: everyone holds a face-down pile and sees only their own top card. The leader calls
+ * a number from theirs; the highest one takes every top card and leads the next round. Equal highs
+ * leave the cards in the middle for whoever wins next. Most cards at the end wins.
+ */
+const REVEAL_MS = 3800;
+
+const config = z.object({
+  cards: z.union([z.literal(5), z.literal(8), z.literal(10)]).default(8),
+  rounds: z.union([z.literal(10), z.literal(20), z.literal(40)]).default(20),
+  turnSeconds: z.union([z.literal(10), z.literal(20), z.literal(30)]).default(20),
+});
+export type TrumpConfig = z.infer<typeof config>;
+const action = z.object({ type: z.literal('call'), stat: z.enum(CARD_STATS) });
+export type TrumpAction = z.infer<typeof action>;
+
+export interface TrumpReveal { stat: CardStat; cards: Record<string, string>; winner: string | null; took: number; by: string; auto: boolean }
+export interface TrumpState {
+  cfg: TrumpConfig;
+  names: Record<string, string>;
+  order: string[];
+  /** Top card first. Never sent to anyone; see `view`. */
+  piles: Record<string, string[]>;
+  pot: string[];
+  leader: string;
+  round: number;
+  phase: 'call' | 'reveal' | 'done';
+  last: TrumpReveal | null;
+  left: string[];
+  won: Record<string, number>;
+  deadline: number | null;
+}
+/** What a player gets: their own top card, how many cards everyone has, and the last reveal. */
+export interface TrumpView extends Omit<TrumpState, 'piles' | 'pot'> { counts: Record<string, number>; pot: number; mine: string | null }
+
+const holding = (s: TrumpState) => s.order.filter((p) => !s.left.includes(p) && s.piles[p]!.length > 0);
+
+function call(s: TrumpState, stat: CardStat, now: number, auto: boolean): TrumpState {
+  const inRound = holding(s);
+  const cards = Object.fromEntries(inRound.map((p) => [p, s.piles[p]!.shift()!]));
+  const value = (p: string) => cardFor(cards[p]!)!.stats[stat];
+  const top = Math.max(...inRound.map(value));
+  const best = inRound.filter((p) => value(p) === top);
+  const winner = best.length === 1 ? best[0]! : null;
+  // The winner's own card goes back first, then the rest: a fixed order, so nobody can arrange a pile.
+  const all = [...(winner ? [cards[winner]!] : []), ...inRound.filter((p) => p !== winner).map((p) => cards[p]!)];
+  s.last = { stat, cards, winner, took: winner ? all.length + s.pot.length : 0, by: s.leader, auto };
+  if (winner) {
+    s.piles[winner]!.push(...all, ...s.pot);
+    s.pot = [];
+    s.won[winner] = (s.won[winner] ?? 0) + 1;
+    s.leader = winner;
+  } else s.pot.push(...all);
+  s.phase = 'reveal';
+  s.deadline = now + REVEAL_MS;
+  return s;
+}
+
+function next(s: TrumpState, now: number): TrumpState {
+  const alive = holding(s);
+  if (alive.length <= 1 || s.round >= s.cfg.rounds) {
+    s.phase = 'done';
+    s.deadline = null;
+    return s;
+  }
+  if (!alive.includes(s.leader)) s.leader = s.order[nextActive(s.order, s.order.indexOf(s.leader), (p) => !alive.includes(p))]!;
+  s.round += 1;
+  s.phase = 'call';
+  s.deadline = later(now, s.cfg.turnSeconds);
+  return s;
+}
+
+export const trumpCards: GameModule<TrumpState, TrumpAction, TrumpConfig> = {
+  meta: {
+    id: 'trump-cards',
+    name: 'Trump Cards',
+    tagline: 'Call your best number. Highest takes the lot.',
+    category: 'party',
+    minPlayers: 2,
+    maxPlayers: 6,
+    difficulty: 'easy',
+    avgMinutes: 4,
+    accent: 'purple',
+    rules: [
+      'Everyone gets a pile of cards, one for each RECESS game, and sees only their own top card.',
+      'The leader calls a number from their card: Brains, Luck, Speed, Noise or Legend.',
+      'All top cards turn over. The highest number takes them all and leads the next round.',
+      'If the highest is a tie, the cards stay in the middle for the next winner.',
+      'No cards left means you’re out. When the rounds run out, the biggest pile wins.',
+    ],
+  },
+  defaultConfig: config.parse({}),
+  parseConfig: (raw) => parseWith(config, raw ?? {}),
+  parseAction: (raw) => parseWith(action, raw),
+
+  init(players, cfg, ctx) {
+    assertGame(players.length >= 2 && players.length <= 6, 'Trump Cards is for 2–6 players');
+    const deck = ctx.rng.shuffle(DECK.map((c) => c.id));
+    const each = Math.min(cfg.cards, Math.floor(deck.length / players.length));
+    const order = players.map((p) => p.id);
+    return {
+      cfg,
+      names: Object.fromEntries(players.map((p) => [p.id, p.name])),
+      order,
+      piles: Object.fromEntries(order.map((p, i) => [p, deck.slice(i * each, (i + 1) * each)])),
+      pot: [],
+      leader: ctx.rng.pick(order),
+      round: 1,
+      phase: 'call',
+      last: null,
+      left: [],
+      won: Object.fromEntries(order.map((p) => [p, 0])),
+      deadline: later(ctx.now, cfg.turnSeconds + 3),
+    };
+  },
+
+  apply(state, playerId, act, ctx) {
+    assertGame(state.phase === 'call', 'Wait for the next round');
+    assertGame(state.leader === playerId, 'It’s not your call');
+    return call(structuredClone(state), act.stat, ctx.now, false);
+  },
+
+  deadline: (s) => (s.phase === 'done' ? null : s.deadline),
+
+  tick(state, ctx) {
+    if (state.phase === 'done' || state.deadline === null || ctx.now < state.deadline) return state;
+    const s = structuredClone(state);
+    // Too slow: the call is made at random, so running down the clock never helps.
+    return s.phase === 'call' ? call(s, ctx.rng.pick(CARD_STATS), ctx.now, true) : next(s, ctx.now);
+  },
+
+  removePlayer(state, playerId, ctx) {
+    if (state.phase === 'done' || state.left.includes(playerId)) return state;
+    const s = structuredClone(state);
+    s.left.push(playerId);
+    // Their cards go to the middle, up for grabs.
+    s.pot.push(...s.piles[playerId]!);
+    s.piles[playerId] = [];
+    const alive = holding(s);
+    if (alive.length <= 1) {
+      s.phase = 'done';
+      s.deadline = null;
+    } else if (s.phase === 'call' && s.leader === playerId) {
+      s.leader = s.order[nextActive(s.order, s.order.indexOf(playerId), (p) => !alive.includes(p))]!;
+      s.deadline = later(ctx.now, s.cfg.turnSeconds);
+    }
+    return s;
+  },
+
+  view(s, viewer) {
+    const { piles, pot, ...rest } = s;
+    return { ...rest, pot: pot.length, counts: Object.fromEntries(s.order.map((p) => [p, piles[p]!.length])), mine: viewer && s.phase === 'call' ? (piles[viewer]?.[0] ?? null) : null } as unknown as TrumpState;
+  },
+
+  activePlayers: (s) => (s.phase === 'call' ? [s.leader] : []),
+
+  outcome(s) {
+    if (s.phase !== 'done') return null;
+    const scores = Object.fromEntries(s.order.map((p) => [p, s.piles[p]!.length]));
+    const stats = Object.fromEntries(s.order.map((p) => [p, { rounds: s.won[p]! }]));
+    const eligible = s.order.filter((p) => !s.left.includes(p));
+    const r = rankOutcome(scores, eligible);
+    if (r.draw) return { winners: [], draw: true, scores, stats, summary: `Tied on ${r.top} cards` };
+    return { winners: r.winners, draw: false, scores, stats, summary: `${s.names[r.winners[0]!]} finished with ${r.top} card${r.top === 1 ? '' : 's'}` };
+  },
+};
+
+export const statLine = (id: string, stat: CardStat) => `${CARD_STAT_LABELS[stat]} ${cardFor(id)?.stats[stat] ?? 0}`;
+````
+
+**components/art/scenes.tsx**
+
+````tsx
+import type { ReactElement, ReactNode } from 'react';
+
+/**
+ * Cover illustrations, one per game, on a 300×300 stage. Flat inks with a heavy outline, like the
+ * labels on matchboxes and the trump cards traded at school. Colours come from the card's own ink set.
+ */
+export interface Inks { bg: string; deep: string; light: string; pop: string }
+export const INKS: Record<string, Inks> = {
+  red: { bg: '#d63b34', deep: '#a3262c', light: '#f98a74', pop: '#ffd23f' },
+  blue: { bg: '#2f63e6', deep: '#1a3799', light: '#82abff', pop: '#ffd84d' },
+  green: { bg: '#15835a', deep: '#0c6145', light: '#79d6a8', pop: '#ffd23f' },
+  yellow: { bg: '#f6bd2c', deep: '#d18a10', light: '#ffe48f', pop: '#e2473f' },
+  purple: { bg: '#7450dd', deep: '#4528a0', light: '#b8a0ff', pop: '#ffd23f' },
+  orange: { bg: '#f07b34', deep: '#b84a14', light: '#ffb47e', pop: '#ffe06a' },
+};
+export const K = '#17204a';
+export const C = '#fff6e0';
+const R = '#e2473f';
+const B = '#2f63e6';
+const G = '#1f9a6a';
+const Y = '#ffd23f';
+const SKIN = ['#c98a5c', '#8f5a3a', '#e5b084'] as const;
+
+const o = { stroke: K, strokeWidth: 6, strokeLinejoin: 'round', strokeLinecap: 'round' } as const;
+const line = { ...o, fill: 'none' } as const;
+
+const T = ({ x, y, s, f = K, children, r = 0, hand, a = 'middle' }: { x: number; y: number; s: number; f?: string; children: ReactNode; r?: number; hand?: boolean; a?: 'middle' | 'start' }) => (
+  <text x={x} y={y} fontSize={s} fill={f} textAnchor={a} transform={r ? `rotate(${r} ${x} ${y})` : undefined} style={{ fontFamily: hand ? 'var(--font-hand)' : 'var(--font-display)', fontWeight: hand ? 700 : 800 }}>
+    {children}
+  </text>
+);
+
+/** A hand: which of the four fingers are up, and the thumb. Wrist at the bottom. */
+function Hand({ up, thumb, x, y, r = 0, k = 1, skin = 0, sleeve = C }: { up: [boolean, boolean, boolean, boolean]; thumb?: boolean; x: number; y: number; r?: number; k?: number; skin?: 0 | 1 | 2; sleeve?: string }) {
+  const c = SKIN[skin];
+  return (
+    <g transform={`translate(${x} ${y}) rotate(${r}) scale(${k})`} {...o}>
+      <rect x="-34" y="40" width="68" height="120" rx="8" fill={sleeve} />
+      <rect x="-28" y="20" width="56" height="34" fill={c} />
+      {thumb && <rect x="-74" y="-34" width="25" height="62" rx="12.5" fill={c} transform="rotate(-42 -50 20)" />}
+      {up.map((u, i) => u && <rect key={i} x={-44 + i * 22} y={[-108, -122, -116, -96][i]} width="22" height="86" rx="11" fill={c} transform={`rotate(${(i - 1.5) * 5} ${-33 + i * 22} -20)`} />)}
+      <rect x="-46" y="-44" width="92" height="78" rx="24" fill={c} />
+      {up.map((u, i) => !u && <rect key={i} x={-44 + i * 22} y="-52" width="22" height="42" rx="11" fill={c} />)}
+      {!thumb && <rect x="-40" y="-6" width="62" height="24" rx="12" fill={c} transform="rotate(8 -10 6)" />}
+    </g>
+  );
+}
+
+/** Limbs drawn as thick strokes with an ink edge. */
+const Limb = ({ d, c, w = 20 }: { d: string; c: string; w?: number }) => (
+  <>
+    <path d={d} fill="none" stroke={K} strokeWidth={w + 11} strokeLinecap="round" strokeLinejoin="round" />
+    <path d={d} fill="none" stroke={c} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" />
+  </>
+);
+const Head = ({ x, y, r = 24, skin = 0, band }: { x: number; y: number; r?: number; skin?: 0 | 1 | 2; band?: string }) => (
+  <g {...o}>
+    <circle cx={x} cy={y} r={r} fill={SKIN[skin]} />
+    <path d={`M${x - r} ${y - 2}A${r} ${r} 0 0 1 ${x + r} ${y - 2}Q${x} ${y - r * 0.75} ${x - r} ${y - 2}Z`} fill={K} />
+    {band && <path d={`M${x - r + 2} ${y - 5}Q${x} ${y - r * 0.62} ${x + r - 2} ${y - 5}`} stroke={band} strokeWidth="7" fill="none" />}
+  </g>
+);
+
+const Pencil = ({ x, y, r, k = 1, c = Y }: { x: number; y: number; r: number; k?: number; c?: string }) => (
+  <g transform={`translate(${x} ${y}) rotate(${r}) scale(${k})`} {...o}>
+    <path d="M0 0 -13 -32H13Z" fill={C} />
+    <path d="M0 0-5-12H5Z" fill={K} strokeWidth="2" />
+    <rect x="-13" y="-150" width="26" height="118" fill={c} />
+    <path d="M0-148v112" strokeWidth="4" opacity=".35" />
+    <rect x="-13" y="-164" width="26" height="14" fill="#cdd5e6" />
+    <rect x="-13" y="-184" width="26" height="22" rx="7" fill="#f59aa5" />
+  </g>
+);
+const Page = ({ x, y, w, h, r = 0, children, lines = true }: { x: number; y: number; w: number; h: number; r?: number; children?: ReactNode; lines?: boolean }) => (
+  <g transform={`rotate(${r} ${x + w / 2} ${y + h / 2})`}>
+    <rect x={x + 8} y={y + 9} width={w} height={h} rx="8" fill={K} opacity=".28" />
+    <rect x={x} y={y} width={w} height={h} rx="8" fill="#fffdf6" {...o} />
+    {lines && Array.from({ length: Math.floor((h - 26) / 22) }, (_, i) => <path key={i} d={`M${x + 4} ${y + 30 + i * 22}h${w - 8}`} stroke="#c4d6ee" strokeWidth="2.5" />)}
+    {children}
+  </g>
+);
+const Die = ({ x, y, s = 74, r = 0, c = C }: { x: number; y: number; s?: number; r?: number; c?: string }) => (
+  <g transform={`translate(${x} ${y}) rotate(${r})`}>
+    <rect x={-s / 2} y={-s / 2} width={s} height={s} rx={s * 0.2} fill={c} {...o} />
+    {[[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]].map(([a, b], i) => <circle key={i} cx={a! * s * 0.22} cy={b! * s * 0.27} r={s * 0.085} fill={K} />)}
+  </g>
+);
+const Pawn = ({ x, y, c, k = 1 }: { x: number; y: number; c: string; k?: number }) => (
+  <g transform={`translate(${x} ${y}) scale(${k})`} {...o}>
+    <path d="M-26 0C-24-30-12-34-11-52H11C12-34 24-30 26 0Z" fill={c} />
+    <circle cy="-64" r="20" fill={c} />
+    <path d="M-7-72a10 10 0 0 1 9-5" stroke="#fff" strokeWidth="5" fill="none" />
+  </g>
+);
+const Tile = ({ x, y, s, c, t, f = K, r = 0 }: { x: number; y: number; s: number; c: string; t: string; f?: string; r?: number }) => (
+  <g transform={`rotate(${r} ${x + s / 2} ${y + s / 2})`}>
+    <rect x={x} y={y} width={s} height={s} rx={s * 0.16} fill={c} {...o} />
+    <T x={x + s / 2} y={y + s * 0.74} s={s * 0.68} f={f}>{t}</T>
+  </g>
+);
+
+export const SCENES: Record<string, (p: Inks) => ReactElement> = {
+  'hand-cricket': (p) => (
+    <g>
+      <g transform="rotate(34 220 150)">
+        <rect x="196" y="58" width="58" height="186" rx="18" fill="#e8b66b" {...o} />
+        <path d="M225 66v168" stroke="#b97d33" strokeWidth="6" />
+        <rect x="213" y="-26" width="24" height="88" rx="9" fill={B} {...o} />
+        <path d="M213-6h24M213 12h24M213 30h24" {...line} strokeWidth="4" />
+      </g>
+      <Hand up={[true, true, true, true]} x={118} y={176} r={-9} k={1.12} />
+      <circle cx="248" cy="246" r="31" fill={R} {...o} />
+      <path d="M229 226c14 9 22 26 20 47M240 221c14 9 22 26 20 47" stroke={C} strokeWidth="4" strokeDasharray="6 6" fill="none" />
+      <T x={30} y={232} s={70} f={p.pop} r={-8}>4!</T>
+    </g>
+  ),
+  'name-place-animal-thing': () => (
+    <g>
+      <Page x={26} y={44} w={236} h={232} r={-5}>
+        <path d="M85 46v228M144 46v228M203 46v228" stroke={R} strokeWidth="3.5" />
+        {['N', 'P', 'A', 'T'].map((t, i) => <T key={t} x={55 + i * 59} y={84} s={42} f={[R, B, G, '#7450dd'][i]!}>{t}</T>)}
+        {[['Meera', 'Mysuru', 'Monkey', 'Mug'], ['Sam', 'Surat', 'Snake', 'Spoon'], ['Ravi', 'Ranchi', 'Rat', 'Rope']].map((row, r) => row.map((w, i) => <T key={w} hand x={55 + i * 59} y={122 + r * 44} s={24}>{w}</T>))}
+        <path d="M34 238c50-8 100 6 176-3" {...line} stroke={R} strokeWidth="5" />
+      </Page>
+      <Pencil x={196} y={250} r={42} k={0.92} />
+    </g>
+  ),
+  'tic-tac-toe': (p) => (
+    <g>
+      <Page x={36} y={36} w={226} h={226} r={6} lines={false}>
+        <path d="M112 54c2 70-2 130 1 194M187 52c-2 70 2 130-1 196M52 112c70 3 130-3 196 1M54 187c70-3 130 3 194-1" {...line} strokeWidth="8" />
+        <path d="m64 62 34 34m0-34L64 96M133 133l34 34m0-34-34 34M204 204l32 32m0-32-32 32" {...line} stroke={R} strokeWidth="13" />
+        <circle cx="220" cy="80" r="18" {...line} stroke={B} strokeWidth="13" />
+        <circle cx="81" cy="219" r="18" {...line} stroke={B} strokeWidth="13" />
+      </Page>
+      <path d="M44 46 262 268" {...line} stroke={p.pop} strokeWidth="13" />
+      <Pencil x={264} y={270} r={28} k={0.86} c={R} />
+    </g>
+  ),
+  'dots-and-boxes': (p) => {
+    const at = (i: number) => 42 + i * 54;
+    return (
+      <g>
+        {([[0, 1, R], [1, 1, R], [1, 2, B], [2, 2, B], [3, 2, B], [2, 3, Y], [0, 3, R]] as const).map(([c, r, f]) => <rect key={`${c}${r}`} x={at(c)} y={at(r) - 6} width="54" height="54" fill={f} />)}
+        <path d={`M${at(0)} ${at(1) - 6}h108v54h108v54h-54v54h-54v-54h-54v54h-54v-54h54v-54h-54Z`} fill="none" />
+        <g stroke={C} strokeWidth="9" strokeLinecap="round">
+          <path d={`M${at(0)} ${at(1) - 6}h108v54H${at(0)}ZM${at(1)} ${at(1) - 6}v108h162v-54H${at(1)}M${at(2)} ${at(2) - 6}v108h54v-108M${at(0)} ${at(3) - 6}h54v54h-54ZM${at(3)} ${at(0) - 6}h54`} fill="none" />
+        </g>
+        {[0, 1, 2, 3, 4].flatMap((x) => [0, 1, 2, 3, 4].map((y) => <circle key={`${x}${y}`} cx={at(x)} cy={at(y) - 6} r="11" fill={K} stroke={C} strokeWidth="4" />))}
+        <T x={at(0) + 27} y={at(1) + 34} s={34} f={C}>M</T>
+        <T x={at(3) + 27} y={at(2) + 34} s={34} f={C}>S</T>
+        <Pencil x={at(4)} y={at(0)} r={36} k={0.7} c={p.pop} />
+      </g>
+    );
+  },
+  sos: (p) => (
+    <g>
+      <Tile x={18} y={150} s={104} c={C} t="S" f={R} r={-9} />
+      <Tile x={98} y={92} s={112} c={p.pop} t="O" r={3} />
+      <Tile x={190} y={34} s={96} c={C} t="S" f={R} r={10} />
+      <path d="M24 262C110 210 200 130 284 40" {...line} stroke={K} strokeWidth="18" />
+      <path d="M24 262C110 210 200 130 284 40" {...line} stroke={p.light} strokeWidth="8" />
+      <circle cx="238" cy="222" r="40" fill={B} {...o} />
+      <T x={238} y={239} s={44} f={C}>+1</T>
+    </g>
+  ),
+  'rock-paper-scissors': () => (
+    <g>
+      <Hand up={[true, true, true, true]} thumb x={150} y={128} k={0.88} skin={1} sleeve={Y} />
+      <Hand up={[false, false, false, false]} x={70} y={222} r={-14} k={0.95} skin={0} sleeve={R} />
+      <Hand up={[true, true, false, false]} x={232} y={226} r={14} k={0.92} skin={2} sleeve={B} />
+    </g>
+  ),
+  'dumb-charades': (p) => (
+    <g>
+      <path d="M60 310c0-70 34-96 90-96s90 26 90 96Z" fill={C} {...o} />
+      <path d="M66 270h168M60 292h180M82 246h136" stroke={K} strokeWidth="10" />
+      <circle cx="150" cy="144" r="72" fill={SKIN[2]} {...o} />
+      <path d="M78 140c-6-66 40-92 74-92s78 28 70 92c-14-30-30-40-52-44-30 10-66 8-92 44Z" fill={K} />
+      <circle cx="123" cy="146" r="17" fill="#fff" {...o} strokeWidth="5" /><circle cx="177" cy="146" r="17" fill="#fff" {...o} strokeWidth="5" />
+      <circle cx="127" cy="143" r="7" fill={K} /><circle cx="181" cy="143" r="7" fill={K} />
+      <path d="M132 188h36" {...line} strokeWidth="8" /><path d="M138 180v16M150 180v16M162 180v16" {...line} strokeWidth="5" />
+      <Hand up={[true, true, true, true]} thumb x={42} y={210} r={-12} k={0.62} skin={2} sleeve={K} />
+      <Hand up={[true, true, true, true]} x={258} y={210} r={12} k={0.62} skin={2} sleeve={K} />
+      <T x={262} y={72} s={56} f={p.pop} r={12}>?!</T>
+    </g>
+  ),
+  'word-chain': (p) => (
+    <g>
+      <path d="M232 82c34 4 34 34 6 40M66 148c-34 6-34 36-4 42M214 216c36 0 38 28 12 36" {...line} strokeWidth="10" />
+      {([['appl', 'e', 30, 34, -6, C], ['eg', 'g', 96, 100, 4, p.light], ['goa', 't', 30, 166, -5, C], ['tige', 'r', 82, 232, 4, p.light]] as const).map(([w, z, x, y, r, c]) => {
+        const len = w.length * 30;
+        return (
+          <g key={w} transform={`rotate(${r} ${x + 75} ${y + 28})`}>
+            <rect x={x} y={y} width={len + 78} height="60" rx="30" fill={c} {...o} />
+            <circle cx={x + len + 48} cy={y + 30} r="22" fill={R} />
+            <text x={x + 20} y={y + 43} fontSize="44" fill={K} textLength={len} lengthAdjust="spacingAndGlyphs" style={{ fontFamily: 'var(--font-display)', fontWeight: 800 }}>{w}</text>
+            <T x={x + len + 48} y={y + 43} s={40} f={C}>{z}</T>
+          </g>
+        );
+      })}
+    </g>
+  ),
+  'snake-and-ladder': (p) => (
+    <g>
+      <g transform="rotate(-7 150 150)">
+        <rect x="22" y="26" width="256" height="256" rx="8" fill={C} {...o} />
+        {Array.from({ length: 25 }, (_, i) => (i % 2 ? <rect key={i} x={26 + (i % 5) * 49.6} y={30 + Math.floor(i / 5) * 49.6} width="49.6" height="49.6" fill={i % 3 ? p.light : Y} /> : null))}
+        <T x={52} y={66} s={26}>100</T><T x={252} y={266} s={26}>1</T>
+        <g {...o} strokeWidth="10"><path d="M60 262 104 78M100 268l44-184" stroke={K} strokeWidth="18" /><path d="M60 262 104 78M100 268l44-184M68 232l40 7M76 196l40 7M85 160l40 7M93 124l40 7" stroke="#b9713a" /></g>
+      </g>
+      <path d="M252 60c-66-26-96 22-56 58s78 40 40 82-88 16-94 66" fill="none" stroke={K} strokeWidth="46" strokeLinecap="round" />
+      <path d="M252 60c-66-26-96 22-56 58s78 40 40 82-88 16-94 66" fill="none" stroke={R} strokeWidth="34" strokeLinecap="round" />
+      <path d="M252 60c-66-26-96 22-56 58s78 40 40 82-88 16-94 66" fill="none" stroke={Y} strokeWidth="12" strokeDasharray="1 26" strokeLinecap="round" />
+      <ellipse cx="252" cy="62" rx="36" ry="28" fill={R} {...o} transform="rotate(14 252 62)" />
+      <circle cx="250" cy="52" r="8" fill="#fff" /><circle cx="268" cy="58" r="8" fill="#fff" /><circle cx="252" cy="53" r="4" fill={K} /><circle cx="270" cy="59" r="4" fill={K} />
+      <path d="M284 74l18 6-4 8M302 80l6-6" stroke={K} strokeWidth="5" fill="none" />
+    </g>
+  ),
+  'memory-cards': (p) => (
+    <g>
+      {([[60, 60, -20, p.deep], [98, 42, -4, C], [140, 58, 14, C]] as const).map(([x, y, r, c], i) => (
+        <g key={i} transform={`rotate(${r} ${x + 58} ${y + 180})`}>
+          <rect x={x + 7} y={y + 8} width="124" height="176" rx="16" fill={K} opacity=".28" />
+          <rect x={x} y={y} width="124" height="176" rx="16" fill={c} {...o} />
+          {i === 0 && <><rect x={x + 14} y={y + 14} width="96" height="148" rx="8" fill="none" stroke={Y} strokeWidth="4" />{[0, 1, 2, 3].flatMap((a) => [0, 1, 2].map((b) => <path key={`${a}${b}`} d={`m${x + 34 + b * 28} ${y + 28 + a * 34} 10 12-10 12-10-12Z`} fill={Y} />))}</>}
+          {i > 0 && <path d={`M${x + 62} ${y + 134}C${x - 2} ${y + 92} ${x + 22} ${y + 40} ${x + 62} ${y + 70}c40-30 64 22 0 64Z`} fill={R} {...o} />}
+          {i > 0 && <><circle cx={x + 22} cy={y + 24} r="8" fill={R} /><circle cx={x + 102} cy={y + 152} r="8" fill={R} /></>}
+        </g>
+      ))}
+      <path d="M40 40l8 16 16 8-16 8-8 16-8-16-16-8 16-8ZM266 226l6 13 13 6-13 6-6 13-6-13-13-6 13-6Z" fill={Y} {...o} strokeWidth="5" />
+    </g>
+  ),
+  hangman: (p) => (
+    <g>
+      <rect x="20" y="30" width="260" height="204" rx="10" fill="#b9713a" {...o} />
+      <rect x="36" y="46" width="228" height="172" rx="4" fill="#24463d" {...o} strokeWidth="4" />
+      <g stroke={C} strokeWidth="7" strokeLinecap="round" fill="none">
+        <circle cx="86" cy="86" r="17" /><path d="M86 104v42M86 116 60 98M86 116l26-20M86 146l-18 32M86 146l18 32" />
+        <path d="M80 90c4 5 8 5 12 0" strokeWidth="4" />
+        <path d="M138 176h22M170 176h22M202 176h22M234 176h16" />
+      </g>
+      <T x={149} y={168} s={44} f={p.pop}>P</T><T x={181} y={168} s={44} f={p.pop}>L</T><T x={213} y={168} s={44} f={p.pop}>A</T>
+      <T hand x={196} y={98} s={30} f="#f59aa5">b  e  x</T><path d="M150 88l22 8M184 88l18 8M214 88l20 8" stroke="#f59aa5" strokeWidth="4" />
+      <rect x="44" y="234" width="66" height="22" rx="8" fill={C} {...o} /><rect x="196" y="230" width="60" height="28" rx="6" fill={R} {...o} />
+    </g>
+  ),
+  'would-you-rather': (p) => (
+    <g>
+      <rect x="138" y="40" width="26" height="290" rx="6" fill="#b9713a" {...o} />
+      <path d="M96 66h162l32 36-32 36H96Z" fill={C} {...o} /><path d="M206 160H46l-32 36 32 36h160Z" fill={p.pop} {...o} />
+      <T x={184} y={117} s={44}>THIS</T><T x={122} y={211} s={44} f={C}>THAT</T>
+      <circle cx="151" cy="36" r="17" fill={B} {...o} />
+      <path d="M116 300c4-22 66-22 70 0" fill={G} {...o} />
+    </g>
+  ),
+  'twenty-questions': (p) => (
+    <g>
+      <path d="M150 24c74 0 126 42 126 98s-52 98-126 98c-14 0-28-2-40-5l-52 40 10-58c-28-18-44-44-44-75 0-56 52-98 126-98Z" fill={C} {...o} />
+      <path d="M112 104c0-24 16-40 40-40s42 15 42 37c0 30-36 28-36 54" fill="none" stroke={K} strokeWidth="34" strokeLinecap="round" />
+      <path d="M112 104c0-24 16-40 40-40s42 15 42 37c0 30-36 28-36 54" fill="none" stroke={R} strokeWidth="21" strokeLinecap="round" />
+      <circle cx="158" cy="188" r="15" fill={R} {...o} />
+      <g transform="rotate(-10 72 262)"><rect x="24" y="236" width="98" height="52" rx="14" fill={G} {...o} /><T x={73} y={274} s={36} f={C}>YES</T></g>
+      <g transform="rotate(8 226 258)"><rect x="182" y="230" width="86" height="52" rx="14" fill={p.pop} {...o} /><T x={225} y={268} s={36}>NO</T></g>
+    </g>
+  ),
+  tambola: (p) => {
+    const n = [['4', '', '21', '', '47'], ['', '13', '', '36', '52'], ['8', '', '29', '40', '']];
+    return (
+      <g>
+        <g transform="rotate(-8 150 200)">
+          <rect x="24" y="122" width="262" height="150" rx="10" fill={K} opacity=".28" />
+          <rect x="16" y="112" width="262" height="150" rx="10" fill={C} {...o} />
+          {n.map((row, r) => row.map((v, c) => (
+            <g key={`${r}${c}`}>
+              <rect x={28 + c * 48} y={126 + r * 42} width="46" height="40" fill={v ? '#fff' : p.light} stroke={K} strokeWidth="3" />
+              {v && <T x={51 + c * 48} y={156 + r * 42} s={27}>{v}</T>}
+            </g>
+          )))}
+          {[[51, 146], [147, 146], [99, 188]].map(([x, y]) => <circle key={x} cx={x} cy={y} r="19" fill="none" stroke={R} strokeWidth="7" />)}
+        </g>
+        {([[74, 66, 38, B, '63'], [160, 54, 44, Y, '7'], [240, 74, 34, G, '88']] as const).map(([x, y, r, c, t]) => (
+          <g key={t}><circle cx={x} cy={y} r={r} fill={c} {...o} /><circle cx={x} cy={y} r={r * 0.62} fill="#fff" stroke={K} strokeWidth="4" /><T x={x} y={y + r * 0.26} s={r * 0.78}>{t}</T></g>
+        ))}
+      </g>
+    );
+  },
+  ludo: () => (
+    <g>
+      <g transform="translate(150 178) rotate(45) scale(1 1)">
+        <rect x="-108" y="-108" width="216" height="216" rx="10" fill={C} {...o} />
+        {([[-104, -104, G], [18, -104, Y], [-104, 18, R], [18, 18, B]] as const).map(([x, y, c]) => <g key={c}><rect x={x} y={y} width="86" height="86" rx="8" fill={c} stroke={K} strokeWidth="4" /><rect x={x + 18} y={y + 18} width="50" height="50" rx="12" fill="#fff" stroke={K} strokeWidth="4" /></g>)}
+        <path d="M-18-108v216M18-108v216M-108-18h216M-108 18h216M0-104V-18M0 18v86M-104 0h86M18 0h86" stroke={K} strokeWidth="3" />
+        <path d="m-18-18 36 36M18-18l-36 36" stroke={K} strokeWidth="4" />
+      </g>
+      <Pawn x={88} y={170} c={R} k={1.05} /><Pawn x={212} y={222} c={B} k={1.1} />
+      <Die x={170} y={74} s={84} r={18} />
+      <path d="M112 44c-10 4-16 10-20 18M230 40c8 6 12 12 14 20" {...line} stroke={C} />
+    </g>
+  ),
+  'paper-football': (p) => (
+    <g>
+      <rect x="46" y="34" width="208" height="244" rx="4" fill="#fffdf6" {...o} />
+      {Array.from({ length: 8 }, (_, i) => <path key={i} d={`M${72 + i * 26} 36v240`} stroke="#c4d6ee" strokeWidth="2.5" />).slice(0, 7)}
+      {Array.from({ length: 9 }, (_, i) => <path key={i} d={`M48 ${60 + i * 26}h204`} stroke="#c4d6ee" strokeWidth="2.5" />).slice(0, 9)}
+      <path d="M48 156h204" stroke={G} strokeWidth="5" /><circle cx="150" cy="156" r="30" fill="none" stroke={G} strokeWidth="5" />
+      <path d="M116 34V12h68v22M116 278v20h68v-20" fill={p.light} {...o} />
+      <path d="M150 156l26 26-26 26-26-26-26-26 26-26 26-26-26-26 26-26 26-26" {...line} stroke={R} strokeWidth="8" />
+      <path d="M176 78 150 52V22" {...line} stroke={R} strokeWidth="8" strokeDasharray="2 14" />
+      <circle cx="176" cy="78" r="24" fill="#fff" {...o} /><path d="m176 67 11 8-4 13h-14l-4-13Z" fill={K} />
+      <Pencil x={218} y={250} r={38} k={0.62} c={B} />
+    </g>
+  ),
+  'chinese-whispers': (p) => (
+    <g>
+      <path d="M92 118c60 80 80-50 126 66" {...line} stroke={K} strokeWidth="13" /><path d="M92 118c60 80 80-50 126 66" {...line} stroke={C} strokeWidth="5" />
+      <g transform="rotate(-24 70 96)"><rect x="22" y="52" width="86" height="96" rx="8" fill={R} {...o} /><ellipse cx="65" cy="54" rx="43" ry="15" fill={K} {...o} /><path d="M24 88h82M24 112h82" stroke={C} strokeWidth="7" /></g>
+      <g transform="rotate(156 232 206)"><rect x="188" y="160" width="86" height="96" rx="8" fill={Y} {...o} /><ellipse cx="231" cy="162" rx="43" ry="15" fill={K} {...o} /><path d="M190 196h82M190 220h82" stroke={C} strokeWidth="7" /></g>
+      <g><path d="M136 34h132v52h-94l-22 18 2-18h-18Z" fill={C} {...o} /><T hand x={202} y={72} s={36}>mango</T></g>
+      <g><path d="M28 206h124v52H76l-14 20-4-20H28Z" fill={p.light} {...o} /><T hand x={90} y={244} s={36}>tango?</T></g>
+    </g>
+  ),
+  'truth-or-dare': (p) => (
+    <g>
+      <ellipse cx="150" cy="188" rx="128" ry="92" fill={p.deep} {...o} /><ellipse cx="150" cy="180" rx="128" ry="90" fill="#e8b66b" {...o} />
+      <ellipse cx="150" cy="180" rx="96" ry="64" fill="none" stroke="#b9713a" strokeWidth="5" strokeDasharray="16 14" />
+      <g transform="rotate(58 150 170)" {...o}>
+        <path d="M128 90h44v18c0 18 18 24 18 48v84c0 10-8 16-18 16h-44c-10 0-18-6-18-16v-84c0-24 18-30 18-48Z" fill={G} />
+        <rect x="126" y="70" width="48" height="24" rx="6" fill={Y} />
+        <rect x="110" y="166" width="80" height="48" fill={C} /><path d="M124 116c-2 14-6 20-6 34" stroke="#bff0d6" strokeWidth="8" />
+      </g>
+      <path d="M48 92c24-40 74-60 122-52" {...line} stroke={C} strokeWidth="9" /><path d="m154 24 20 17-20 18" {...line} stroke={C} strokeWidth="9" />
+      <T x={52} y={62} s={46} f={C} r={-14}>?</T><T x={258} y={78} s={54} f={p.pop} r={12}>!</T>
+    </g>
+  ),
+  antakshari: (p) => (
+    <g>
+      <g transform="rotate(-8 150 170)">
+        <rect x="34" y="92" width="248" height="160" rx="14" fill={K} opacity=".28" />
+        <rect x="26" y="82" width="248" height="160" rx="14" fill={K} {...o} /><rect x="44" y="98" width="212" height="96" rx="8" fill={C} />
+        <rect x="44" y="98" width="212" height="26" fill={R} /><T hand x={150} y={120} s={26} f="#fff">Side A: hits of ’98</T>
+        <rect x="80" y="134" width="140" height="48" rx="24" fill={p.light} {...o} strokeWidth="5" />
+        {[106, 194].map((x) => <g key={x}><circle cx={x} cy="158" r="17" fill="#fff" {...o} strokeWidth="5" />{[0, 60, 120].map((a) => <path key={a} d={`M${x - 11} 158h22`} stroke={K} strokeWidth="4" transform={`rotate(${a} ${x} 158)`} />)}</g>)}
+        <path d="M84 240 96 208h108l12 32Z" fill="#33406f" {...o} strokeWidth="5" />
+      </g>
+      <g {...o}><path d="M58 78V28l46-12v50" fill="none" strokeWidth="9" /><ellipse cx="46" cy="80" rx="15" ry="11" fill={Y} /><ellipse cx="92" cy="68" rx="15" ry="11" fill={Y} /><path d="M58 40l46-12" strokeWidth="9" /></g>
+      <g {...o}><path d="M250 74V30c14 4 20 12 18 26" fill="none" strokeWidth="8" /><ellipse cx="238" cy="76" rx="14" ry="10" fill={C} /></g>
+    </g>
+  ),
+  'guess-the-drawing': (p) => (
+    <g>
+      <rect x="40" y="250" width="16" height="70" fill="#b9713a" {...o} /><rect x="242" y="250" width="16" height="70" fill="#b9713a" {...o} />
+      <rect x="24" y="36" width="252" height="216" rx="8" fill="#fffdf6" {...o} />
+      <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M96 116 84 72l34 20c12-4 28-4 40 0l34-20-12 44c10 14 12 34 4 50-10 20-30 28-46 28s-36-8-46-28c-8-16-6-36 4-50Z" stroke={R} strokeWidth="9" />
+        <path d="M116 132v10M160 132v10M132 158l6 6 6-6M138 164v6c-4 8-12 8-16 2M138 170c4 8 12 8 16 2" stroke={K} strokeWidth="7" />
+        <path d="M60 140l30 6M58 166l32-4M216 140l-30 6M218 166l-32-4" stroke={B} strokeWidth="6" />
+        <path d="M182 186c30 20 50 4 44-20" stroke={R} strokeWidth="9" />
+      </g>
+      <T hand x={150} y={236} s={36} f="#7a86ad">c _ _</T>
+      <Pencil x={230} y={164} r={32} k={0.95} c={p.pop} />
+      {[R, Y, G, '#7450dd'].map((c, i) => <circle key={c} cx={52 + i * 32} cy="58" r="11" fill={c} stroke={K} strokeWidth="4" />)}
+    </g>
+  ),
+  carrom: () => (
+    <g>
+      <g transform="rotate(-6 150 156)">
+        <rect x="18" y="24" width="264" height="264" rx="16" fill="#5b3116" {...o} /><rect x="42" y="48" width="216" height="216" fill="#f0c987" {...o} strokeWidth="4" />
+        {[[56, 62], [244, 62], [56, 250], [244, 250]].map(([x, y]) => <circle key={`${x}${y}`} cx={x} cy={y} r="17" fill={K} />)}
+        <path d="M84 82h132M84 94h132M84 218h132M84 230h132M76 90v132M88 90v132M212 90v132M224 90v132" stroke={R} strokeWidth="3" />
+        <circle cx="150" cy="156" r="48" fill="none" stroke={R} strokeWidth="4" /><circle cx="150" cy="156" r="40" fill="none" stroke={K} strokeWidth="3" />
+        {Array.from({ length: 6 }, (_, i) => { const a = (i * Math.PI) / 3; return <circle key={i} cx={150 + 27 * Math.cos(a)} cy={156 + 27 * Math.sin(a)} r="13" fill={i % 2 ? K : C} stroke={K} strokeWidth="4" />; })}
+        <circle cx="150" cy="156" r="13" fill={R} stroke={K} strokeWidth="4" />
+        <path d="M118 236 236 86" stroke={K} strokeWidth="4" strokeDasharray="4 12" strokeLinecap="round" />
+      </g>
+      <circle cx="122" cy="236" r="27" fill={Y} {...o} /><circle cx="122" cy="236" r="14" fill="none" stroke={R} strokeWidth="5" />
+      <Hand up={[true, false, false, false]} x={66} y={306} r={34} k={0.7} skin={1} sleeve={B} />
+    </g>
+  ),
+  goli: (p) => (
+    <g>
+      <ellipse cx="150" cy="216" rx="140" ry="72" fill="none" stroke={C} strokeWidth="7" strokeDasharray="16 14" />
+      {([[108, 128, 74, G, Y], [216, 176, 52, R, C], [74, 232, 36, Y, R], [166, 256, 30, p.light, '#fff'], [232, 74, 32, '#7450dd', '#ffb3d1']] as const).map(([x, y, r, a, b]) => (
+        <g key={`${x}`}>
+          <ellipse cx={x + r * 0.16} cy={y + r * 0.98} rx={r * 0.86} ry={r * 0.2} fill={K} opacity=".35" />
+          <circle cx={x} cy={y} r={r} fill={a} {...o} />
+          <path d={`M${x - r * 0.72} ${y + r * 0.2}C${x - r * 0.3} ${y - r * 0.7} ${x + r * 0.3} ${y + r * 0.9} ${x + r * 0.74} ${y - r * 0.24}C${x + r * 0.3} ${y + r * 0.2} ${x - r * 0.1} ${y - r * 0.8} ${x - r * 0.72} ${y + r * 0.2}Z`} fill={b} />
+          <ellipse cx={x - r * 0.38} cy={y - r * 0.5} rx={r * 0.26} ry={r * 0.15} fill="#fff" transform={`rotate(-34 ${x - r * 0.38} ${y - r * 0.5})`} />
+        </g>
+      ))}
+    </g>
+  ),
+  stapoo: (p) => (
+    <g>
+      <path d="M96 292 122 40h56l26 252Z" fill={p.deep} opacity=".35" />
+      {([[1, 100, 236, 100, 54], [2, 104, 184, 92, 50], [3, 58, 136, 92, 46], [4, 152, 136, 92, 46], [5, 112, 92, 78, 42], [6, 78, 52, 72, 38], [7, 152, 52, 72, 38]] as const).map(([n, x, y, w, h]) => (
+        <g key={n}><rect x={x} y={y} width={w} height={h} rx="4" fill={n === 5 ? R : n % 2 ? '#fff' : C} {...o} /><T x={x + w / 2} y={y + h * 0.78} s={h * 0.76} f={n === 5 ? C : K}>{n}</T></g>
+      ))}
+      <path d="M98 52a52 40 0 0 1 104 0Z" fill={B} {...o} /><T x={150} y={44} s={24} f={C}>HOME</T>
+      <path d="M214 246c8-16 40-18 52-6s4 32-20 34-40-12-32-28Z" fill="#8b93ad" {...o} />
+      <path d="M232 220c-8-36-30-60-58-70" {...line} stroke={K} strokeDasharray="3 13" />
+    </g>
+  ),
+  kabaddi: (p) => (
+    <g>
+      <path d="M-60 262h420v60H-60Z" fill={p.deep} /><path d="M150 262 120 322" stroke={C} strokeWidth="7" />
+      <Limb d="M196 176 172 228 190 276" c={SKIN[1]} /><Limb d="M214 176 250 220 246 278" c={SKIN[1]} />
+      <Limb d="M206 108 168 128 138 112" c={SKIN[1]} w={16} /><Limb d="M206 108 206 172" c={B} w={42} /><Limb d="M200 180h22" c={K} w={26} />
+      <Limb d="M212 110 246 132 268 110" c={SKIN[1]} w={16} /><Head x={204} y={66} skin={1} />
+      <Limb d="M82 196 122 236 108 284" c={SKIN[0]} /><Limb d="M72 198 40 236 14 276" c={SKIN[0]} />
+      <Limb d="M96 128 134 150 166 150" c={SKIN[0]} w={16} /><Limb d="M94 132 78 190" c={Y} w={42} /><Limb d="M70 200h20" c={K} w={26} />
+      <Limb d="M88 130 48 120 30 92" c={SKIN[0]} w={16} /><Head x={112} y={90} skin={0} band={C} />
+      <g transform="rotate(-9 70 46)"><path d="M14 20h112v44H70l-14 18-2-18H14Z" fill={C} {...o} /><T hand x={70} y={53} s={29}>kabaddi…</T></g>
+    </g>
+  ),
+  'kho-kho': (p) => (
+    <g>
+      <path d="M-60 250h420v70H-60Z" fill={p.deep} /><path d="M-60 268h420" stroke={C} strokeWidth="6" />
+      <rect x="250" y="62" width="24" height="206" rx="8" fill="#e8b66b" {...o} />
+      {[196, 146].map((x, i) => (
+        <g key={x}><Limb d={`M${x} 226 ${x - 18} 262 ${x + 16} 268`} c={SKIN[(i + 1) as 1 | 2]} w={15} /><Limb d={`M${x + 4} 192v32`} c={i ? R : R} w={32} /><Limb d={`M${x + 2} 196 ${x - 14} 240`} c={SKIN[(i + 1) as 1 | 2]} w={11} /><Head x={x + 4} y={158} r={19} skin={(i + 1) as 1 | 2} /></g>
+      ))}
+      <Limb d="M66 172 104 204 88 254" c={SKIN[0]} /><Limb d="M58 174 26 206 4 190" c={SKIN[0]} />
+      <Limb d="M84 106 118 130 146 116" c={SKIN[0]} w={16} /><Limb d="M80 108 62 166" c={Y} w={40} /><Limb d="M54 176h20" c={K} w={26} />
+      <Limb d="M76 108 38 104 26 132" c={SKIN[0]} w={16} /><Head x={98} y={68} skin={0} band={R} />
+      <g transform="rotate(6 196 62)"><path d="M150 30h92l-6 22 12 20-14 18h-84l8-20-12-18Z" fill={C} {...o} /><T x={196} y={74} s={36} f={R}>KHO!</T></g>
+    </g>
+  ),
+  lagori: (p) => (
+    <g>
+      <path d="M-60 268h420v50H-60Z" fill={p.deep} />
+      {([[78, 238, 150, '#e8b66b'], [88, 208, 128, C], [98, 180, 112, '#e08a4a'], [104, 153, 96, '#cdd5e6']] as const).map(([x, y, w, c]) => <rect key={y} x={x} y={y} width={w} height="34" rx="15" fill={c} {...o} />)}
+      <rect x="150" y="112" width="84" height="32" rx="14" fill={Y} {...o} transform="rotate(20 190 128)" /><rect x="198" y="70" width="70" height="29" rx="13" fill="#e8b66b" {...o} transform="rotate(38 232 84)" /><rect x="122" y="52" width="58" height="26" rx="12" fill={C} {...o} transform="rotate(-24 150 64)" />
+      <circle cx="82" cy="116" r="34" fill={R} {...o} /><path d="M56 96c20 4 40 22 44 46M106 92c-18 6-34 24-38 48" stroke={C} strokeWidth="5" fill="none" />
+      <path d="M8 84l34 14M4 116h34M14 150l28-10" {...line} stroke={C} strokeWidth="8" />
+      <path d="m126 98 8-18 6 20 18-4-12 16 14 12-20 2" fill={Y} {...o} strokeWidth="4" />
+    </g>
+  ),
+  'connect-four': (p) => (
+    <g>
+      <circle cx="178" cy="36" r="24" fill={p.pop} {...o} /><path d="M178 70v14" {...line} stroke={K} strokeDasharray="2 12" />
+      <rect x="22" y="88" width="256" height="190" rx="18" fill={B} {...o} />
+      {[0, 1, 2, 3].flatMap((r) => [0, 1, 2, 3, 4].map((c) => {
+        const v = ['.....', '...R.', '.YRY.', 'YRYRR'][r]![c];
+        const win = (r === 3 && c === 1) || (r === 2 && c === 2) || (r === 1 && c === 3);
+        return <g key={`${r}${c}`}><circle cx={54 + c * 48} cy={114 + r * 46} r="19" fill={v === 'R' ? R : v === 'Y' ? Y : '#173a9c'} stroke={K} strokeWidth="5" />{win && <circle cx={54 + c * 48} cy={114 + r * 46} r="8" fill="none" stroke={C} strokeWidth="5" />}</g>;
+      }))}
+      <path d="M30 278v26M270 278v26" {...line} strokeWidth="14" />
+    </g>
+  ),
+  'type-racer': (p) => (
+    <g>
+      <g transform="translate(0 214)">{['T', 'Y', 'P', 'E', '!'].map((t, i) => <g key={t}><rect x={-4 + i * 63} y={i % 2 ? 12 : 4} width="58" height="58" rx="12" fill={i === 4 ? R : C} {...o} /><rect x={4 + i * 63} y={(i % 2 ? 12 : 4) + 4} width="42" height="40" rx="8" fill="#fff" opacity={i === 4 ? 0.2 : 0.9} /><T x={25 + i * 63} y={(i % 2 ? 12 : 4) + 38} s={32} f={i === 4 ? C : K}>{t}</T></g>)}</g>
+      <g transform="translate(4 -4)">
+        <path d="M66 184V96c0-22 14-34 36-34h86c20 0 32 8 40 26l22 50c10 4 16 12 16 24v22Z" fill={Y} {...o} />
+        <path d="M66 98c0-22 14-36 36-36h86c14 0 24 4 32 14H72Z" fill={K} />
+        <path d="M84 92h62v52H84ZM160 92h52l20 48h-72Z" fill="#bfe4ff" {...o} /><path d="M66 158h200" stroke={G} strokeWidth="14" />
+        <path d="M66 184h200" {...line} />
+        <circle cx="110" cy="190" r="25" fill={K} /><circle cx="110" cy="190" r="10" fill={C} /><circle cx="226" cy="190" r="25" fill={K} /><circle cx="226" cy="190" r="10" fill={C} />
+        <circle cx="258" cy="150" r="9" fill="#fff" {...o} strokeWidth="4" />
+      </g>
+      <path d="M8 84h42M-4 116h46M14 150h32" {...line} stroke={p.pop} strokeWidth="9" />
+    </g>
+  ),
+  'typing-test': (p) => (
+    <g>
+      <g transform="rotate(-6 150 222)">
+        <rect x="8" y="150" width="284" height="138" rx="18" fill={K} {...o} />
+        {['QWERTYU', 'ASDFGH', 'ZXCVB'].map((row, r) => [...row].map((k, c) => <g key={k}><rect x={22 + c * 37 + r * 16} y={162 + r * 38} width="33" height="33" rx="8" fill={k === 'F' ? R : k === 'T' ? Y : C} /><T x={38.5 + c * 37 + r * 16} y={186 + r * 38} s={21} f={k === 'F' ? C : K}>{k}</T></g>))}
+      </g>
+      <rect x="138" y="14" width="28" height="22" rx="5" fill={Y} {...o} /><path d="m206 46 14-12" {...line} strokeWidth="11" />
+      <circle cx="152" cy="98" r="64" fill={C} {...o} /><path d="M152 98V48A50 50 0 0 1 199 115Z" fill={p.light} /><path d="M152 98V52M152 98l30 12" {...line} stroke={R} strokeWidth="9" /><circle cx="152" cy="98" r="8" fill={K} />
+      {[0, 90, 180, 270].map((a) => <path key={a} d="M152 42v9" {...line} transform={`rotate(${a} 152 98)`} />)}
+    </g>
+  ),
+  'wordle-race': () => {
+    const rows = [['T', 'R', 'A', 'I', 'N'], ['C', 'H', 'A', 'L', 'K'], ['C', 'L', 'A', 'S', 'S']];
+    const col = ['bbybb', 'gbgyb', 'ggggg'];
+    return (
+      <g transform="rotate(-5 150 160)">
+        {rows.map((row, r) => row.map((l, c) => {
+          const k = r === 0 && c === 2 ? 'g' : col[r]![c];
+          return <Tile key={`${r}${c}`} x={10 + c * 57} y={60 + r * 64 - (r === 2 ? Math.sin((c / 4) * Math.PI) * 14 : 0)} s={52} c={k === 'g' ? (r === 2 ? Y : '#9be7b9') : k === 'y' ? '#ffe48f' : C} t={l} />;
+        }))}
+        <rect x="10" y="252" width="52" height="42" rx="8" fill="none" {...o} stroke={C} strokeDasharray="8 10" /><rect x="67" y="252" width="52" height="42" rx="8" fill="none" {...o} stroke={C} strokeDasharray="8 10" /><rect x="124" y="252" width="52" height="42" rx="8" fill="none" {...o} stroke={C} strokeDasharray="8 10" />
+      </g>
+    );
+  },
+  'sequence-memory': (p) => (
+    <g>
+      <rect x="34" y="42" width="232" height="232" rx="34" fill={K} {...o} />
+      {Array.from({ length: 9 }, (_, i) => {
+        const [x, y] = [54 + (i % 3) * 66, 62 + Math.floor(i / 3) * 66];
+        const on = { 1: Y, 3: '#ff8f7d', 8: '#8fe6b6' }[i as 1 | 3 | 8];
+        return <g key={i}>{on && <rect x={x - 9} y={y - 9} width="78" height="78" rx="22" fill={on} opacity=".35" />}<rect x={x} y={y} width="60" height="60" rx="15" fill={on ?? p.deep} stroke={on ? '#fff' : '#6d50c9'} strokeWidth="5" /></g>;
+      })}
+      <path d="M150 92C110 96 96 120 86 152M100 172c30 6 90 20 124 40" {...line} stroke="#fff" strokeWidth="6" strokeDasharray="2 13" />
+      <T x={150} y={104} s={34}>1</T><T x={84} y={170} s={34}>2</T><T x={216} y={236} s={34}>3</T>
+    </g>
+  ),
+  'trump-cards': (p) => (
+    <g>
+      {([[-26, G], [-9, B], [8, '#7450dd']] as const).map(([r, c]) => <g key={r} transform={`rotate(${r} 150 330)`}><rect x="88" y="60" width="128" height="178" rx="14" fill={c} {...o} /><rect x="98" y="70" width="108" height="158" rx="8" fill="none" stroke={C} strokeWidth="4" /></g>)}
+      <g transform="rotate(24 150 330)">
+        <rect x="94" y="54" width="134" height="188" rx="14" fill={C} {...o} /><rect x="106" y="66" width="110" height="86" rx="6" fill={p.bg} {...o} strokeWidth="4" />
+        <path d="M124 136V96l19 18 18-26 18 26 19-18v40Z" fill={Y} {...o} strokeWidth="5" />
+        {[0, 1, 2].map((i) => <g key={i}><rect x="108" y={164 + i * 23} width="62" height="13" rx="4" fill={K} opacity={i ? 0.35 : 1} /><rect x="178" y={164 + i * 23} width="36" height="13" rx="4" fill={i ? '#cdd5e6' : R} /></g>)}
+      </g>
+      <path d="M48 44l10 20 20 9-20 9-10 20-10-20-20-9 20-9Z" fill={Y} {...o} strokeWidth="5" />
+    </g>
+  ),
+};
+````
+
+**components/GameCover.tsx**
+
+````tsx
+import { useRef, type PointerEvent, type ReactNode } from 'react';
+import clsx from 'clsx';
+import { CARD_STATS, CARD_STAT_LABELS, cardFor, type CardStat, type GameMeta } from '@recess/shared';
+import { C, INKS, K, SCENES } from './art/scenes';
+
+/** Printed backgrounds, one per shelf, so you can tell a word game from a playground game at a glance. */
+const BACK: Record<string, (light: string, deep: string) => string> = {
+  playground: (l) => `repeating-conic-gradient(from 0deg at 50% 62%, ${l}66 0 7.5deg, transparent 7.5deg 15deg)`,
+  board: (_l, d) => `repeating-conic-gradient(${d}3d 0 25%, transparent 0 50%) 50% 50% / 22cqw 22cqw`,
+  paper: (l) => `linear-gradient(${l}80 0.7cqw, transparent 0.7cqw) 0 0 / 9cqw 9cqw, linear-gradient(90deg, ${l}80 0.7cqw, transparent 0.7cqw) 0 0 / 9cqw 9cqw`,
+  word: (l) => `repeating-linear-gradient(${l}80 0 0.8cqw, transparent 0.8cqw 9cqw)`,
+  party: (l) => `radial-gradient(${l}b0 1.7cqw, transparent 1.9cqw) 0 0 / 11cqw 11cqw, radial-gradient(${l}b0 1.7cqw, transparent 1.9cqw) 5.5cqw 5.5cqw / 11cqw 11cqw`,
+};
+
+/** Only the picture: fills whatever box it's given. */
+export function GameArt({ meta, className, children }: { meta: Pick<GameMeta, 'id' | 'accent' | 'category'>; className?: string; children?: ReactNode }) {
+  const p = INKS[meta.accent] ?? INKS.blue!;
+  return (
+    <div aria-hidden className={clsx('@container relative overflow-hidden', className)} style={{ backgroundColor: p.bg }}>
+      <div className="absolute inset-0" style={{ background: BACK[meta.category]?.(p.light, p.deep) }} />
+      <svg viewBox="0 0 300 300" className="cover-art absolute inset-x-0 bottom-0 m-auto h-full w-full overflow-visible">{SCENES[meta.id]?.(p)}</svg>
+      {children}
+    </div>
+  );
+}
+
+/** Small square of the picture, for headers and lists. */
+export const GameThumb = ({ meta, className }: { meta: GameMeta; className?: string }) => <GameArt meta={meta} className={clsx('shrink-0 rounded-xl ring-2 ring-[#17204a]', className ?? 'size-12')} />;
+
+export type Foil = 0 | 1 | 2 | 3;
+
+/** The card leans towards the pointer. Written straight to CSS variables, so nothing re-renders. */
+function useLean() {
+  const ref = useRef<HTMLElement>(null);
+  return {
+    ref,
+    onPointerMove(e: PointerEvent) {
+      if (e.pointerType !== 'mouse' || !ref.current) return;
+      const r = ref.current.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width - 0.5;
+      const y = (e.clientY - r.top) / r.height - 0.5;
+      ref.current.style.setProperty('--rx', `${(-y * 14).toFixed(1)}deg`);
+      ref.current.style.setProperty('--ry', `${(x * 16).toFixed(1)}deg`);
+      ref.current.style.setProperty('--px', `${((x + 0.5) * 100).toFixed(0)}%`);
+      ref.current.style.setProperty('--py', `${((y + 0.5) * 100).toFixed(0)}%`);
+    },
+    onPointerLeave() {
+      for (const v of ['--rx', '--ry']) ref.current?.style.removeProperty(v);
+    },
+  };
+}
+
+/** Longer names get smaller letters, set on up to three lines. */
+function titleSize(name: string) {
+  const wide = (w: string) => [...w].reduce((n, c) => n + (/[mwMW]/.test(c) ? 1.45 : /[il1 ]/.test(c) ? 0.62 : 1), 0);
+  const longest = Math.max(...name.split(' ').map(wide));
+  const lines = name.split(' ').length;
+  return Math.min(19, 122 / Math.max(longest, 5), lines > 3 ? 13 : lines === 3 ? 15 : 19);
+}
+
+/**
+ * A game as a printed collectible card: sign-painter lettering over a full picture, with the
+ * card number and the two facts people ask about. `foil` is earned by playing (see the album).
+ */
+export function GameCover({ meta, tilt = 0, compact, badge, foil = 0, stats, pick, picked, won, still }: { meta: GameMeta; tilt?: number; compact?: boolean; badge?: ReactNode; foil?: Foil; stats?: boolean; pick?: (s: CardStat) => void; picked?: CardStat | null; won?: boolean; still?: boolean }) {
+  const p = INKS[meta.accent] ?? INKS.blue!;
+  const lean = useLean();
+  const card = cardFor(meta.id);
+  const size = titleSize(meta.name);
+  return (
+    <article ref={lean.ref} onPointerMove={still ? undefined : lean.onPointerMove} onPointerLeave={lean.onPointerLeave} className={clsx('cover @container group relative select-none', still && 'cover-still')} style={{ '--tilt': `${tilt}deg` } as React.CSSProperties}>
+      <div className={clsx('cover-body relative overflow-hidden', foil > 0 && `foil foil-${foil}`)} style={{ aspectRatio: compact ? '1 / 1.12' : stats ? '5 / 7.7' : '5 / 7' }}>
+        <div className="cover-face absolute flex flex-col overflow-hidden" style={{ inset: '3.4cqw', borderRadius: '5cqw', backgroundColor: p.bg }}>
+          <div className="absolute inset-0" style={{ background: BACK[meta.category]?.(p.light, p.deep) }} />
+          {/* Lettering */}
+          <p className="cover-title relative z-10 px-[5cqw] pt-[5.5cqw]" style={{ fontSize: `${size}cqw`, color: C, ['--edge' as string]: K }}>
+            {meta.name}
+          </p>
+          {/* Picture */}
+          <div className="relative min-h-0 flex-1">
+            <svg viewBox="0 0 300 300" preserveAspectRatio="xMidYMax meet" className="cover-art absolute inset-0 size-full overflow-visible" aria-hidden>{SCENES[meta.id]?.(p)}</svg>
+          </div>
+          {stats && card ? (
+            <ul className="relative z-10 grid bg-[#fff6e0] text-[#17204a]" style={{ padding: '2cqw 3cqw', gap: '0.8cqw' }}>
+              {CARD_STATS.map((s) => {
+                const row = (
+                  <>
+                    <span style={{ width: '22cqw', textAlign: 'left' }}>{CARD_STAT_LABELS[s]}</span>
+                    <span aria-hidden className="mx-[2cqw] h-[2.4cqw] flex-1 overflow-hidden rounded-full bg-[#17204a]/15"><span className="block h-full rounded-full" style={{ width: `${card.stats[s]}%`, background: p.bg }} /></span>
+                    <span className="tabular-nums" style={{ minWidth: '9cqw', textAlign: 'right' }}>{card.stats[s]}</span>
+                  </>
+                );
+                const cls = clsx('flex w-full items-center rounded-[2cqw] px-[2.4cqw] font-bold', picked === s && (won === false ? 'bg-[#e2473f] text-white' : won ? 'bg-[#1f9a6a] text-white' : 'bg-[#ffd23f]'));
+                const style = { fontSize: '6.2cqw', lineHeight: '8.4cqw' };
+                return <li key={s}>{pick ? <button onClick={() => pick(s)} className={clsx(cls, 'stat-pick')} style={style} aria-label={`Play ${CARD_STAT_LABELS[s]}, ${card.stats[s]}`}>{row}</button> : <p className={cls} style={style}>{row}</p>}</li>;
+              })}
+            </ul>
+          ) : (
+            !compact && (
+              <p className="relative z-10 flex justify-between bg-[#fff6e0] font-bold text-[#17204a]" style={{ fontSize: '5.6cqw', padding: '2cqw 5cqw' }}>
+                <span>{meta.minPlayers === meta.maxPlayers ? meta.minPlayers : `${meta.minPlayers}–${meta.maxPlayers}`} players</span>
+                <span>{meta.avgMinutes} min</span>
+                {card && <span className="cover-no absolute left-1/2 grid -translate-x-1/2 place-items-center" style={{ top: '-6cqw', width: '13cqw', height: '13cqw', fontSize: '6.2cqw', background: p.pop, color: p.pop === '#e2473f' ? C : K }}>{card.no}</span>}
+              </p>
+            )
+          )}
+        </div>
+        <span aria-hidden className="cover-glare absolute inset-0" />
+      </div>
+      {badge && <div className="absolute -left-1.5 -top-2.5 z-20">{badge}</div>}
+    </article>
+  );
+}
+
+/** The other side of every card. */
+export function CardBack({ className, style, no }: { className?: string; style?: React.CSSProperties; no?: number }) {
+  return (
+    <div aria-hidden className={clsx('@container', className)} style={style}>
+      <div className="cover-body relative" style={{ aspectRatio: '5 / 7' }}>
+        <div className="cover-face absolute grid place-items-center overflow-hidden bg-[#1a3799]" style={{ inset: '3.4cqw', borderRadius: '5cqw' }}>
+          <div className="absolute inset-0" style={{ background: 'repeating-conic-gradient(from 0deg at 50% 50%, #2f63e6 0 7.5deg, transparent 7.5deg 15deg)' }} />
+          {no ? (
+            <span className="poster relative" style={{ fontSize: '34cqw' }}>{no}</span>
+          ) : (
+            <svg viewBox="0 0 40 40" className="relative w-[46%]"><rect x="2.5" y="2.5" width="35" height="35" rx="10" fill="#ffd83f" stroke="#17204a" strokeWidth="2.5" /><path d="M12 28 28 12M12 12l16 16" stroke="#17204a" strokeWidth="5" strokeLinecap="round" /></svg>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** A wide printed banner for one game: words on the left, its picture filling the right. */
+export function GameBanner({ meta, children, className }: { meta: GameMeta; children: ReactNode; className?: string }) {
+  const p = INKS[meta.accent] ?? INKS.blue!;
+  return (
+    <div className={clsx('banner relative isolate overflow-hidden rounded-[28px] border-[3px] border-[#17204a] shadow-[0_5px_0_#17204a]', className)} style={{ backgroundColor: p.bg, ['--on' as string]: ['yellow', 'orange'].includes(meta.accent) ? K : '#fff' }}>
+      <div aria-hidden className="@container absolute inset-y-0 right-0 -z-10 w-[min(34rem,72%)]"><div className="absolute inset-0" style={{ background: BACK[meta.category]?.(p.light, p.deep), maskImage: 'linear-gradient(to left, #000 55%, transparent)', WebkitMaskImage: 'linear-gradient(to left, #000 55%, transparent)' }} /></div>
+      <div className="grid items-center gap-2 sm:grid-cols-[1fr_minmax(14rem,24rem)]">
+        <div className="relative z-10 p-6 sm:p-9">{children}</div>
+        <svg viewBox="0 0 300 300" aria-hidden className="mx-auto -mb-1 -mt-6 w-60 overflow-visible sm:mt-3 sm:w-full">{SCENES[meta.id]?.(p)}</svg>
+      </div>
+    </div>
+  );
+}
+
+/** A card you don't have yet: only its shape and colour give it away. */
+export function LockedCard({ meta }: { meta: GameMeta }) {
+  const p = INKS[meta.accent] ?? INKS.blue!;
+  return (
+    <div aria-hidden className="cover cover-locked @container group">
+      <div className="cover-body relative" style={{ aspectRatio: '5 / 7' }}>
+        <div className="cover-face absolute overflow-hidden" style={{ inset: '3.4cqw', borderRadius: '5cqw', backgroundColor: p.deep }}>
+          <div className="absolute inset-0 opacity-40" style={{ background: BACK[meta.category]?.(p.bg, '#17204a') }} />
+          <svg viewBox="0 0 300 300" className="cover-art absolute inset-x-0 bottom-[6%] w-full" style={{ filter: 'brightness(0) opacity(0.38)' }}>{SCENES[meta.id]?.(p)}</svg>
+          <span className="poster absolute left-[7cqw] top-[5cqw]" style={{ fontSize: '23cqw' }}>{cardFor(meta.id)?.no}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+````
+
+**lib/album.ts**
+
+````ts
+import { DECK, masteryFor } from '@recess/shared';
+import type { Foil } from '@/components/GameCover';
+
+/** What a card's edge looks like at each mastery tier: plain, bronze, silver, silver, gold. */
+const EDGE: Foil[] = [0, 1, 2, 2, 3];
+export const EDGE_NAME = ['Plain', 'Bronze', 'Silver', 'Gold'] as const;
+export const foilFor = (points: number | undefined): Foil => (points ? EDGE[masteryFor(points).tier]! : 0);
+/** Which cards a player holds. A card joins the album the first time its game counts. */
+export const album = (mastery: Record<string, number>) => DECK.map((c) => ({ ...c, points: mastery[c.id] ?? 0, owned: (mastery[c.id] ?? 0) > 0, foil: foilFor(mastery[c.id]) }));
+````
+
+**components/IdCard.tsx**
+
+````tsx
+import { avatarEmoji } from '@recess/shared';
+import { Avatar, Button } from './ui';
+import { useUi } from '@/stores/ui';
+
+export interface IdInfo { name: string; username: string; avatar: string; frame?: string | null; level: number; into: number; needed: number; played: number; wins: number; streak: number; cards: number; total: number }
+
+/** Bars like the ones on a real card, worked out from the username so they never change. */
+const bars = (seed: string) => {
+  let h = 7;
+  return Array.from({ length: 34 }, (_, i) => ((h = (h * 31 + seed.charCodeAt(i % seed.length) + i) % 9973), 1 + (h % 4)));
+};
+
+/** Your school ID, made of what you've done here. */
+export function IdCard({ who, share }: { who: IdInfo; share?: boolean }) {
+  const toast = useUi((s) => s.toast);
+  return (
+    <div className="space-y-3">
+      <article aria-label="Your school ID" className="panel relative overflow-hidden">
+        <header className="flex items-center justify-between border-b-2 border-[var(--edge)] bg-[#e2473f] px-4 py-2 text-[#fff6e0]">
+          <p className="font-poster text-xl leading-none">Recess School</p>
+          <span aria-hidden className="h-2.5 w-12 rounded-full border-2 border-[#17204a] bg-paper" />
+        </header>
+        <div className="flex items-center gap-4 p-4">
+          <span className="grid size-24 shrink-0 place-items-center rounded-2xl border-2 border-[var(--edge)] bg-paper-3"><Avatar avatar={who.avatar} size={74} frame={who.frame} /></span>
+          <div className="min-w-0 flex-1">
+            <p className="headline line-clamp-2 font-display text-2xl font-extrabold">{who.name}</p>
+            <p className="truncate text-sm text-ink-3">@{who.username}</p>
+            <p className="mt-2 flex items-baseline justify-between text-sm font-semibold"><span>Class {who.level}</span><span className="text-ink-3">{who.into}/{who.needed} XP</span></p>
+            <div className="mt-1 h-3 overflow-hidden rounded-full border-2 border-[var(--edge)] bg-paper-3" role="progressbar" aria-valuenow={who.into} aria-valuemax={who.needed} aria-label="XP to next level"><div className="h-full bg-hi" style={{ width: `${(who.into / who.needed) * 100}%` }} /></div>
+          </div>
+        </div>
+        <dl className="grid grid-cols-4 border-t-2 border-rule text-center">
+          {([['Played', who.played], ['Won', who.wins], ['Streak', who.streak], ['Cards', `${who.cards}/${who.total}`]] as const).map(([l, v]) => <div key={l} className="px-1 py-2.5"><dd className="font-display text-2xl font-extrabold leading-none">{v}</dd><dt className="mt-1 text-xs text-ink-3">{l}</dt></div>)}
+        </dl>
+        <div aria-hidden className="flex h-7 items-stretch gap-[2px] px-4 pb-3">{bars(who.username).map((w, i) => <span key={i} className="bg-ink" style={{ flexGrow: w, opacity: i % 2 ? 0 : 1 }} />)}</div>
+      </article>
+      {share && (
+        <Button size="sm" variant="secondary" className="w-full" onClick={() => void saveCard(who).then((r) => r === 'saved' && toast({ title: 'ID card saved as a picture', tone: 'good' }), () => toast({ title: 'Couldn’t make the picture on this browser', tone: 'bad' }))}>
+          Share my ID card
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** Draws the card as a picture on this device and hands it to the share sheet, or saves it. */
+async function saveCard(who: IdInfo): Promise<'shared' | 'saved' | 'cancelled'> {
+  await Promise.all([document.fonts.load('60px Shrikhand'), document.fonts.load('800 60px "Bricolage Grotesque Variable"')]);
+  const [W, H] = [1080, 1080];
+  const c = Object.assign(document.createElement('canvas'), { width: W, height: H });
+  const x = c.getContext('2d')!;
+  const [INK, CREAM] = ['#17204a', '#fff6e0'];
+  const box = (l: number, t: number, w: number, h: number, r: number, fill: string, edge = 7) => {
+    x.beginPath();
+    x.roundRect(l, t, w, h, r);
+    x.fillStyle = fill;
+    x.fill();
+    if (edge) Object.assign(x, { strokeStyle: INK, lineWidth: edge }), x.stroke();
+  };
+  const text = (s: string, l: number, t: number, font: string, fill = INK, align: CanvasTextAlign = 'left', max?: number) => {
+    Object.assign(x, { font, fillStyle: fill, textAlign: align });
+    x.fillText(s, l, t, max);
+  };
+  const painted = (s: string, l: number, t: number, size: number) => {
+    Object.assign(x, { font: `${size}px Shrikhand`, textAlign: 'center', lineJoin: 'round', strokeStyle: INK, lineWidth: size * 0.2 });
+    x.strokeText(s, l, t + size * 0.05);
+    x.strokeText(s, l, t);
+    x.fillStyle = CREAM;
+    x.fillText(s, l, t);
+  };
+  const D = '"Bricolage Grotesque Variable"';
+  x.fillStyle = '#2f63e6';
+  x.fillRect(0, 0, W, H);
+  x.fillStyle = '#4a7bf4';
+  for (let i = 0; i < 36; i++) {
+    const a = (i * 10 * Math.PI) / 180;
+    x.beginPath();
+    x.moveTo(W / 2, H * 0.55);
+    x.arc(W / 2, H * 0.55, 1200, a, a + (5 * Math.PI) / 180);
+    x.fill();
+  }
+  painted('Recess', W / 2, 165, 130);
+  box(90, 262, 900, 640, 44, INK);
+  box(90, 246, 900, 640, 44, '#ffffff');
+  x.save();
+  x.beginPath();
+  x.roundRect(94, 250, 892, 632, 40);
+  x.clip();
+  x.fillStyle = '#e2473f';
+  x.fillRect(90, 246, 900, 104);
+  x.restore();
+  text('School ID', 130, 318, '50px Shrikhand', CREAM);
+  box(130, 390, 240, 240, 34, '#ffd83f');
+  text(avatarEmoji(who.avatar), 250, 560, '150px sans-serif', INK, 'center');
+  text(who.name, 410, 470, `800 68px ${D}`, INK, 'left', 540);
+  text(`@${who.username}`, 410, 522, `500 34px ${D}`, '#66709a', 'left', 540);
+  text(`Class ${who.level}`, 410, 602, `800 50px ${D}`);
+  const from = 410 + x.measureText(`Class ${who.level}`).width + 26;
+  box(from, 566, 950 - from, 38, 19, '#e6ecf7', 5);
+  if (who.into > 0) box(from, 566, Math.max(38, (950 - from) * (who.into / who.needed)), 38, 19, '#ffd83f', 5);
+  ([['Played', who.played], ['Won', who.wins], ['Streak', who.streak], ['Cards', `${who.cards}/${who.total}`]] as const).forEach(([l, v], i) => {
+    text(String(v), 212 + i * 219, 762, `800 78px ${D}`, INK, 'center', 205);
+    text(l, 212 + i * 219, 812, `500 32px ${D}`, '#66709a', 'center');
+  });
+  text('Childhood games, live with friends', W / 2, 985, `800 44px ${D}`, CREAM, 'center');
+  text(location.host, W / 2, 1035, `600 34px ${D}`, CREAM, 'center');
+  const blob = await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('no image'))), 'image/png'));
+  const file = new File([blob], `recess-id-${who.username}.png`, { type: 'image/png' });
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: 'My RECESS ID' });
+      return 'shared';
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return 'cancelled';
+    }
+  }
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: file.name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  return 'saved';
+}
+````
+
+## Appendix M. Environment variables and packages
 
 **.env.example**
 
@@ -4807,7 +5965,7 @@ AUTH_RATE_LIMIT=
 {
   "name": "recess",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "workspaces": [
     "packages/*",
@@ -4941,6 +6099,7 @@ AUTH_RATE_LIMIT=
     "@fontsource-variable/bricolage-grotesque": "^5.1.1",
     "@fontsource-variable/figtree": "^5.1.2",
     "@fontsource/caveat": "^5.1.1",
+    "@fontsource/shrikhand": "^5.3.1",
     "@recess/shared": "0.1.0",
     "@tanstack/react-query": "^5.66.0",
     "clsx": "^2.1.1",
