@@ -4,7 +4,7 @@ import type { PublicUser } from '@recess/shared';
 export const API_URL = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? '';
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public code?: string) {
     super(message);
   }
 }
@@ -31,7 +31,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   } catch {
     throw new ApiError(503, 'RECESS is waking up. Give it a minute and try again.');
   }
-  if (!res.ok) throw new ApiError(res.status, (data as { error?: string }).error ?? `Request failed (${res.status})`);
+  if (!res.ok) throw new ApiError(res.status, (data as { error?: string }).error ?? `Request failed (${res.status})`, (data as { code?: string }).code);
   return data as T;
 }
 
@@ -39,6 +39,10 @@ export interface AuthUser extends PublicUser {
   email: string | null;
   hasPassword: boolean;
   googleLinked: boolean;
+  role: 'player' | 'moderator' | 'admin';
+  twoStep: boolean;
+  suspension: { until: string; permanent: boolean; reason: string } | null;
+  mutedUntil: string | null;
 }
 
 export interface MatchSummary {
@@ -50,6 +54,8 @@ export interface MatchSummary {
   result: 'win' | 'loss' | 'draw';
   score: number;
   xp: number;
+  /** Can be watched again (only by the people who played). */
+  replay?: boolean;
   /** Names of any bots at the table. */
   bots?: string[];
   players: { userId: string; name: string; username: string; avatar: string; result: string; score: number }[];

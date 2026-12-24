@@ -9,6 +9,7 @@ import { useClaimDaily, useWallet } from '@/lib/economy';
 import { play } from '@/lib/sound';
 import { GameCover } from '@/components/GameCover';
 import { CreateRoomModal, JoinRoomModal, QuickPlayModal } from '@/components/PlayActions';
+import { RouletteModal } from '@/components/Roulette';
 import { timeAgo, useDashboard, useFriends, useGames } from '@/lib/queries';
 import { useMe } from '@/stores/auth';
 import { useRoom } from '@/stores/room';
@@ -22,7 +23,7 @@ export default function Home() {
   const { data: me } = useMe();
   const { data: dash, isLoading } = useDashboard();
   const { data: games } = useGames();
-  const [modal, setModal] = useState<'quick' | 'create' | 'join' | null>(null);
+  const [modal, setModal] = useState<'quick' | 'create' | 'join' | 'spin' | null>(null);
   const [createFor, setCreateFor] = useState<string | undefined>();
   const queue = useRoom((s) => s.queue);
   if (!me) return null;
@@ -54,6 +55,9 @@ export default function Home() {
         <ActionTile title="Quick play" body={queue ? 'Searching for an opponent…' : 'Get paired with the next free player.'} onClick={() => setModal('quick')} primary />
         <ActionTile title="Create a room" body="Pick a game, set the rules, share the code." onClick={() => { setCreateFor(undefined); setModal('create'); }} />
         <ActionTile title="Join a room" body="Got a code from a friend? Pop it in." onClick={() => setModal('join')} />
+        <p className="sm:col-span-3">
+          Can’t agree on a game? <button onClick={() => setModal('spin')} className="font-semibold underline decoration-2 underline-offset-4">Let us pick for you</button>
+        </p>
       </section>
 
       <div className="grid gap-10 lg:grid-cols-[1fr_20rem]">
@@ -167,6 +171,7 @@ export default function Home() {
 
       <QuickPlayModal open={modal === 'quick'} onClose={() => setModal(null)} />
       <CreateRoomModal open={modal === 'create'} onClose={() => setModal(null)} initial={createFor} key={createFor ?? 'none'} />
+      <RouletteModal open={modal === 'spin'} onClose={() => setModal(null)} />
       <JoinRoomModal open={modal === 'join'} onClose={() => setModal(null)} />
     </div>
   );

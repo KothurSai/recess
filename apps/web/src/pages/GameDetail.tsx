@@ -4,7 +4,7 @@ import { gearFor, gearLook, getGame, ROADMAP_GAMES } from '@recess/shared';
 import { Avatar, Button, Empty } from '@/components/ui';
 import { GameCover } from '@/components/GameCover';
 import { useCreateRoom } from '@/components/PlayActions';
-import { SETTINGS } from '@/games/registry';
+import { SETTINGS } from '@/games/settings';
 import { api } from '@/lib/api';
 import { useWallet } from '@/lib/economy';
 import { Table } from '@/components/Gear';

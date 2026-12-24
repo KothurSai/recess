@@ -17,6 +17,7 @@ const Icon = {
   games: <path d="M4 6h7v7H4zM13 6h7v7h-7zM4 15h7v5H4zM13 15h7v5h-7z" />,
   trophy: <path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8" />,
   friends: <path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 5.5a3 3 0 0 1 0 5.6M18 14c2 .8 3 3 3 6" />,
+  desk: <path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6zM9 12l2 2 4-4" />,
   shop: <path d="M4 9h16l-1.5 11h-13zM4 9l2-5h12l2 5M9 13v3M15 13v3M4 9c0 1.5 1.3 2.5 2.7 2.5S9.3 10.5 9.3 9c0 1.5 1.2 2.5 2.7 2.5S14.7 10.5 14.7 9c0 1.5 1.3 2.5 2.6 2.5S20 10.5 20 9" />,
 };
 
@@ -49,6 +50,8 @@ export function Layout() {
   const focus = inRoom && snap?.status === 'playing';
   const activeCode = snap && snap.status !== 'lobby' && !inRoom ? snap.code : null;
   const visible = links.filter((l) => !l.auth || user);
+  // Staff reach the desk from the margin on a computer, and from Settings on a phone.
+  const rail = user && user.role !== 'player' ? [...visible, { to: '/mod', label: 'Desk', icon: Icon.desk }] : visible;
   const { data: wallet } = useWallet();
 
   return (
@@ -65,7 +68,7 @@ export function Layout() {
           </svg>
         </Link>
         <nav className="mt-8 flex flex-1 flex-col gap-2" aria-label="Main">
-          {visible.map((l) => (
+          {rail.map((l) => (
             <NavLink
               key={l.to}
               to={l.to}

@@ -114,7 +114,7 @@ export function OMark({ className }: { className?: string }) {
   );
 }
 
-export const TEAM_LABEL = ['Team Chalk', 'Team Duster'] as const;
+export { TEAM_NAMES as TEAM_LABEL } from '@recess/shared';
 export const SEAT_COLORS = ['bg-c-blue', 'bg-c-red', 'bg-c-green', 'bg-c-orange'];
 export const SEAT_TEXT = ['text-c-blue', 'text-c-red', 'text-c-green', 'text-c-orange'];
 export const SEAT_STROKE = ['var(--c-blue)', 'var(--c-red)', 'var(--c-green)', 'var(--c-orange)'];

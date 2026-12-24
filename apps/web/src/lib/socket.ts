@@ -1,10 +1,14 @@
 import { io, type Socket } from 'socket.io-client';
+import { create } from 'zustand';
 import type { Ack, ClientEvent, ClientPayload, ServerToClient } from '@recess/shared';
 import { API_URL } from './api';
 
 type ClientSocket = Socket<ServerToClient, Record<string, (...a: unknown[]) => void>>;
 
 let socket: ClientSocket | null = null;
+
+/** Goes up whenever the socket is thrown away, so its owner opens a new one (same player, new sign-in). */
+export const useSocketEpoch = create(() => ({ n: 0 }));
 
 /** Single shared socket, created after sign-in (the session cookie authenticates it). */
 export function getSocket(): ClientSocket {
@@ -31,6 +35,7 @@ export function connectSocket() {
 export function disconnectSocket() {
   socket?.disconnect();
   socket = null;
+  useSocketEpoch.setState((s) => ({ n: s.n + 1 }));
 }
 
 /** Resolves true once connected, or false after `ms`. Polls, because RealtimeBridge clears all socket listeners. */

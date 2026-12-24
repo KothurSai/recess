@@ -2,7 +2,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import clsx from 'clsx';
-import { REACTIONS, SERVER_RESTARTING, STAKE_OPTIONS, getGame, listGameMeta, roomCodeSchema, shopItem, type RoomPlayer, type RoomSnapshot } from '@recess/shared';
+import { REACTIONS, SERVER_RESTARTING, STAKE_OPTIONS, getGame, hasReplay, listGameMeta, roomCodeSchema, shopItem, type RoomPlayer, type RoomSnapshot } from '@recess/shared';
 import { BotBadge, Avatar, Button, Empty, Input, Modal, PlayerName, Spinner } from '@/components/ui';
 import { Table, gearOf } from '@/components/Gear';
 import { VersusIntro } from '@/components/VersusIntro';
@@ -545,6 +545,7 @@ function Results({ snap, me, isHost }: { snap: RoomSnapshot; me: string; isHost:
           </Button>
         )}
         {isHost && <Button size="lg" variant="secondary" onClick={() => void emit('room:lobby')}>Change game or settings</Button>}
+        {participant && snap.matchId && hasReplay(snap.gameId) && <Link to={`/replay/${snap.matchId}`} className="font-semibold underline decoration-2 underline-offset-4">Watch the replay</Link>}
         <span className="text-sm text-ink-2">
           {eligible.length > 1 ? `${snap.rematchVotes.length}/${eligible.length} want a rematch` : bots ? 'Bots are always up for another.' : ''}
         </span>

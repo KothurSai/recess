@@ -43,6 +43,13 @@ export const GAME_MODULES: Record<string, AnyGameModule> = Object.fromEntries(
 
 export const getGame = (id: string): AnyGameModule | undefined => GAME_MODULES[id];
 
+/**
+ * Games with no replay: real-time ones and typing races change many times a second, drawings are
+ * large, and answers in Truth or Dare and Would You Rather are nobody else's business.
+ */
+const NO_REPLAY = new Set(['guess-the-drawing', 'type-racer', 'typing-test', 'truth-or-dare', 'would-you-rather']);
+export const hasReplay = (gameId: string) => !!getGame(gameId) && !NO_REPLAY.has(gameId) && !getGame(gameId)!.meta.realtime;
+
 export interface RoadmapGame {
   id: string;
   name: string;

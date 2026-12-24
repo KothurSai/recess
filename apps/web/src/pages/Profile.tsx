@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { getGame, masteryFor } from '@recess/shared';
 import { Avatar, PlayerName, Button, Empty, Spinner } from '@/components/ui';
+import { ChallengeModal } from '@/components/Challenge';
 import { ReportModal } from './Room';
 import { api, ApiError, type MatchSummary } from '@/lib/api';
 import { timeAgo, useProfile } from '@/lib/queries';
@@ -17,6 +18,7 @@ export default function Profile() {
   const qc = useQueryClient();
   const toast = useUi((s) => s.toast);
   const [reportOpen, setReportOpen] = useState(false);
+  const [challenge, setChallenge] = useState(false);
   const [more, setMore] = useState<MatchSummary[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
 
@@ -55,6 +57,7 @@ export default function Profile() {
           {canSocial && !p.isFriend && (
             <Button onClick={() => void call(() => api('/api/friends/requests', { body: { username: p.user.username } }), 'Friend request sent')}>Add friend</Button>
           )}
+          {canSocial && p.isFriend && <Button variant="highlight" onClick={() => setChallenge(true)}>Challenge</Button>}
           {canSocial && p.isFriend && <span className="inline-flex h-11 items-center rounded-xl bg-good/15 px-4 font-semibold text-good">Friends</span>}
           {me && !p.isMe && (
             <details className="relative">
@@ -174,6 +177,7 @@ export default function Profile() {
                     </Link>
                   ))}
                 </div>
+                {m.replay && p.isMe && <Link to={`/replay/${m.id}`} className="text-sm font-semibold underline decoration-2 underline-offset-4">Replay</Link>}
                 <span className="w-24 text-right text-sm text-ink-3">{timeAgo(m.endedAt)}</span>
                 {m.xp > 0 && p.isMe && <span className="text-sm font-semibold text-ink-2">+{m.xp} XP</span>}
               </li>
@@ -197,6 +201,7 @@ export default function Profile() {
           </Button>
         )}
       </section>
+      <ChallengeModal friend={challenge ? p.user : null} onClose={() => setChallenge(false)} />
       <ReportModal player={reportOpen ? { id: p.user.id, displayName: p.user.displayName } : null} onClose={() => setReportOpen(false)} />
     </div>
   );

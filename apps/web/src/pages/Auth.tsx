@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { AVATARS } from '@recess/shared';
 import { Button, Field, Input, Logo } from '@/components/ui';
 import { AgeConfirm, AvatarPicker, GuestForm } from '@/components/GuestForm';
-import { API_URL, api } from '@/lib/api';
+import { API_URL, ApiError, api } from '@/lib/api';
 import { useAuthActions, useMe } from '@/stores/auth';
 
 type Mode = 'login' | 'register' | 'forgot' | 'reset';
@@ -18,6 +18,7 @@ export default function Auth({ mode }: { mode: Mode }) {
   const navigate = useNavigate();
   const { data: user } = useMe();
   const done = () => navigate(next, { replace: true });
+  const needsCode = params.get('step') === 'code';
   useEffect(() => {
     // Signed-in (non-guest) users don't need these pages; guests can still upgrade.
     if (user && !user.isGuest && (mode === 'login' || mode === 'register')) navigate(next, { replace: true });
@@ -36,7 +37,7 @@ export default function Auth({ mode }: { mode: Mode }) {
         <div className="rounded-3xl border-2 border-ink/15 bg-paper-2 p-6 shadow-ink sm:p-8">
           <Link to="/" className="mb-6 inline-block lg:hidden" aria-label="RECESS home"><Logo /></Link>
           {params.get('error') === 'oauth' && <p className="mb-4 rounded-xl bg-bad/10 px-3 py-2 text-sm text-bad">Google sign-in didn’t go through. Try again or use your email.</p>}
-          {mode === 'login' && <Login onDone={done} next={next} />}
+          {mode === 'login' && (needsCode ? <CodeStep onDone={done} /> : <Login onDone={done} next={next} />)}
           {mode === 'register' && <Register onDone={done} next={next} />}
           {mode === 'forgot' && <Forgot />}
           {mode === 'reset' && <Reset token={params.get('token') ?? ''} onDone={() => navigate('/home', { replace: true })} />}
@@ -64,6 +65,7 @@ function GoogleButton() {
 
 function Login({ onDone, next }: { onDone(): void; next: string }) {
   const { login } = useAuthActions();
+  const navigate = useNavigate();
   const [tab, setTab] = useState<'account' | 'guest'>('account');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -93,8 +95,8 @@ function Login({ onDone, next }: { onDone(): void; next: string }) {
               setBusy(true);
               setError(null);
               try {
-                await login(identifier, password);
-                onDone();
+                if (await login(identifier, password)) onDone();
+                else navigate(`/login?step=code&next=${encodeURIComponent(next)}`, { replace: true });
               } catch (err) {
                 setError((err as Error).message);
               } finally {
@@ -116,6 +118,56 @@ function Login({ onDone, next }: { onDone(): void; next: string }) {
         </>
       )}
     </div>
+  );
+}
+
+/** Second step: a code from the player's authenticator app, or one of their recovery codes. */
+function CodeStep({ onDone }: { onDone(): void }) {
+  const { secondStep } = useAuthActions();
+  const [code, setCode] = useState('');
+  const [recovery, setRecovery] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [expired, setExpired] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (expired)
+    return (
+      <div className="space-y-4">
+        <h1 className="font-display text-3xl font-extrabold">Start again</h1>
+        <p>{error}</p>
+        <Link to="/login" className="inline-flex h-11 items-center rounded-xl bg-ink px-5 font-semibold text-paper">Sign in</Link>
+      </div>
+    );
+  return (
+    <form
+      className="space-y-5"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError(null);
+        try {
+          await secondStep(code);
+          onDone();
+        } catch (err) {
+          setError((err as Error).message);
+          setExpired(err instanceof ApiError && err.code === 'ticket');
+          setCode('');
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <h1 className="font-display text-3xl font-extrabold">{recovery ? 'Use a recovery code' : 'Enter your code'}</h1>
+      <Field label={recovery ? 'Recovery code' : '6-digit code'} hint={recovery ? 'One of the eight codes you saved. Each works once.' : 'Open your authenticator app and find RECESS.'} error={error}>
+        {(id) => (
+          <Input id={id} key={String(recovery)} value={code} onChange={(e) => setCode(recovery ? e.target.value : e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode={recovery ? 'text' : 'numeric'} autoComplete="one-time-code" autoFocus required maxLength={20} invalid={!!error} className="!h-14 text-center font-display !text-2xl font-bold tracking-[0.2em]" />
+        )}
+      </Field>
+      <Button type="submit" size="lg" className="w-full" loading={busy} disabled={code.length < 6}>Sign in</Button>
+      <div className="flex justify-between text-sm">
+        <button type="button" className="font-semibold underline decoration-2 underline-offset-4" onClick={() => { setRecovery(!recovery); setCode(''); setError(null); }}>{recovery ? 'Use my app instead' : 'Lost your phone?'}</button>
+        <Link to="/login" className="font-semibold underline decoration-2 underline-offset-4">Back</Link>
+      </div>
+    </form>
   );
 }
 
@@ -210,6 +262,7 @@ function Forgot() {
 
 function Reset({ token, onDone }: { token: string; onDone(): void }) {
   const { setUser } = useAuthActions();
+  const navigate = useNavigate();
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -221,7 +274,8 @@ function Reset({ token, onDone }: { token: string; onDone(): void }) {
         e.preventDefault();
         setBusy(true);
         try {
-          const r = await api<{ user: never }>('/api/auth/reset', { body: { token, password } });
+          const r = await api<{ user: never; twoStep?: true }>('/api/auth/reset', { body: { token, password } });
+          if (r.twoStep) return navigate('/login?step=code', { replace: true });
           setUser(r.user);
           onDone();
         } catch (err) {

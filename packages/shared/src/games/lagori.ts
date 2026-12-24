@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { assertGame, type GameModule, type PlayerRef } from '../engine.js';
+import { assertGame, TEAM_NAMES, type GameModule, type PlayerRef } from '../engine.js';
 import { TICK_MS, dtOf, inputSchema, normDir, touching } from '../arena.js';
 import { gaussian } from '../physics.js';
 import { parseWith } from './util.js';
@@ -255,7 +255,7 @@ export const lagori: GameModule<LagoriState, LagoriAction, LagoriConfig> = {
       if (s.teams[t].every((p) => s.left.includes(p))) return { winners: s.teams[(1 - t) as 0 | 1], draw: false, scores, summary: 'Opponents left the field' };
     if (a === b) return { winners: [], draw: true, scores, summary: `Level at ${a}–${b}` };
     const w = a > b ? 0 : 1;
-    return { winners: s.teams[w], draw: false, scores, summary: `${w === 0 ? 'Blue' : 'Orange'} team wins ${Math.max(a, b)}–${Math.min(a, b)}` };
+    return { winners: s.teams[w], draw: false, scores, summary: `${TEAM_NAMES[w]} wins ${Math.max(a, b)}–${Math.min(a, b)}` };
   },
 };
 

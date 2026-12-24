@@ -102,7 +102,7 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
           if (r.levelUp) emitTo(r.userId, 'notify', { kind: 'level-up', title: `Level ${r.levelUp}!`, body: `+${r.xp} XP this match` });
           for (const c of r.challenges) emitTo(r.userId, 'notify', { kind: 'info', title: 'Daily challenge complete', body: c });
         }
-        if (rec.frames && cfg.REPLAY_DAYS > 0) await saveReplay(db, matchId, rec.frames).catch((e: Error) => log.warn({ err: e.message }, 'replay not saved'));
+        if (rec.replay && cfg.REPLAY_DAYS > 0) await saveReplay(db, matchId, { ...rec.replay, winners: rec.outcome.winners }).catch((e: Error) => log.warn({ err: e.message }, 'replay not saved'));
         return matchId;
       },
       async onSpam(userId) {

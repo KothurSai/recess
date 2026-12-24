@@ -13,9 +13,9 @@ export function useCreateRoom() {
   const [busy, setBusy] = useState(false);
   return {
     busy,
-    async create(gameId: string, isPrivate = true) {
+    async create(gameId: string, isPrivate = true, config?: Record<string, unknown>) {
       setBusy(true);
-      const r = await emit<{ code: string }>('room:create', { gameId, isPrivate });
+      const r = await emit<{ code: string }>('room:create', { gameId, isPrivate, ...(config ? { config } : {}) });
       setBusy(false);
       if (r.ok) navigate(`/r/${r.data!.code}`);
       else toast({ title: r.error, tone: 'bad' });

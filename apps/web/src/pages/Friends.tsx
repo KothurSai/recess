@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PublicUser } from '@recess/shared';
 import { Avatar, Button, Empty, Input, PageHeader, Spinner } from '@/components/ui';
+import { ChallengeModal } from '@/components/Challenge';
 import { api } from '@/lib/api';
 import { timeAgo, useFriends } from '@/lib/queries';
 import { useMe } from '@/stores/auth';
@@ -29,6 +30,7 @@ function FriendsInner() {
   const { data: recent } = useQuery({ queryKey: ['friends', 'recent'], queryFn: () => api<{ opponents: (PublicUser & { lastPlayed: string; isFriend: boolean })[] }>('/api/me/recent-opponents') });
   const { data: blocked } = useQuery({ queryKey: ['friends', 'blocks'], queryFn: () => api<{ blocked: PublicUser[] }>('/api/blocks') });
 
+  const [rival, setRival] = useState<{ id: string; displayName: string } | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ['friends'] });
   const call = async (fn: () => Promise<unknown>, ok?: string) => {
     try {
@@ -43,6 +45,7 @@ function FriendsInner() {
 
   return (
     <div className="grid gap-10 lg:grid-cols-[1fr_22rem]">
+      <ChallengeModal friend={rival} onClose={() => setRival(null)} />
       <div className="space-y-10">
         <PageHeader title="Friends" />
         {!!reqs?.incoming.length && (
@@ -76,6 +79,7 @@ function FriendsInner() {
                     <span className="block truncate font-semibold">{f.displayName}</span>
                     <span className="block text-sm text-ink-3">{f.online ? (f.roomCode ? `In room ${f.roomCode}` : 'Online') : 'Offline'}, level {f.level}</span>
                   </Link>
+                  {f.online && !f.roomCode && <Button size="sm" variant="secondary" onClick={() => setRival(f)}>Challenge</Button>}
                   {f.roomCode && <Link to={`/r/${f.roomCode}`} className="rounded-xl bg-hi px-3 py-1.5 text-sm font-bold text-hi-ink">Join</Link>}
                 </li>
               ))}

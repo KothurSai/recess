@@ -69,6 +69,19 @@ export interface RoomSnapshot {
   matchId: string | null;
 }
 
+/** One finished match, move by move, as someone watching would have seen it. */
+export interface Replay {
+  gameId: string;
+  summary: string;
+  endedAt: string;
+  /** Who won, by seat id. */
+  winners: string[];
+  seats: { id: string; name: string; username: string | null; avatar: string; team: 0 | 1 | null; bot: boolean }[];
+  /** `a`: whose turn it was; `v`: the board. */
+  frames: { a: string[]; v: unknown }[];
+  shareToken?: string | null;
+}
+
 export interface ChatMessage { id: string; from: string; name: string; text: string; at: number }
 
 /** Client → server events with payload schemas (validated server-side). */

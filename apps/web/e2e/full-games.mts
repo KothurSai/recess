@@ -7,7 +7,7 @@ import { mkdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { chromium } from '@playwright/test';
 import { io } from 'socket.io-client';
-import { BOT_BRAINS, GAME_MODULES, consult, newSeat, seededRng, type RoomSnapshot } from '@recess/shared';
+import { BOT_BRAINS, GAME_MODULES, consult, hasReplay, newSeat, seededRng, type RoomSnapshot } from '@recess/shared';
 import { botWords } from '../../server/src/lib/dictionary.js';
 
 const base = process.env.E2E_BASE_URL ?? 'http://localhost:5173';
@@ -68,9 +68,24 @@ async function playOne(id: string, n: number) {
   const reward = shown && (await page.getByText(/coins · \+\d+ XP/).first().waitFor({ timeout: 8000 }).then(() => true, () => false));
   await sleep(1200);
   await page.screenshot({ path: `${shots}/full-${id}-end.png` });
+  // Then watch it again: every frame has to draw on the board without a live room behind it.
+  let replay = 'none';
+  if (shown && hasReplay(id)) {
+    const matchId = (snap as RoomSnapshot | null)!.matchId;
+    await page.goto(`${base}/replay/${matchId}`);
+    const slider = page.getByRole('slider', { name: 'Move' });
+    const last = await slider.waitFor({ timeout: 8000 }).then(async () => Number(await slider.getAttribute('max')), () => 0);
+    for (let k = 1; k <= 12 && last; k++) {
+      await slider.fill(String(Math.round((last * k) / 12)));
+      await sleep(120);
+      if (k === 6) await page.screenshot({ path: `${shots}/full-${id}-replay.png`, fullPage: true });
+    }
+    replay = last > 0 && (await page.getByText(`${last} of ${last}`).isVisible()) ? `${last} moves` : 'BROKEN';
+    sticking = Math.max(sticking, await page.evaluate(() => document.documentElement.scrollWidth - innerWidth));
+  }
   const summary = (snap as RoomSnapshot | null)?.outcome?.summary ?? '';
-  const ok = shown && reward && !errors.size && sticking <= 1;
-  console.log(`${ok ? 'PASS' : 'FAIL'} ${id.padEnd(24)} ${phone ? 'phone ' : 'laptop'} ${String(Math.round((Date.now() - t0) / 1000)).padStart(4)}s ${String(moves).padStart(4)} moves  ${summary}${refused.size ? `  refused: ${JSON.stringify([...refused])}` : ''}${errors.size ? `  ERRORS: ${[...errors].join(' | ')}` : ''}${!shown ? '  NO RESULT SCREEN' : !reward ? '  NO REWARD' : ''}${sticking > 1 ? `  overflow ${sticking}` : ''}`);
+  const ok = shown && reward && !errors.size && sticking <= 1 && replay !== 'BROKEN';
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${id.padEnd(24)} ${phone ? 'phone ' : 'laptop'} ${String(Math.round((Date.now() - t0) / 1000)).padStart(4)}s ${String(moves).padStart(4)} moves  ${summary}  [replay: ${replay}]${refused.size ? `  refused: ${JSON.stringify([...refused])}` : ''}${errors.size ? `  ERRORS: ${[...errors].join(' | ')}` : ''}${!shown ? '  NO RESULT SCREEN' : !reward ? '  NO REWARD' : ''}${sticking > 1 ? `  overflow ${sticking}` : ''}`);
   s.disconnect();
   await ctx.close();
   return ok;

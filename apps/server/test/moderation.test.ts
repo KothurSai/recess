@@ -121,9 +121,11 @@ describe('replays', () => {
     }
     const id = (await pa.waitFor((x) => !!x.matchId)).matchId!;
     await sleep(100);
-    const r = await bad.client.get<{ frames: { board: (number | null)[] }[]; players: unknown[] }>(`/api/matches/${id}/replay`);
+    const r = await bad.client.get<{ frames: { a: string[]; v: { board: (number | null)[] } }[]; seats: { name: string }[]; winners: string[] }>(`/api/matches/${id}/replay`);
     expect(r.body.frames).toHaveLength(6);
-    expect(r.body.frames.at(-1)!.board.filter((x) => x !== null)).toHaveLength(5);
+    expect(r.body.frames.at(-1)!.v.board.filter((x) => x !== null)).toHaveLength(5);
+    expect(r.body.seats).toHaveLength(2);
+    expect(r.body.winners).toHaveLength(1);
     expect((await third.client.get(`/api/matches/${id}/replay`)).status).toBe(404);
     expect((await third.client.post(`/api/matches/${id}/replay/share`, { on: true })).status).toBe(404);
     const { shareToken } = (await good.client.post<{ shareToken: string }>(`/api/matches/${id}/replay/share`, { on: true })).body;

@@ -1,5 +1,5 @@
-import { Recorder, isReplayable } from '../services/replays.js';
-import {
+import { Recorder, type Seat } from '../services/replays.js';
+import { hasReplay,
   BOT_BRAINS,
   BOT_PERSONAS,
   GameError,
@@ -58,7 +58,7 @@ export interface MatchRecord {
   /** Present when the match was played for coins. */
   stake?: { amount: number; roundKey: string } | null;
   /** What a spectator saw after each move (JSON), for replays. */
-  frames?: string[];
+  replay?: { frames: string[]; seats: Seat[] };
 }
 
 export interface RoomHooks {
@@ -838,7 +838,7 @@ export class RoomManager {
     room.rematchVotes.clear();
     room.seenActions.clear();
     room.startedAt = Date.now();
-    room.recorder = isReplayable(room.gameId) ? new Recorder() : null;
+    room.recorder = hasReplay(room.gameId) ? new Recorder() : null;
     room.bots = players.filter((m) => m.bot).map((m) => newSeat(m.user.id, Math.min(0.97, Math.max(0.03, room.botSkill + (this.rng.next() - 0.5) * 0.1))));
     this.unready(room);
     this.afterGameChange(room);
@@ -903,7 +903,7 @@ export class RoomManager {
   private afterGameChange(room: Room, broadcast = true) {
     const mod = this.mod(room);
     const outcome = room.state ? mod.outcome(room.state) : null;
-    if (room.recorder && room.state) room.recorder.add(mod.view(room.state, null));
+    if (room.recorder && room.state) room.recorder.add(mod.activePlayers(room.state), mod.view(room.state, null));
     if (outcome && room.status === 'playing') this.finish(room, outcome);
     else this.scheduleTick(room);
     this.driveBots(room);
@@ -933,7 +933,17 @@ export class RoomManager {
       ],
       outcome,
       ...(bots.length ? { bots } : {}),
-      ...(room.recorder ? { frames: room.recorder.frames } : {}),
+      ...(room.recorder
+        ? {
+            replay: {
+              frames: room.recorder.frames,
+              seats: room.participants.map((id) => {
+                const m = room.members.get(id);
+                return { id, team: m?.team ?? null, ...(m && isBot.has(id) ? { bot: { name: m.user.displayName, avatar: m.user.avatar } } : {}) };
+              }),
+            },
+          }
+        : {}),
       stake: room.roundKey ? { amount: room.stake, roundKey: room.roundKey } : null,
     };
     room.roundKey = null;

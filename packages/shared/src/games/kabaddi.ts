@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { assertGame, type GameModule, type PlayerRef } from '../engine.js';
+import { assertGame, TEAM_NAMES, type GameModule, type PlayerRef } from '../engine.js';
 import { TICK_MS, dtOf, inputSchema, step, touching, type Mover } from '../arena.js';
 import { parseWith } from './util.js';
 
@@ -249,7 +249,7 @@ export const kabaddi: GameModule<KabaddiState, KabaddiAction, KabaddiConfig> = {
     if (s.teams[1].every((p) => s.left.includes(p))) return { winners: s.teams[0], draw: false, scores, summary: 'Opponents left the court' };
     if (a === b) return { winners: [], draw: true, scores, summary: `Drawn at ${a}–${b}` };
     const w = a > b ? 0 : 1;
-    return { winners: s.teams[w], draw: false, scores, summary: `${w === 0 ? 'Left' : 'Right'} team wins ${Math.max(a, b)}–${Math.min(a, b)}` };
+    return { winners: s.teams[w], draw: false, scores, summary: `${TEAM_NAMES[w]} wins ${Math.max(a, b)}–${Math.min(a, b)}` };
   },
 };
 

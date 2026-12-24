@@ -150,6 +150,9 @@ export interface GameModule<S, A, C> {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AnyGameModule = GameModule<any, any, any>;
 
+/** The two sides, named the same on every board and in every result. */
+export const TEAM_NAMES = ['Team Chalk', 'Team Duster'] as const;
+
 export const deepClone = <T>(v: T): T => structuredClone(v);
 
 /** Normalise free text answers for comparison (case/space/diacritics insensitive). */

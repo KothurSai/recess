@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { assertGame, normalizeText, type GameModule, type PlayerRef } from '../engine.js';
+import { assertGame, normalizeText, TEAM_NAMES, type GameModule, type PlayerRef } from '../engine.js';
 import { parseWith } from './util.js';
 
 /**
@@ -161,7 +161,7 @@ export const antakshari: GameModule<AntakshariState, AntakshariAction, Antakshar
     const stats = Object.fromEntries(Object.keys(s.names).map((p) => [p, { songs: s.log.filter((e) => e.accepted && e.singer === p).length }]));
     if (a === b) return { winners: [], draw: true, scores, summary: `Teams tied on ${a}`, stats };
     const w = a > b ? 0 : 1;
-    return { winners: s.teams[w], draw: false, scores, summary: `Team ${w === 0 ? 'Sur' : 'Taal'} wins ${Math.max(a, b)}–${Math.min(a, b)}`, stats };
+    return { winners: s.teams[w], draw: false, scores, summary: `${TEAM_NAMES[w]} wins ${Math.max(a, b)}–${Math.min(a, b)}`, stats };
   },
 };
 

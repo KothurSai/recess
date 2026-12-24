@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Field, Input, Modal, PageHeader, Segmented, Toggle } from '@/components/ui';
+import { Button, Field, Input, PageHeader, Segmented, Toggle } from '@/components/ui';
+import { DeleteAccount, Devices, ExportData, TwoStep } from '@/components/AccountSecurity';
+import { NameField } from '@/components/NameField';
 import { AvatarPicker } from '@/components/GuestForm';
 import { api, type AuthUser } from '@/lib/api';
 import { useAuthActions, useMe } from '@/stores/auth';
@@ -9,7 +11,6 @@ import { useUi, type Theme } from '@/stores/ui';
 
 interface ServerSettings { theme: Theme; sound: boolean; allowFriendRequests: boolean; showOnline: boolean }
 
-import { NameField } from '@/components/NameField';
 export default function Settings() {
   const { data: me } = useMe();
   const qc = useQueryClient();
@@ -23,7 +24,6 @@ export default function Settings() {
   const [saving, setSaving] = useState(false);
   const [pw, setPw] = useState({ current: '', password: '' });
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     if (!me) return;
@@ -124,7 +124,9 @@ export default function Settings() {
                 try {
                   await api('/api/auth/password', { body: me.hasPassword ? pw : { password: pw.password } });
                   setPw({ current: '', password: '' });
-                  ui.toast({ title: 'Password updated', tone: 'good' });
+                  ui.toast({ title: 'Password updated', body: 'Your other devices have been signed out.', tone: 'good' });
+                  void qc.invalidateQueries({ queryKey: ['sessions'] });
+                  void qc.invalidateQueries({ queryKey: ['me'] });
                 } catch (err) {
                   ui.toast({ title: (err as Error).message, tone: 'bad' });
                 }
@@ -137,7 +139,11 @@ export default function Settings() {
             </form>
           </>
         )}
+        {!me.isGuest && <TwoStep me={me} />}
+        <Devices />
         <div className="flex flex-wrap gap-3">
+          {me.role !== 'player' && <Link to="/mod" className="inline-flex h-11 items-center rounded-xl border-2 border-ink/80 px-5 font-semibold">Moderation desk</Link>}
+          <ExportData />
           <Button
             variant="secondary"
             onClick={async () => {
@@ -151,29 +157,7 @@ export default function Settings() {
         </div>
       </section>
 
-      <Modal open={deleteOpen} onClose={() => setDeleteOpen(false)} title="Delete your account?">
-        <p className="text-ink-2">This permanently removes your profile, friends, statistics, achievements and match history. It can’t be undone.</p>
-        <div className="mt-6 flex justify-end gap-2">
-          <Button variant="secondary" onClick={() => setDeleteOpen(false)}>Keep my account</Button>
-          <Button
-            variant="danger"
-            loading={deleting}
-            onClick={async () => {
-              setDeleting(true);
-              try {
-                await api('/api/me', { method: 'DELETE' });
-                await logout().catch(() => undefined);
-                navigate('/');
-              } catch (err) {
-                ui.toast({ title: (err as Error).message, tone: 'bad' });
-                setDeleting(false);
-              }
-            }}
-          >
-            Delete permanently
-          </Button>
-        </div>
-      </Modal>
+      <DeleteAccount open={deleteOpen} onClose={() => setDeleteOpen(false)} />
     </div>
   );
 }

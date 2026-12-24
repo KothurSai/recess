@@ -19,6 +19,9 @@ const Friends = lazy(() => import('./pages/Friends'));
 const Shop = lazy(() => import('./pages/Shop'));
 const Settings = lazy(() => import('./pages/Settings'));
 const NotFound = lazy(() => import('./pages/NotFound'));
+const Moderation = lazy(() => import('./pages/Moderation'));
+const Suspended = lazy(() => import('./pages/Suspended'));
+const Replay = lazy(() => import('./pages/Replay'));
 const Legal = lazy(() => import('./pages/Legal'));
 
 export function PageLoader() {
@@ -39,6 +42,14 @@ function RequireUser({ children }: { children: ReactNode }) {
 
 export function App() {
   const { data: user, isLoading } = useMe();
+  const { pathname } = useLocation();
+  if (user?.suspension && pathname !== '/legal')
+    return (
+      <>
+        <Toaster />
+        <Suspense fallback={<PageLoader />}><Suspended me={user} /></Suspense>
+      </>
+    );
   return (
     <>
       <RealtimeBridge />
@@ -60,6 +71,9 @@ export function App() {
             <Route path="/shop" element={<Shop />} />
             <Route path="/friends" element={<RequireUser><Friends /></RequireUser>} />
             <Route path="/settings" element={<RequireUser><Settings /></RequireUser>} />
+            <Route path="/mod" element={<RequireUser>{user?.role === 'player' ? <NotFound /> : <Moderation />}</RequireUser>} />
+            <Route path="/replay/:id" element={<RequireUser><Replay /></RequireUser>} />
+            <Route path="/shared/:token" element={<Replay />} />
             <Route path="/legal" element={<Legal />} />
             <Route path="*" element={<NotFound />} />
           </Route>

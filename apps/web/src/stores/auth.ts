@@ -23,8 +23,15 @@ export function useAuthActions() {
       return r.user;
     },
     async login(identifier: string, password: string) {
-      const r = await api<{ user: AuthUser }>('/api/auth/login', { body: { identifier, password } });
+      const r = await api<{ user: AuthUser } | { twoStep: true }>('/api/auth/login', { body: { identifier, password } });
+      if ('twoStep' in r) return null; // the password was right; a code is still needed
       disconnectSocket(); // re-authenticate the socket with the new cookie
+      setUser(r.user);
+      return r.user;
+    },
+    async secondStep(code: string) {
+      const r = await api<{ user: AuthUser }>('/api/auth/two-step', { body: { code } });
+      disconnectSocket();
       setUser(r.user);
       return r.user;
     },

@@ -2,10 +2,11 @@ import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { getGame } from '@recess/shared';
-import { connectSocket, emit } from '@/lib/socket';
+import { connectSocket, emit, getSocket, useSocketEpoch } from '@/lib/socket';
 import { play } from '@/lib/sound';
 import { setCachedBalance } from '@/lib/economy';
-import { useMe } from '@/stores/auth';
+import { meKey, useMe } from '@/stores/auth';
+import type { AuthUser } from '@/lib/api';
 import { useRoom } from '@/stores/room';
 import { useUi } from '@/stores/ui';
 
@@ -14,9 +15,10 @@ export function RealtimeBridge() {
   const { data: user } = useMe();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const epoch = useSocketEpoch((s) => s.n);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || user.suspension) return;
     const s = connectSocket();
     const room = useRoom.getState();
     const toast = useUi.getState().toast;
@@ -27,9 +29,21 @@ export function RealtimeBridge() {
       const res = await emit<{ code: string | null; chat?: [] }>('room:sync');
       if (res.ok && res.data?.chat) useRoom.getState().setChat(res.data.chat);
     };
-    const onDisconnect = () => useRoom.getState().setConnected(false);
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const onDisconnect = (why: string) => {
+      useRoom.getState().setConnected(false);
+      if (why !== 'io server disconnect') return;
+      // The server ended this sign-in (signed out elsewhere, suspended…) or replaced it. Find out which.
+      retry = setTimeout(async () => {
+        await qc.refetchQueries({ queryKey: meKey });
+        const me = qc.getQueryData<AuthUser | null>(meKey);
+        if (me && !me.suspension && getSocket() === s) s.connect();
+        else if (!me) useRoom.getState().clear();
+      }, 400);
+    };
     const onConnectError = (e: Error) => {
-      if (e.message === 'unauthorized') qc.invalidateQueries({ queryKey: ['me'] });
+      if (e.message === 'unauthorized' || e.message === 'suspended') void qc.invalidateQueries({ queryKey: ['me'] });
+      if (e.message === 'too many connections') toast({ title: 'RECESS is open in too many tabs', body: 'Close a few and reload this one.', tone: 'bad' });
     };
 
     s.on('connect', onConnect);
@@ -73,9 +87,10 @@ export function RealtimeBridge() {
     if (s.connected) void onConnect();
 
     return () => {
+      clearTimeout(retry);
       s.removeAllListeners();
     };
-  }, [user?.id, navigate, qc]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [user?.id, !!user?.suspension, epoch, navigate, qc]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Refresh stats/history after a match finishes.
   const matchId = useRoom((s) => s.snap?.matchId);

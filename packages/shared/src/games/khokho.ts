@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { assertGame, type GameModule, type PlayerRef } from '../engine.js';
+import { assertGame, TEAM_NAMES, type GameModule, type PlayerRef } from '../engine.js';
 import { TICK_MS, dtOf, inputSchema, normDir, touching } from '../arena.js';
 import { parseWith } from './util.js';
 
@@ -258,11 +258,11 @@ export const khoKho: GameModule<KhoKhoState, KhoKhoAction, KhoKhoConfig> = {
     const [ta, tb] = s.chaseMs ?? [0, 0];
     if (a === b && a > 0 && Math.abs(ta - tb) >= 100) {
       const f = ta < tb ? 0 : 1;
-      return { winners: s.teams[f], draw: false, scores, summary: `${f === 0 ? 'Blue' : 'Orange'} team wins: level on ${a} tag${a === 1 ? '' : 's'}, but ${(Math.abs(ta - tb) / 1000).toFixed(1)}s faster` };
+      return { winners: s.teams[f], draw: false, scores, summary: `${TEAM_NAMES[f]} wins: level on ${a} tag${a === 1 ? '' : 's'}, but ${(Math.abs(ta - tb) / 1000).toFixed(1)}s faster` };
     }
     if (a === b) return { winners: [], draw: true, scores, summary: `Level on ${a} tags each` };
     const w = a > b ? 0 : 1;
-    return { winners: s.teams[w], draw: false, scores, summary: `${w === 0 ? 'Blue' : 'Orange'} team wins on tags, ${Math.max(a, b)}–${Math.min(a, b)}` };
+    return { winners: s.teams[w], draw: false, scores, summary: `${TEAM_NAMES[w]} wins on tags, ${Math.max(a, b)}–${Math.min(a, b)}` };
   },
 };
 
