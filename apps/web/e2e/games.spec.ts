@@ -177,8 +177,13 @@ test('truth or dare: choose, perform, judge', async ({ browser }) => {
   const ps = await start(browser, 'truth-or-dare');
   const p = await whoever(ps, (x) => x.getByRole('button', { name: 'Truth', exact: true }));
   await p.getByRole('button', { name: 'Truth', exact: true }).click();
-  await p.getByRole('button', { name: 'I did it' }).click();
+  // The other player makes up the question.
   const judge = ps.find((x) => x !== p)!;
+  await expect(p.getByText(/is writing yours/)).toBeVisible();
+  await judge.getByLabel(/picked truth/).fill('Whose tiffin did you finish?');
+  await judge.getByRole('button', { name: 'Ask it' }).click();
+  await expect(p.getByText('Whose tiffin did you finish?')).toBeVisible();
+  await p.getByRole('button', { name: 'I did it' }).click();
   await shot(judge, 'truth-or-dare');
   await judge.getByRole('button', { name: /Yes/ }).click();
   await expect(p.getByText(/nailed the truth|Truth or dare\?|is choosing/).first()).toBeVisible();
@@ -405,10 +410,10 @@ test('shop: collect the daily reward, buy and equip a frame that others can see'
   await a.goto('/shop');
   await expect(a.getByRole('heading', { name: 'The Tuck Shop' })).toBeVisible();
   await a.getByRole('tab', { name: 'Avatar frames' }).click();
-  await a.getByRole('button', { name: /80/ }).first().click();
+  await a.getByRole('main').getByRole('button', { name: /^Buy Chalk for/ }).last().click();
   await a.getByRole('button', { name: 'Buy it' }).click();
-  await expect(a.getByText(/is yours/)).toBeVisible();
-  await a.getByRole('button', { name: 'Use it' }).first().click();
+  await expect(a.getByRole('dialog', { name: 'It’s yours!' })).toBeVisible();
+  await a.getByRole('button', { name: 'Put it on' }).click();
   await expect(a.getByText('On', { exact: true }).first()).toBeVisible();
   await shot(a, 'shop');
   await a.getByRole('tab', { name: 'Coin history' }).click();
@@ -461,9 +466,9 @@ test('game gear: buy it, see it on the board, beat or lose to a bot, find it on 
   await a.goto('/shop?game=connect-four');
   await expect(a.getByRole('heading', { name: 'Connect 4' })).toBeVisible();
   await shot(a, 'gear-shop');
-  await a.getByRole('main').getByRole('button', { name: /^\d+$/ }).first().click();
+  await a.getByRole('main').getByRole('button', { name: /^Buy Smiley Discs for/ }).last().click();
   await a.getByRole('button', { name: 'Buy it' }).click();
-  await a.getByRole('button', { name: 'Use it' }).first().click();
+  await a.getByRole('button', { name: 'Put it on' }).click();
   await expect(a.getByText('On', { exact: true }).first()).toBeVisible();
   await a.goto('/games/connect-four');
   await shot(a, 'game-page');
