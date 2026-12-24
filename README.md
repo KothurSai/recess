@@ -4,27 +4,29 @@
 
 RECESS brings back the games people played on the last page of their notebooks, at home and in the playground. Everything is real-time multiplayer: create a room, share a six-letter code, play.
 
-**31 games, all playable:**
+**32 games, all playable:**
 - **Notebook**: Hand Cricket, Name Place Animal Thing, Tic Tac Toe, Dots and Boxes, SOS, Hangman, Paper Football
 - **Board**: Snake and Ladder, Ludo, Memory Cards, Tambola, Carrom, Connect 4
 - **Word**: Word Chain, Wordle Race, Type Racer, Typing Test (solo or with friends)
-- **Party**: Rock Paper Scissors, Dumb Charades, Would You Rather, 20 Questions, Chinese Whispers, Truth or Dare (private rooms only), Antakshari, Skribbl, Sequence Memory
+- **Party**: Rock Paper Scissors, Dumb Charades, Would You Rather, 20 Questions, Chinese Whispers, Truth or Dare (private rooms only), Antakshari, Skribbl, Sequence Memory, Trump Cards
 - **Playground**: Goli (marbles), Stapoo (hopscotch), Kabaddi, Kho Kho, Lagori (real-time, keyboard or on-screen thumbstick)
 
 **Coins** (registered players): earn them by playing (more for wins and longer games, double on the featured game of the day, +50 for your first win each day), from a 7-day login calendar, daily challenges, level-ups and achievements. Spend them in the Tuck Shop on avatars, avatar frames, name colours, dice, card backs and win celebrations that everyone in the room sees. Friends can also play for coins in private rooms: everyone puts in the same stake (10–100) and the winner takes the pot. Coins can't be bought or cashed out, and nothing in the shop changes how a game plays.
 
 - One shared, server-authoritative game engine: turn-based, physics-shot and real-time games all run on the server
 - Private rooms with codes and invite links, public rooms, and Quick Play matchmaking that looks for a real opponent first
-- Bots for all 31 games: offered when nobody else is free (after 12 seconds by default), or added to a room by the host. Always labelled, always playing by the same rules, and they adjust to each player
+- Bots for all 32 games: offered when nobody else is free (after 12 seconds by default), or added to a room by the host. Always labelled, always playing by the same rules, and they adjust to each player
 - Unique player names, checked as you type
 - Guest mode (no sign-up) plus accounts with email/password and optional Google sign-in
 - Friends, invites, direct challenges, online presence, blocking and reporting
 - Replays of finished turn-based games, with an optional share link
+- Card album: every game is an illustrated collectible card; finish a game to get it, keep playing for a bronze, silver and gold edge
+- School ID card you can save or share as a picture
 - “Pick for us”: a random game and house rule for groups that can’t decide
 - Two-step sign-in, a list of signed-in devices, data download, account deletion
 - Moderation desk: reports with evidence, mutes, suspensions, appeals, unusual-pattern flags
 - XP, levels, 22 achievements, per-game mastery (five tiers), daily challenges, win streaks, match history
-- Coin economy: wallet, daily rewards, shop with 31 general items plus three pieces of gear for each game (93), one of them earned by mastering that game, friendly stakes in private rooms, full coin history
+- Coin economy: wallet, daily rewards, shop with 31 general items plus three pieces of gear for each game (96), one of them earned by mastering that game, friendly stakes in private rooms, full coin history
 - Emoji reactions, win celebrations, a “versus” opening and animated rewards
 - Installable on phones (web app manifest), strict Content-Security-Policy, Brotli compression
 - Weekly, seasonal, all-time, friends and per-game leaderboards
@@ -120,7 +122,7 @@ No secrets are committed. Integrations that need credentials (Google, SMTP) are 
 | `npm run typecheck` | Strict TypeScript across all packages |
 | `npm test` | Engine unit tests + backend integration and multiplayer tests |
 | `npm run test:e2e` | Playwright browser tests (starts the dev servers if needed) |
-| `npm run test:full -w @recess/web` | Plays all 31 games to the end in Chrome, then opens each replay |
+| `npm run test:full -w @recess/web` | Plays all 32 games to the end in Chrome, then opens each replay |
 | `npm run staff -- <username> <role>` | Make someone a moderator or admin |
 | `npm run secrets` | Check tracked files for secrets |
 | `npm run db:migrate` | Apply migrations and upsert games/achievements |
@@ -162,7 +164,7 @@ Create an OAuth client (Web application) in Google Cloud Console, add `${API_URL
 ## Project layout
 
 ```
-packages/shared/      Game engine contract, the 31 game modules, socket protocol, progression rules
+packages/shared/      Game engine contract, the 32 game modules, socket protocol, progression rules
 apps/server/
   src/rooms/          RoomManager — authoritative rooms, timers, reconnection, persistence
   src/realtime/       Socket.IO auth, validation, rate limiting, presence, matchmaking

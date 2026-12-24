@@ -46,6 +46,7 @@ This document describes the whole RECESS app: what it is, how every screen looks
 - [23. Known limits of the current version](#23-known-limits-of-the-current-version)
 - [24. Final acceptance checklist](#24-final-acceptance-checklist)
 - [25. Safety, moderation, replays and social additions (24 Dec 2026)](#25-safety-moderation-replays-and-social-additions-24-dec-2026)
+- [26. The deck: look, album, Trump Cards and ID card (0.3.0)](#26-the-deck-look-album-trump-cards-and-id-card-030)
 
 **[Part VI: appendices (source text)](#part-vi-appendices-source-text)**
 
@@ -1447,6 +1448,33 @@ For every game except the real-time ones, Skribbl, Type Racer, Typing Test, Trut
 ### 25.6 New tables and columns
 
 `users`: role, totp_secret, totp_enabled_at, totp_last_step, suspended_until, suspend_reason, muted_until. `sessions`: last_seen_at. `reports`: evidence, handled_by, handled_at. New: `recovery_codes`, `moderation_actions`, `appeals`, `risk_flags`, `match_replays`. Triggers refuse updates and direct deletes on `coin_ledger` and `moderation_actions`; deleting an account still removes its rows.
+
+## 26. The deck: look, album, Trump Cards and ID card (0.3.0)
+
+This chapter adds to the design chapters and replaces them where they differ.
+
+### 26.1 Look
+
+One idea carries the design: every game is a printed card, like a matchbox label. A card has a cream border, a flat accent colour, a background pattern by shelf (sun rays for playground, checks for board, graph paper for paper and pen, ruled lines for word, dots for party), an original flat illustration with a 6-unit ink outline on a 300×300 stage, the name in painted lettering (Shrikhand, cream with an ink edge), and a strip with players, card number and minutes. Cards lean towards the mouse and lift; with reduced motion they stay still.
+
+Type: Shrikhand for game names and big moments only; Bricolage Grotesque, set narrow (82–88 %) and tight for headings; Figtree for text; Caveat for handwritten scores. Buttons and panels have a 2 px ink edge and a solid 4 px lower edge that gives when pressed. Graph paper fades out below the head of each page. Illustrations are in `components/art/scenes.tsx`, the card in `components/GameCover.tsx`.
+
+### 26.2 Album
+
+`/album` shows all 32 cards in deck order. A card is owned once the player has any mastery points in that game, so it needs no table of its own. Edges by mastery tier: New kid plain, Regular bronze, Captain and Champion silver, Legend gold with a moving shine. Cards not owned show only a dark outline and their number. The first counted game sends `newCard` in `match:reward`, which the results screen turns into a small reveal.
+
+### 26.3 Trump Cards (`trump-cards`, party, 2–6 players)
+
+- **Deck:** one card per game with five numbers from 1 to 99: Brains, Luck, Speed, Noise, Legend (`data/cards.ts`). No two cards share a number in the same column, and every card is in the top half somewhere.
+- **Settings:** cards each 5, 8 or 10 (fewer if the deck runs short), rounds 10, 20 or 40, time to call 10, 20 or 30 s.
+- **Round:** a random leader first. The leader calls a number from their own top card. All top cards turn over for 3.8 s; the highest takes them, own card first, to the bottom of their pile, plus anything in the middle, and leads next. A tie leaves the cards in the middle. Out of time means a random call.
+- **End:** one player has cards left, or the rounds run out. The biggest pile wins; equal piles draw. A player who leaves puts their cards in the middle.
+- **Hidden:** players receive only their own top card, everyone's card counts and the last reveal. Spectators receive no top cards.
+- **Bot:** calls the number that beats most of the deck, blurred by its skill.
+
+### 26.4 ID card
+
+Home shows the player's name, avatar, level (as “Class”), XP, games, wins, streak and cards. **Share my ID card** draws a 1080×1080 picture in the browser and opens the share sheet on phones or saves the file elsewhere. Nothing is uploaded.
 
 # Part VI: appendices (source text)
 

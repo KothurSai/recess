@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0, 24 December 2026
+
+### Added
+- **A new look.** Every game is now an illustrated card, printed like the matchbox labels and trump cards of the time: 32 original pictures, painted lettering, and a background pattern for each kind of game. New landing page, Home, library, game pages, sign-in, leaderboard podium and results
+- **Card album.** Finish a game and its card joins your album. Mastery turns the edge bronze (Regular), silver (Captain) and gold (Legend). Missing cards show only their outline
+- **Trump Cards**, the 32nd game, for 2–6 players and bots, played with the RECESS deck
+- **School ID card** on Home, which you can share or save as a picture. It's drawn on your own device
+- Best cards on profiles, and a “new card” moment on the results screen
+
+### Changed
+- Buttons, panels and headings share one printed style; page lines no longer run behind text
+- Red, green and grey text and backgrounds were darkened to keep them readable
+- The preview image shown when a link is shared
+
+No database changes. The album is worked out from mastery points that already existed, so games you have played already count.
+
 ## 0.2.0, 24 December 2026
 
 ### Added
