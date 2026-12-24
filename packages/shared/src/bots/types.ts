@@ -48,8 +48,18 @@ export interface BotBrain {
 /** Bell-ish noise, roughly -1..1. */
 export const noise = (rng: Rng) => rng.next() + rng.next() + rng.next() - 1.5;
 export const chance = (rng: Rng, p: number) => rng.next() < p;
-/** A thinking pause around `base` ms. */
-export const think = (rng: Rng, base = 1100) => Math.round(base * (0.65 + rng.next() * 0.9));
+/**
+ * A thinking pause around `base` ms, spread the way people's are: mostly near the middle, now and
+ * then a snap decision, now and then a long hesitation. Quick reflexes (under 700 ms) only vary a little.
+ */
+export function think(rng: Rng, base = 1100): number {
+  if (base < 700) return Math.round(base * (0.7 + rng.next() * 0.8));
+  const mood = rng.next();
+  if (mood < 0.1) return Math.round(Math.max(550, base * (0.4 + rng.next() * 0.25)));
+  const wander = Math.exp(noise(rng) * 0.42);
+  const ponder = mood > 0.88 ? 900 + rng.next() * Math.min(3200, base * 1.6) : 0;
+  return Math.round(base * 1.15 * wander + ponder);
+}
 
 /** Pick the best-scoring option after blurring the scores; weaker bots blur more. */
 export function pickBest<T>(rng: Rng, options: readonly { a: T; s: number }[], skill: number, spread: number): T {

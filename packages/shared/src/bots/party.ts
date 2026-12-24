@@ -261,13 +261,17 @@ export const truthOrDareBot: BotBrain = {
     const t = v.turn;
     if (!t) return null;
     if (v.phase === 'judge') return t.player !== id && !(id in t.judges) ? `j${v.history.length}` : null;
+    // Bots are never picked to ask, but a brain standing in for a person (tests) can be.
+    if (v.phase === 'write') return t.asker === id ? `w${v.history.length}` : null;
     return t.player === id ? `${v.phase}${v.history.length}` : null;
   },
   plan({ view, rng }) {
     const s = view as TruthOrDareState;
     const t = s.turn!;
     if (s.phase === 'choose') return { action: { type: 'choose', kind: chance(rng, 0.7) ? 'truth' : 'dare' }, delay: think(rng, 2200) };
+    if (s.phase === 'write') return { action: { type: 'pack' }, delay: think(rng, 3000) };
     if (s.phase === 'judge') return { action: { type: 'judge', ok: true }, delay: think(rng, 2000) };
+    // A question a friend wrote deserves a pause before the answer.
     const truth = BOT_TRUTHS.find(([re]) => re.test(t.prompt ?? ''))?.[1] ?? 'That’s classified. Fine: I practise when nobody’s online.';
     const dare = rng.pick(['*does it, badly, with total commitment* 🤖', '*completes the dare in a very small robot voice*', '*attempts it. A fuse blows. Counts it anyway.* 💥']);
     return { action: { type: 'done' }, delay: think(rng, 6000), say: t.kind === 'truth' ? truth : dare };

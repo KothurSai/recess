@@ -24,24 +24,28 @@ const config = z.object({
   customTruths: z.array(prompt).max(30).default([]),
   customDares: z.array(prompt).max(30).default([]),
   performSeconds: z.number().int().min(30).max(180).default(90),
+  /** Another player makes up the question (or passes and the pack is used). */
+  friendsAsk: z.boolean().default(true),
 });
 export type TruthOrDareConfig = z.infer<typeof config>;
 
 const action = z.discriminatedUnion('type', [
   z.object({ type: z.literal('choose'), kind: z.enum(['truth', 'dare']) }),
+  z.object({ type: z.literal('write'), text: prompt }),
+  z.object({ type: z.literal('pack') }),
   z.object({ type: z.literal('done') }),
   z.object({ type: z.literal('skip') }),
   z.object({ type: z.literal('judge'), ok: z.boolean() }),
 ]);
 export type TruthOrDareAction = z.infer<typeof action>;
 
-export interface TodTurn { player: string; kind: 'truth' | 'dare' | null; prompt: string | null; result: 'done' | 'skipped' | 'timeout' | null; judges: Record<string, boolean>; accepted: boolean | null }
+export interface TodTurn { player: string; kind: 'truth' | 'dare' | null; prompt: string | null; /** Who is making up the question, and whether they did. */ asker?: string | null; written?: boolean; result: 'done' | 'skipped' | 'timeout' | null; judges: Record<string, boolean>; accepted: boolean | null }
 
 export interface TruthOrDareState {
   cfg: TruthOrDareConfig;
   names: Record<string, string>;
   players: string[];
-  phase: 'choose' | 'perform' | 'judge' | 'done';
+  phase: 'choose' | 'write' | 'perform' | 'judge' | 'done';
   turn: TodTurn | null;
   history: TodTurn[];
   turnsTaken: Record<string, number>;
@@ -49,10 +53,13 @@ export interface TruthOrDareState {
   usedPrompts: string[];
   scores: Record<string, number>;
   left: string[];
+  /** Bots never make up questions for people. */
+  bots?: string[];
   deadline: number | null;
 }
 
 const CHOOSE_SECONDS = 20;
+const WRITE_SECONDS = 45;
 const JUDGE_SECONDS = 12;
 
 export const truthOrDare: GameModule<TruthOrDareState, TruthOrDareAction, TruthOrDareConfig> = {
@@ -68,7 +75,8 @@ export const truthOrDare: GameModule<TruthOrDareState, TruthOrDareAction, TruthO
     privateOnly: true,
     accent: 'red',
     rules: [
-      'The bottle picks a player. They choose Truth or Dare and get a prompt.',
+      'The bottle picks a player. They choose Truth or Dare.',
+      'Another player makes up the question or dare, or uses one from the pack.',
       'Answer the truth or do the dare (on camera or in the same room), then tap Done.',
       'Everyone else gives a thumbs up or down. Completed turns score — dares are worth more.',
       'Don’t want to do it? Skip (you have a few). Only play with people you know: this game is private rooms only.',
@@ -96,6 +104,7 @@ export const truthOrDare: GameModule<TruthOrDareState, TruthOrDareAction, TruthO
       usedPrompts: [],
       scores: Object.fromEntries(players.map((p) => [p.id, 0])),
       left: [],
+      bots: players.filter((p) => p.bot).map((p) => p.id),
       deadline: null,
     };
     return spin(s, ctx.rng, ctx.now);
@@ -107,11 +116,15 @@ export const truthOrDare: GameModule<TruthOrDareState, TruthOrDareAction, TruthO
     switch (act.type) {
       case 'choose':
         assertGame(s.phase === 'choose' && t.player === playerId, 'It’s not your turn to choose');
-        t.kind = act.kind;
-        t.prompt = drawPrompt(s, act.kind, ctx.rng.pick.bind(ctx.rng));
-        s.phase = 'perform';
-        s.deadline = ctx.now + s.cfg.performSeconds * 1000;
-        return s;
+        return chosen(s, act.kind, ctx.rng, ctx.now);
+      case 'write':
+        assertGame(s.phase === 'write' && t.asker === playerId, 'It’s not your turn to ask');
+        assertGame(!containsProfanity(act.text), 'Keep it friendly: that has a blocked word in it');
+        t.written = true;
+        return ask(s, act.text, ctx.now);
+      case 'pack':
+        assertGame(s.phase === 'write' && t.asker === playerId, 'It’s not your turn to ask');
+        return ask(s, null, ctx.now, ctx.rng);
       case 'skip':
         assertGame(s.phase === 'perform' && t.player === playerId, 'Nothing to skip');
         assertGame((s.skipsLeft[playerId] ?? 0) > 0, 'No skips left');
@@ -141,12 +154,9 @@ export const truthOrDare: GameModule<TruthOrDareState, TruthOrDareAction, TruthO
     const s = structuredClone(state);
     const t = s.turn!;
     if (s.phase === 'choose') {
-      t.kind = ctx.rng.pick(['truth', 'dare'] as const);
-      t.prompt = drawPrompt(s, t.kind, ctx.rng.pick.bind(ctx.rng));
-      s.phase = 'perform';
-      s.deadline = ctx.now + s.cfg.performSeconds * 1000;
-      return s;
+      return chosen(s, ctx.rng.pick(['truth', 'dare'] as const), ctx.rng, ctx.now);
     }
+    if (s.phase === 'write') return ask(s, null, ctx.now, ctx.rng);
     if (s.phase === 'perform') t.result = 'timeout';
     return finishTurn(s, ctx.rng, ctx.now);
   },
@@ -164,6 +174,8 @@ export const truthOrDare: GameModule<TruthOrDareState, TruthOrDareAction, TruthO
       s.turn.result = 'skipped';
       return finishTurn(s, ctx.rng, ctx.now);
     }
+    // Whoever was asking has gone: use the pack.
+    if (s.phase === 'write' && s.turn?.asker === playerId) return ask(s, null, ctx.now, ctx.rng);
     if (s.phase === 'judge') {
       const judges = s.players.filter((p) => p !== s.turn!.player && !s.left.includes(p));
       if (judges.every((p) => p in s.turn!.judges)) return finishTurn(s, ctx.rng, ctx.now);
@@ -177,6 +189,7 @@ export const truthOrDare: GameModule<TruthOrDareState, TruthOrDareAction, TruthO
     const t = s.turn;
     if (!t) return [];
     if (s.phase === 'choose' || s.phase === 'perform') return [t.player];
+    if (s.phase === 'write') return t.asker ? [t.asker] : [];
     if (s.phase === 'judge') return s.players.filter((p) => p !== t.player && !s.left.includes(p) && !(p in t.judges));
     return [];
   },
@@ -187,6 +200,31 @@ export const truthOrDare: GameModule<TruthOrDareState, TruthOrDareAction, TruthO
     return { winners: r.winners, draw: r.draw, scores: s.scores, summary: r.draw ? `Equally brave: tied on ${r.top}` : `${s.names[r.winners[0]!]} was the bravest (${r.top} points)` };
   },
 };
+
+type Pick = { pick<T>(a: readonly T[]): T };
+
+/** Truth or dare is settled: hand over to a person who can ask, or draw from the pack. */
+function chosen(s: TruthOrDareState, kind: 'truth' | 'dare', rng: Pick, now: number): TruthOrDareState {
+  const t = s.turn!;
+  t.kind = kind;
+  const people = s.players.filter((p) => p !== t.player && !s.left.includes(p) && !s.bots?.includes(p));
+  if (!s.cfg.friendsAsk || !people.length) return ask(s, null, now, rng);
+  // Take turns asking: whoever has asked least.
+  const asked = (p: string) => s.history.filter((h) => h.asker === p).length;
+  const least = Math.min(...people.map(asked));
+  t.asker = rng.pick(people.filter((p) => asked(p) === least));
+  s.phase = 'write';
+  s.deadline = now + WRITE_SECONDS * 1000;
+  return s;
+}
+
+function ask(s: TruthOrDareState, text: string | null, now: number, rng?: Pick): TruthOrDareState {
+  const t = s.turn!;
+  t.prompt = text ?? drawPrompt(s, t.kind!, rng!.pick.bind(rng));
+  s.phase = 'perform';
+  s.deadline = now + s.cfg.performSeconds * 1000;
+  return s;
+}
 
 function drawPrompt(s: TruthOrDareState, kind: 'truth' | 'dare', pick: <T>(a: readonly T[]) => T): string {
   const pack = TRUTH_OR_DARE_PACKS[s.cfg.pack];

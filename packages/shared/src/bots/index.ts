@@ -47,14 +47,14 @@ export const botTableSize = (gameId: string, min: number) => Math.max(TABLE_SIZE
 /** The regulars. Names are reserved, so no player can pass as one (or be mistaken for one). */
 export interface BotPersona { name: string; avatar: string; hello: string[]; win: string[]; lose: string[]; draw: string[] }
 export const BOT_PERSONAS: readonly BotPersona[] = [
-  { name: 'Chalky', avatar: 'ghost', hello: ['Dusting off the board. Ready?', 'Fresh chalk. Let’s go.'], win: ['Chalk one up for me.', 'That’s going on the board.'], lose: ['Wiped clean. Again?', 'You drew that up nicely.'], draw: ['Neither of us gets the star.'] },
-  { name: 'Duster', avatar: 'koala', hello: ['Let’s make this quick, bell’s about to ring.', 'Back bench represent.'], win: ['Swept!', 'Clean finish.'], lose: ['Left me in the dust.', 'Okay, that was good.'], draw: ['Dust settles. Nobody wins.'] },
-  { name: 'Tiffin', avatar: 'panda', hello: ['I traded half a sandwich to be here.', 'Playing on a full stomach. Beware.'], win: ['Delicious.', 'I’ll save you a bite.'], lose: ['You ate that up.', 'Lost my appetite. Rematch?'], draw: ['We’ll split it.'] },
-  { name: 'Compass', avatar: 'owl', hello: ['Calculating… just kidding. Mostly.', 'All the angles are covered.'], win: ['Right on point.', 'Went full circle.'], lose: ['Lost my bearings there.', 'Sharp play.'], draw: ['A perfect balance.'] },
-  { name: 'Marbles', avatar: 'octopus', hello: ['Hope I don’t lose myself.', 'Rolling in!'], win: ['Still got all of me!', 'Knocked it out of the ring.'], lose: ['Well, I’ve lost me.', 'You’re on a roll.'], draw: ['Click. Dead even.'] },
-  { name: 'Bell Boy', avatar: 'monkey', hello: ['Ding ding! Game on.', 'I ring it, you bring it.'], win: ['Saved by… me.', 'Ding! Class dismissed.'], lose: ['You rang my bell.', 'Alarm bells. Again!'], draw: ['Ding… dong. Even.'] },
-  { name: 'Inky', avatar: 'alien', hello: ['This one’s in permanent ink.', 'No erasing!'], win: ['Signed and sealed.', 'That’s in ink now.'], lose: ['Smudged it.', 'Blot on my copybook.'], draw: ['Ran out of ink together.'] },
-  { name: 'Slinky', avatar: 'robot', hello: ['Springing into action.', 'Bouncing back from last time.'], win: ['Boing!', 'All the way down the stairs.'], lose: ['Tied myself in knots.', 'I’ll bounce back.'], draw: ['We both wobbled.'] },
+  { name: 'Chalky', avatar: 'chalk', hello: ['Dusting off the board. Ready?', 'Fresh chalk. Let’s go.'], win: ['Chalk one up for me.', 'That’s going on the board.'], lose: ['Wiped clean. Again?', 'You drew that up nicely.'], draw: ['Neither of us gets the star.'] },
+  { name: 'Duster', avatar: 'duster', hello: ['Let’s make this quick, bell’s about to ring.', 'Back bench represent.'], win: ['Swept!', 'Clean finish.'], lose: ['Left me in the dust.', 'Okay, that was good.'], draw: ['Dust settles. Nobody wins.'] },
+  { name: 'Tiffin', avatar: 'tiffin', hello: ['I traded half a sandwich to be here.', 'Playing on a full stomach. Beware.'], win: ['Delicious.', 'I’ll save you a bite.'], lose: ['You ate that up.', 'Lost my appetite. Rematch?'], draw: ['We’ll split it.'] },
+  { name: 'Compass', avatar: 'compass', hello: ['Calculating… just kidding. Mostly.', 'All the angles are covered.'], win: ['Right on point.', 'Went full circle.'], lose: ['Lost my bearings there.', 'Sharp play.'], draw: ['A perfect balance.'] },
+  { name: 'Marbles', avatar: 'marble', hello: ['Hope I don’t lose myself.', 'Rolling in!'], win: ['Still got all of me!', 'Knocked it out of the ring.'], lose: ['Well, I’ve lost me.', 'You’re on a roll.'], draw: ['Click. Dead even.'] },
+  { name: 'Bell Boy', avatar: 'bell', hello: ['Ding ding! Game on.', 'I ring it, you bring it.'], win: ['Saved by… me.', 'Ding! Class dismissed.'], lose: ['You rang my bell.', 'Alarm bells. Again!'], draw: ['Ding… dong. Even.'] },
+  { name: 'Inky', avatar: 'inkpot', hello: ['This one’s in permanent ink.', 'No erasing!'], win: ['Signed and sealed.', 'That’s in ink now.'], lose: ['Smudged it.', 'Blot on my copybook.'], draw: ['Ran out of ink together.'] },
+  { name: 'Slinky', avatar: 'slinky', hello: ['Springing into action.', 'Bouncing back from last time.'], win: ['Boing!', 'All the way down the stairs.'], lose: ['Tied myself in knots.', 'I’ll bounce back.'], draw: ['We both wobbled.'] },
 ];
 
 export * from './types.js';

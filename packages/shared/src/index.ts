@@ -42,5 +42,7 @@ export * from './games/sequencememory.js';
 export * from './games/trumpcards.js';
 export * from './economy.js';
 export * from './data/cards.js';
+export * from './data/avatars.js';
+export * from './data/chakris.js';
 export * from './bots/index.js';
 export { FACTS, knownAnswers } from './data/bots.js';

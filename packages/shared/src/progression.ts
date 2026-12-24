@@ -48,6 +48,10 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'collector', name: 'Collector', description: 'Own 5 items from the shop.', icon: '🛍️', xp: 100, coins: 100 },
   { id: 'bot-buster', name: 'Bot Buster', description: 'Beat a bot at 5 different games.', icon: '🔧', xp: 100, coins: 100 },
   { id: 'team-captain', name: 'Team Captain', description: 'Reach Captain mastery in any game.', icon: '🎖️', xp: 150, coins: 150 },
+  { id: 'chakri-hunter', name: 'Chakri Hunter', description: 'Find 10 different chakris.', icon: '💿', xp: 100, coins: 100 },
+  { id: 'full-set', name: 'Full Set', description: 'Find all four chakris of one game.', icon: '🧿', xp: 200, coins: 150 },
+  { id: 'perfect-attendance', name: 'Perfect Attendance', description: 'Collect the daily reward 7 days in a row.', icon: '📅', xp: 150, coins: 100 },
+  { id: 'whole-school', name: 'The Whole School', description: 'Finish a game of everything: all 32.', icon: '🏫', xp: 400, coins: 400 },
   { id: 'centurion', name: 'Centurion', description: 'Play 100 matches.', icon: '💯', xp: 300, coins: 300 },
 ];
 
@@ -108,16 +112,6 @@ export function isoWeekKey(d = new Date()): string {
   return `${t.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
 }
 
-/** Avatar set (doodle-style emoji on coloured paper chips). */
-export const AVATARS = [
-  'fox', 'owl', 'cat', 'dog', 'panda', 'tiger', 'frog', 'monkey', 'penguin', 'koala', 'lion', 'unicorn', 'octopus', 'robot', 'alien', 'ghost',
-] as const;
-export type AvatarId = (typeof AVATARS)[number];
-export const AVATAR_EMOJI: Record<AvatarId, string> = {
-  fox: '🦊', owl: '🦉', cat: '🐱', dog: '🐶', panda: '🐼', tiger: '🐯', frog: '🐸', monkey: '🐵', penguin: '🐧', koala: '🐨', lion: '🦁',
-  unicorn: '🦄', octopus: '🐙', robot: '🤖', alien: '👾', ghost: '👻',
-};
-
 // ── Mastery ──────────────────────────────────────────────────────────────────
 /** Every game has its own ladder. You climb by playing it, a little faster by winning. */
 export const MASTERY_TIERS = [
@@ -138,9 +132,3 @@ export function masteryFor(points: number) {
 }
 
 export const usernameSchemaRule = /^[a-zA-Z0-9_]{3,20}$/;
-
-import { shopItem } from './economy.js';
-
-/** Emoji for any avatar id: the free set, or a premium avatar from the shop. */
-export const avatarEmoji = (id: string): string => (AVATAR_EMOJI as Record<string, string>)[id] ?? shopItem(id)?.look ?? '🙂';
-export const isFreeAvatar = (id: string): id is AvatarId => (AVATARS as readonly string[]).includes(id);

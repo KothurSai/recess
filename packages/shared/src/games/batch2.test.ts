@@ -161,7 +161,7 @@ describe('Truth or Dare', () => {
   });
 
   it('choose → perform → judge, majority thumbs-down rejects', () => {
-    let { state, ctx } = start(truthOrDare, P(3), { turnsEach: 1 });
+    let { state, ctx } = start(truthOrDare, P(3), { turnsEach: 1, friendsAsk: false });
     const t = state.turn!.player;
     const others = state.players.filter((p) => p !== t);
     expect(() => truthOrDare.apply(state, others[0]!, { type: 'choose', kind: 'dare' }, ctx)).toThrow(/not your turn/);
@@ -177,7 +177,7 @@ describe('Truth or Dare', () => {
   });
 
   it('skips are limited and everyone gets their turns', () => {
-    let { state, ctx } = start(truthOrDare, P(2), { turnsEach: 2, skipsEach: 1 });
+    let { state, ctx } = start(truthOrDare, P(2), { turnsEach: 2, skipsEach: 1, friendsAsk: false });
     let guard = 0;
     while (state.phase !== 'done' && guard++ < 20) {
       const p = state.turn!.player;
@@ -191,6 +191,35 @@ describe('Truth or Dare', () => {
     }
     expect(state.phase).toBe('done');
     expect(Object.values(state.turnsTaken)).toEqual([2, 2]);
+  });
+});
+
+describe('Truth or Dare: friends make up the questions', () => {
+  it('asks another player, takes their words, filters bad ones, and falls back to the pack', () => {
+    let { state, ctx } = start(truthOrDare, P(3), { turnsEach: 2 });
+    const t = state.turn!.player;
+    state = truthOrDare.apply(state, t, { type: 'choose', kind: 'truth' }, ctx);
+    expect(state.phase).toBe('write');
+    const asker = state.turn!.asker!;
+    expect(asker).not.toBe(t);
+    expect(truthOrDare.activePlayers(state)).toEqual([asker]);
+    expect(() => truthOrDare.apply(state, t, { type: 'write', text: 'What do I ask myself?' }, ctx)).toThrow(/not your turn/);
+    expect(() => truthOrDare.apply(state, asker, { type: 'write', text: 'Say shit out loud' }, ctx)).toThrow(/blocked/);
+    const written = truthOrDare.apply(state, asker, { type: 'write', text: 'Who did you copy homework from?' }, ctx);
+    expect(written.turn).toMatchObject({ prompt: 'Who did you copy homework from?', written: true });
+    expect(written.phase).toBe('perform');
+    expect(truthOrDare.apply(state, asker, { type: 'pack' }, ctx).turn!.prompt).toBeTruthy();
+    // Nobody writes anything, or the asker walks out: the game carries on with the pack.
+    expect(truthOrDare.removePlayer!(state, asker, ctx).phase).toBe('perform');
+    expect((truthOrDare.tick!(state, ctx.advance(46_000)) as TruthOrDareState).phase).toBe('perform');
+  });
+
+  it('never waits for a bot to make up a question', () => {
+    const { state, ctx } = start(truthOrDare, P(2).map((p, i) => ({ ...p, bot: i === 1 })), {});
+    const person = { ...state, turn: { ...state.turn!, player: state.players[0]! } };
+    expect(truthOrDare.apply(person, state.players[0]!, { type: 'choose', kind: 'dare' }, ctx).phase).toBe('perform');
+    const bot = { ...state, turn: { ...state.turn!, player: state.players[1]! } };
+    expect(truthOrDare.apply(bot, state.players[1]!, { type: 'choose', kind: 'dare' }, ctx).turn!.asker).toBe(state.players[0]);
   });
 });
 

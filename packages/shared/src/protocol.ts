@@ -67,7 +67,22 @@ export interface RoomSnapshot {
   outcome: GameOutcome | null;
   rematchVotes: string[];
   matchId: string | null;
+  /** Video call for this room (Meet, Zoom…), pasted in by a player. Private rooms only. */
+  call?: { url: string; by: string } | null;
 }
+
+const CALL_HOSTS = ['meet.google.com', 'zoom.us', 'teams.microsoft.com', 'teams.live.com', 'whereby.com', 'meet.jit.si'];
+/** A video call link we're willing to show to a room, tidied up; null for anything else. */
+export function callUrl(raw: string): string | null {
+  // Host, then a path of plain URL characters. No user:password@, ports, spaces or quotes.
+  const m = /^(?:https:\/\/)?([a-z0-9.-]+)(\/[\w\-./?=&%~+,#:]+)$/i.exec(raw.trim());
+  if (!m) return null;
+  const host = m[1]!.toLowerCase();
+  if (!CALL_HOSTS.some((h) => host === h || (h === 'zoom.us' && host.endsWith('.zoom.us')))) return null;
+  return m[2] === '/new' ? null : `https://${host}${m[2]}`;
+}
+/** Games that are better when you can see or hear each other. */
+export const CALL_GAMES: ReadonlySet<string> = new Set(['truth-or-dare', 'dumb-charades', 'antakshari', 'would-you-rather', 'twenty-questions', 'chinese-whispers', 'tambola']);
 
 /** One finished match, move by move, as someone watching would have seen it. */
 export interface Replay {
@@ -109,12 +124,13 @@ export const clientEvents = {
   'bot:play': z.object({ gameId: z.string().max(40) }),
   'room:add-bot': z.object({}).optional(),
   'room:sync': z.object({}).optional(),
+  'room:call': z.object({ url: z.string().trim().max(300).nullable() }),
 } as const;
 
 export type ClientEvent = keyof typeof clientEvents;
 export type ClientPayload<E extends ClientEvent> = z.input<(typeof clientEvents)[E]>;
 
-export type Ack<T = unknown> = { ok: true; data?: T } | { ok: false; error: string };
+export type Ack<T = unknown> = { ok: true; data?: T } | { ok: false; error: string; /** You're still in a game: which one. */ busy?: { code: string; gameId: string } };
 
 export interface QueueStatus {
   gameId: string;

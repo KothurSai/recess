@@ -1,11 +1,12 @@
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
+import { seededRng } from '../engine.js';
 import { GAME_MODULES } from '../registry.js';
 import { gearFor, gearLook, SHOP_ITEMS } from '../economy.js';
 import { TWENTY_Q_SECRETS } from '../data/packs.js';
 import { FACTS } from '../data/bots.js';
 import { SKETCHES, sketchActions } from '../data/sketches.js';
-import { answerQuestion, BOT_BRAINS, BOT_PERSONAS, botTableSize, looksFake, type BotWords } from './index.js';
+import { answerQuestion, BOT_BRAINS, BOT_PERSONAS, botTableSize, consult, looksFake, newSeat, think, type BotWords } from './index.js';
 import { simulateGame } from './sim.js';
 
 const list = (createRequire(import.meta.url)('an-array-of-english-words') as string[]).filter((w) => /^[a-z]+$/.test(w));
@@ -41,15 +42,50 @@ describe('bots', () => {
     const n = botTableSize(mod.meta.id, mod.meta.minPlayers);
     let strong = 0;
     let weak = 0;
-    for (let i = 0; i < 24; i++) {
+    // Two bots at Rock Paper Scissors are close to a coin toss, so it needs many more games to judge
+    // (and gets its own test against a predictable person below).
+    const toss = mod.meta.id === 'rock-paper-scissors';
+    const games = toss ? 400 : 24;
+    for (let i = 0; i < games; i++) {
       const flip = i % 2 === 1;
       const o = simulateGame(mod, Array.from({ length: n }, (_, k) => ((k === 0) !== flip ? 0.92 : 0.08)), i * 77 + 5, words).outcome!;
       if (o.winners.length !== 1) continue;
       if ((o.winners[0] === 'p0') !== flip) strong++;
       else weak++;
     }
-    expect(strong + 2, `strong ${strong} weak ${weak}`).toBeGreaterThanOrEqual(weak);
+    expect(strong + (toss ? 40 : 2), `strong ${strong} weak ${weak}`).toBeGreaterThanOrEqual(weak);
   }, 120_000);
+
+  it('a strong Rock Paper Scissors bot catches on to a pattern; a weak one doesn’t', () => {
+    const rng = seededRng(11);
+    const beats: Record<string, string> = { rock: 'paper', paper: 'scissors', scissors: 'rock' };
+    const rate = (skill: number) => {
+      let caught = 0;
+      for (let i = 0; i < 600; i++) {
+        const throws = Array.from({ length: 4 }, () => ({ a: 'bot', b: 'rock' }));
+        const view = { champion: null, rounds: [[{ id: 'm', a: 'bot', b: 'you', throws, thrown: [], winner: null }]] };
+        const plan = BOT_BRAINS['rock-paper-scissors']!.plan({ id: 'bot', view, skill, mem: {}, now: 0, rng })!;
+        if ((plan.action as { hand: string }).hand === beats.rock) caught++;
+      }
+      return caught / 600;
+    };
+    expect(rate(0.95)).toBeGreaterThan(0.65);
+    expect(rate(0.05)).toBeLessThan(0.45);
+  });
+
+  it('bots take a different time over every move, and never too long for the clock', () => {
+    const rng = seededRng(5);
+    const waits = Array.from({ length: 400 }, () => think(rng, 1200));
+    const mean = waits.reduce((a, b) => a + b) / waits.length;
+    const spread = Math.sqrt(waits.reduce((a, b) => a + (b - mean) ** 2, 0) / waits.length);
+    expect(spread / mean).toBeGreaterThan(0.4);
+    expect(Math.min(...waits)).toBeGreaterThan(400);
+    expect(Math.max(...waits)).toBeLessThan(12_000);
+    const brain = { key: () => 'k', plan: () => ({ action: { type: 'x' }, delay: 8000 }) };
+    const seat = newSeat('b', 0.5);
+    consult(seat, brain, { deadline: 5000 }, 0, rng);
+    expect(seat.due).toBeLessThanOrEqual(3500);
+  });
 
   it('answers typed questions sensibly and honestly', () => {
     expect(answerQuestion('Is it alive?', 'an elephant')).toBe('yes');

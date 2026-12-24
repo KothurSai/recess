@@ -243,11 +243,14 @@ export const memoryBot: BotBrain = {
 };
 
 // ── Ludo, Snake and Ladder ───────────────────────────────────────────────────
+/** People watch a token finish its walk before they reach for the die. */
+const walked = (steps: number) => Math.max(0, steps) * 130;
+
 export const ludoBot: BotBrain = {
   key: (v: LudoState, id) => (v.phase !== 'done' && v.seats[v.turn]!.player === id ? `${v.phase}:${v.turn}:${v.dice}:${v.sixes}:${JSON.stringify(v.tokens)}` : null),
   plan({ view, skill, rng }) {
     const s = view as LudoState;
-    if (s.phase === 'roll') return { action: { type: 'roll' }, delay: think(rng, 1000) };
+    if (s.phase === 'roll') return { action: { type: 'roll' }, delay: walked(s.last ? s.last.to - Math.max(0, s.last.from) : 0) + think(rng, 1000) };
     const me = s.seats[s.turn]!.colour;
     const enemies = s.seats.filter((x) => x.colour !== me && !s.left.includes(x.player));
     const danger = (p: number) => {
@@ -268,7 +271,7 @@ export const ludoBot: BotBrain = {
 
 export const snakeLadderBot: BotBrain = {
   key: (v, id) => (!v.winner && v.order[v.turn] === id ? `r${v.last ? `${v.last.player}${v.last.from}${v.last.to}${v.last.roll}` : 0}:${v.sixes}:${v.log.length}` : null),
-  plan: ({ rng }) => ({ action: { type: 'roll' }, delay: think(rng, 1500) }),
+  plan: ({ view, rng }) => ({ action: { type: 'roll' }, delay: walked(view.last ? view.last.roll + (view.last.via ? 4 : 0) : 0) + think(rng, 1100) }),
 };
 
 // ── Tambola ──────────────────────────────────────────────────────────────────
