@@ -142,7 +142,7 @@ export default function Settings() {
         {!me.isGuest && <TwoStep me={me} />}
         <Devices />
         <div className="flex flex-wrap gap-3">
-          {me.role !== 'player' && <Link to="/mod" className="inline-flex h-11 items-center rounded-xl border-2 border-ink/80 px-5 font-semibold">Moderation desk</Link>}
+          {me.role !== 'player' && <Link to="/mod" className="press inline-flex h-11 items-center rounded-xl bg-paper-2 px-5 font-bold">Moderation desk</Link>}
           <ExportData />
           <Button
             variant="secondary"

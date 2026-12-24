@@ -37,6 +37,7 @@ export const BOARDS: Record<string, ComponentType<BoardProps<never>>> = {
   'typing-test': lazy(() => import('./TypingTestBoard')),
   'wordle-race': lazy(() => import('./WordleBoard')),
   'sequence-memory': lazy(() => import('./SequenceBoard')),
+  'trump-cards': lazy(() => import('./TrumpBoard')),
 } as Record<string, ComponentType<BoardProps<never>>>;
 
 export function SettingsForm({ gameId, config, editable, onChange }: { gameId: string; config: Record<string, unknown>; editable: boolean; onChange(c: Record<string, unknown>): void }) {

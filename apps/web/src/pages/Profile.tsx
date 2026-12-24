@@ -4,6 +4,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { getGame, masteryFor } from '@recess/shared';
 import { Avatar, PlayerName, Button, Empty, Spinner } from '@/components/ui';
+import { GameCover } from '@/components/GameCover';
+import { foilFor } from '@/lib/album';
 import { ChallengeModal } from '@/components/Challenge';
 import { ReportModal } from './Room';
 import { api, ApiError, type MatchSummary } from '@/lib/api';
@@ -37,13 +39,14 @@ export default function Profile() {
     }
   };
   const matches = [...p.matches, ...more];
+  const best = p.games.filter((g) => g.mastery > 0 && getGame(g.gameId)).sort((a, b) => b.mastery - a.mastery).slice(0, 6);
 
   return (
     <div className="space-y-10">
       <header className="flex flex-wrap items-center gap-5">
         <Avatar avatar={p.user.avatar} size={96} online={p.online} frame={p.cosmetics?.frame} />
         <div className="min-w-0 flex-1">
-          <h1 className="font-display text-4xl font-extrabold sm:text-5xl"><PlayerName name={p.user.displayName} colour={p.cosmetics?.nameColour} /></h1>
+          <h1 className="font-display text-5xl font-extrabold sm:text-6xl"><PlayerName name={p.user.displayName} colour={p.cosmetics?.nameColour} /></h1>
           <p className="text-ink-2">
             @{p.user.username}
             {p.user.isGuest ? ', guest' : `, level ${p.progress.level}`}
@@ -53,7 +56,7 @@ export default function Profile() {
           {p.bio && <p className="mt-2 max-w-lg font-hand text-2xl">{p.bio}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
-          {p.isMe && <Link to="/settings" className="inline-flex h-11 items-center rounded-xl border-2 border-ink/80 px-5 font-semibold">Edit profile</Link>}
+          {p.isMe && <Link to="/settings" className="press inline-flex h-11 items-center rounded-xl bg-paper-2 px-5 font-bold">Edit profile</Link>}
           {canSocial && !p.isFriend && (
             <Button onClick={() => void call(() => api('/api/friends/requests', { body: { username: p.user.username } }), 'Friend request sent')}>Add friend</Button>
           )}
@@ -92,9 +95,19 @@ export default function Profile() {
         </section>
       )}
 
+      {best.length > 0 && (
+        <section aria-labelledby="best-h">
+          <div className="mb-5 flex items-baseline justify-between gap-3">
+            <h2 id="best-h" className="font-display text-3xl font-extrabold">{p.isMe ? 'Your best cards' : 'Best cards'}</h2>
+            {p.isMe && <Link to="/album" className="font-semibold underline decoration-2 underline-offset-4">Open the album</Link>}
+          </div>
+          <ul className="grid grid-cols-3 gap-4 sm:grid-cols-6">{best.map((g) => <li key={g.gameId}><Link to={`/games/${g.gameId}`} aria-label={getGame(g.gameId)!.meta.name} className="block"><GameCover meta={getGame(g.gameId)!.meta} foil={foilFor(g.mastery)} /></Link></li>)}</ul>
+        </section>
+      )}
+
       {/* Report card */}
-      <section aria-labelledby="rc-h" className="overflow-hidden rounded-3xl border-2 border-ink/70 bg-paper-2">
-        <h2 id="rc-h" className="border-b-2 border-ink/70 px-5 py-3 font-display text-xl font-bold">Report card</h2>
+      <section aria-labelledby="rc-h" className="overflow-hidden rounded-3xl border-2 border-[var(--edge)] bg-paper-2 shadow-[0_4px_0_var(--edge)]">
+        <h2 id="rc-h" className="border-b-2 border-[var(--edge)] bg-hi px-5 py-3 font-display text-2xl font-extrabold text-hi-ink">Report card</h2>
         <dl className="grid grid-cols-2 divide-x-2 divide-y-2 divide-rule sm:grid-cols-4 sm:divide-y-0">
           {[
             ['Games played', p.totals.played],

@@ -137,6 +137,11 @@ export const SETTINGS: Record<string, Field[]> = {
     { key: 'lives', label: 'Lives', kind: 'choice', options: n(1, 2, 3) },
     { key: 'speed', label: 'Speed', kind: 'choice', options: opts({ relaxed: 'Relaxed', normal: 'Normal', fast: 'Fast' }) },
   ],
+  'trump-cards': [
+    { key: 'cards', label: 'Cards each', kind: 'choice', options: n(5, 8, 10) },
+    { key: 'rounds', label: 'Rounds', kind: 'choice', options: n(10, 20, 40) },
+    { key: 'turnSeconds', label: 'Time to call', kind: 'choice', options: secs(10, 20, 30) },
+  ],
   carrom: [{ key: 'turnSeconds', label: 'Shot timer', kind: 'choice', options: secs(15, 30, 45) }],
   goli: [
     { key: 'marbles', label: 'Marbles in the ring', kind: 'choice', options: n(9, 13, 17) },

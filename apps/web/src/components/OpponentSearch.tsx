@@ -8,7 +8,7 @@ import { serverNow, useRoom } from '@/stores/room';
 import { useMe } from '@/stores/auth';
 import { useUi } from '@/stores/ui';
 import { Avatar, Button } from './ui';
-import { Doodle } from './Doodle';
+import { GameThumb } from './GameCover';
 
 /** Join the queue for a game. People first; the search panel offers a bot if nobody turns up. */
 export function useFindOpponent() {
@@ -74,7 +74,7 @@ function Panel({ queue }: { queue: NonNullable<ReturnType<typeof useRoom.getStat
         <div className="min-w-0 flex-1" aria-live="polite">
           <p className="font-display text-xl font-bold">{queue.offerBot ? 'Nobody’s free just yet' : 'Looking for an opponent'}</p>
           <p className="flex items-center gap-1.5 text-sm text-ink-2">
-            <Doodle gameId={queue.gameId} className="size-5 shrink-0" />
+            <GameThumb meta={getGame(queue.gameId)!.meta} className="size-8" />
             <span className="truncate">{meta?.name}</span>
             <span className="tabular-nums text-ink-3">{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}</span>
           </p>

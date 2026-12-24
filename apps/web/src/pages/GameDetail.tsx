@@ -1,8 +1,9 @@
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { gearFor, gearLook, getGame, ROADMAP_GAMES } from '@recess/shared';
-import { Avatar, Button, Empty } from '@/components/ui';
-import { GameCover } from '@/components/GameCover';
+import { Avatar, Button, Empty, Spinner } from '@/components/ui';
+import { GameBanner, GameCover } from '@/components/GameCover';
+import { foilFor } from '@/lib/album';
 import { useCreateRoom } from '@/components/PlayActions';
 import { SETTINGS } from '@/games/settings';
 import { api } from '@/lib/api';
@@ -40,45 +41,46 @@ export default function GameDetail() {
     return !!me;
   };
 
+  const points = wallet?.mastery[m.id];
   return (
-    <div className="grid gap-10 lg:grid-cols-[18rem_1fr]">
-      <div className="mx-auto w-56 lg:w-full">
-        <GameCover meta={m} tilt={-2} />
-      </div>
-      <div className="space-y-8">
-        <div>
-          <h1 className="font-display text-5xl font-extrabold">{m.name}</h1>
-          <p className="mt-2 max-w-xl text-xl text-ink-2">{m.tagline}</p>
-          <p className="mt-3 flex flex-wrap gap-2 text-sm font-semibold">
-            <span className="rounded-full bg-paper-3 px-3 py-1">{m.minPlayers === m.maxPlayers ? `${m.minPlayers} players` : `${m.minPlayers}–${m.maxPlayers} players`}</span>
-            <span className="rounded-full bg-paper-3 px-3 py-1">About {m.avgMinutes} minutes</span>
-            <span className="rounded-full bg-paper-3 px-3 py-1 capitalize">{m.difficulty}</span>
-            {m.teams && <span className="rounded-full bg-paper-3 px-3 py-1">Team play</span>}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-3">
+    <div className="space-y-12">
+      <GameBanner meta={m}>
+        <h1 className="poster text-[clamp(2.8rem,8vw,6rem)]">{m.name}</h1>
+        <p className="mt-4 max-w-md text-lg font-medium text-[var(--on)] sm:text-xl">{m.tagline}</p>
+        <ul className="mt-4 flex flex-wrap gap-2 text-sm font-bold text-[#17204a]" aria-label="At a glance">
+          {[m.minPlayers === m.maxPlayers ? `${m.minPlayers} players` : `${m.minPlayers}–${m.maxPlayers} players`, `About ${m.avgMinutes} minute${m.avgMinutes > 1 ? 's' : ''}`, ({ easy: 'Easy', medium: 'Medium', hard: 'Hard' })[m.difficulty], ...(m.teams ? ['Team play'] : [])].map((t) => <li key={t} className="rounded-full bg-[#fff6e0] px-3 py-1">{t}</li>)}
+        </ul>
+        <div className="mt-6 flex flex-wrap gap-3">
           <Button size="lg" variant="highlight" loading={busy} onClick={() => requireUser() && void create(m.id)}>Create a room</Button>
-          <Button
-            size="lg"
-            variant="secondary"
-            loading={finding === m.id}
-            disabled={queue?.gameId === m.id}
+          <button
+            className="press inline-flex h-14 items-center justify-center gap-2 rounded-xl bg-[#fff6e0] px-7 text-lg font-bold text-[#17204a] disabled:opacity-60"
+            disabled={queue?.gameId === m.id || finding === m.id}
             onClick={() => requireUser() && void find(m.id)}
           >
+            {finding === m.id && <Spinner className="size-4" />}
             {queue?.gameId === m.id ? 'Searching…' : m.privateOnly ? 'Play with a bot' : 'Find an opponent'}
-          </Button>
+          </button>
         </div>
+      </GameBanner>
 
+      <div className="grid gap-12 lg:grid-cols-[1fr_17rem]">
+        <aside className="lg:order-last">
+          <div className="mx-auto w-56 lg:sticky lg:top-8 lg:w-full">
+            <GameCover meta={m} stats foil={foilFor(points)} />
+            <p className="mt-4 text-center text-sm text-ink-2">{points ? 'This card is in your album.' : 'Finish one game to put this card in your album.'} <Link to="/album" className="font-semibold underline">Album</Link></p>
+          </div>
+        </aside>
+        <div className="space-y-11">
         {me && !me.isGuest && wallet && (
           <section aria-labelledby="mastery-h">
-            <h2 id="mastery-h" className="mb-3 font-display text-2xl font-bold">Your mastery</h2>
+            <h2 id="mastery-h" className="mb-3 font-display text-3xl font-extrabold">Your mastery</h2>
             <MasteryTrack points={wallet.mastery[m.id] ?? 0} gameId={m.id} />
           </section>
         )}
 
         <section aria-labelledby="gear-h">
           <div className="mb-3 flex items-baseline gap-4">
-            <h2 id="gear-h" className="font-display text-2xl font-bold">Gear for this game</h2>
+            <h2 id="gear-h" className="font-display text-3xl font-extrabold">Gear for this game</h2>
             <Link to={`/shop?game=${m.id}`} className="text-sm font-semibold underline decoration-2 underline-offset-4">Open in the shop</Link>
           </div>
           <ul className="grid max-w-2xl gap-3 sm:grid-cols-3">
@@ -96,13 +98,13 @@ export default function GameDetail() {
         </section>
 
         <section aria-labelledby="rules-h">
-          <h2 id="rules-h" className="mb-3 font-display text-2xl font-bold">How to play</h2>
-          <ol className="max-w-2xl list-decimal space-y-2 pl-6 text-lg">{m.rules.map((r) => <li key={r}>{r}</li>)}</ol>
+          <h2 id="rules-h" className="mb-3 font-display text-3xl font-extrabold">How to play</h2>
+          <ol className="max-w-2xl space-y-3 text-lg">{m.rules.map((r, i) => <li key={r} className="flex gap-3.5"><span aria-hidden className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full border-2 border-[var(--edge)] bg-hi font-display text-sm font-extrabold text-hi-ink">{i + 1}</span><span>{r}</span></li>)}</ol>
         </section>
 
         {SETTINGS[m.id]?.length ? (
           <section aria-labelledby="var-h">
-            <h2 id="var-h" className="mb-3 font-display text-2xl font-bold">House rules you can set</h2>
+            <h2 id="var-h" className="mb-3 font-display text-3xl font-extrabold">House rules you can set</h2>
             <ul className="flex flex-wrap gap-2">
               {SETTINGS[m.id]!.map((f) => (
                 <li key={f.key} className="rounded-full border-2 border-rule px-3 py-1 text-sm font-semibold">{f.label}</li>
@@ -112,7 +114,7 @@ export default function GameDetail() {
         ) : null}
 
         <section aria-labelledby="top-h">
-          <h2 id="top-h" className="mb-3 font-display text-2xl font-bold">Top players</h2>
+          <h2 id="top-h" className="mb-3 font-display text-3xl font-extrabold">Top players</h2>
           {!board?.entries.length ? (
             <p className="text-ink-2">No ranked games yet. Win one and your name goes here.</p>
           ) : (
@@ -128,6 +130,7 @@ export default function GameDetail() {
             </ol>
           )}
         </section>
+        </div>
       </div>
     </div>
   );

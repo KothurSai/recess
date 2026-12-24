@@ -48,12 +48,12 @@ export function VersusIntro({ snap, me }: { snap: RoomSnapshot; me: string }) {
           <Half side="left" players={left} snap={snap} />
           <Half side="right" players={right} snap={snap} />
           <motion.div
-            className="absolute left-1/2 top-[7.3rem] sm:top-[9.4rem] grid size-20 place-items-center rounded-full bg-hi font-display text-3xl font-extrabold text-hi-ink shadow-ink sm:size-24 sm:text-4xl"
+            className="absolute left-1/2 top-[7.3rem] sm:top-[9.4rem] grid size-20 place-items-center rounded-full border-[3px] border-[#17204a] bg-[#e2473f] pb-1 text-4xl sm:size-28 sm:text-5xl"
             initial={{ x: '-50%', y: '-50%', scale: 0, rotate: -30 }}
             animate={{ x: '-50%', y: '-50%', scale: 1, rotate: -6, transition: { ...spring.heavy, delay: 0.28 } }}
             exit={{ scale: 1.5, opacity: 0, transition: { duration: 0.25, ease } }}
           >
-            vs
+            <span className="poster">vs</span>
           </motion.div>
         </motion.div>
       )}

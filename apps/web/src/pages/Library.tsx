@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import clsx from 'clsx';
 import { CATEGORY_LABELS, type GameCategory } from '@recess/shared';
 import { Input, PageHeader, Segmented } from '@/components/ui';
 import { motion } from 'framer-motion';
 import { useWallet } from '@/lib/economy';
 import { CoinIcon } from '@/components/Coins';
 import { GameCover } from '@/components/GameCover';
+import { foilFor } from '@/lib/album';
 import { Doodle } from '@/components/Doodle';
 import { useGames } from '@/lib/queries';
 
@@ -43,12 +43,16 @@ export default function Library() {
       .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name) : sort === 'quick' ? a.avgMinutes - b.avgMinutes : b.plays30d - a.plays30d));
   }, [data, q, cat, sort, players, favs]);
 
-  const featured = useWallet().data?.featuredGame;
+  const { data: wallet } = useWallet();
+  const featured = wallet?.featuredGame;
+  // With nothing narrowed down, browse by shelf; once you search or filter, one plain grid.
+  const browsing = cat === 'all' && !players && !q.trim() && sort === 'popular';
+  const shelves: [string | null, typeof games][] = browsing ? (['playground', 'board', 'party', 'word', 'paper'] as GameCategory[]).map((c): [string, typeof games] => [CATEGORY_LABELS[c], games.filter((g) => g.category === c)]).filter(([, l]) => l.length) : [[null, games]];
   const roadmap = (data?.roadmap ?? []).filter((g) => !q || g.name.toLowerCase().includes(q.toLowerCase()));
 
   return (
     <div>
-      <PageHeader title="Games" sub={`All ${data?.games.length ?? 31} games are fully playable online with friends.`} />
+      <PageHeader title="Games" sub={`${data?.games.length ?? 32} games, all playable right now. Alone, with friends, or with whoever’s around.`} />
       <div className="mb-8 space-y-4">
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search games" aria-label="Search games" className="max-w-md" type="search" />
         <div className="flex flex-wrap items-center gap-3">
@@ -56,7 +60,7 @@ export default function Library() {
             label="Category"
             value={cat}
             onChange={setCat}
-            options={[{ value: 'all', label: 'All' }, ...(Object.keys(CATEGORY_LABELS) as GameCategory[]).map((c) => ({ value: c, label: CATEGORY_LABELS[c] })), { value: 'favorites', label: '★ Favourites' }]}
+            options={[{ value: 'all', label: 'All' }, ...(Object.keys(CATEGORY_LABELS) as GameCategory[]).map((c) => ({ value: c, label: CATEGORY_LABELS[c] })), { value: 'favorites', label: 'Favourites' }]}
           />
           <Segmented label="Players" value={players} onChange={setPlayers} options={[{ value: 0, label: 'Any size' }, { value: 2, label: '2' }, { value: 4, label: '4' }, { value: 8, label: '8+' }]} />
           <label className="ml-auto flex items-center gap-2 text-sm font-semibold text-ink-2">
@@ -71,34 +75,35 @@ export default function Library() {
       </div>
 
       {games.length === 0 ? (
-        <p className="text-lg text-ink-2">{cat === 'favorites' ? 'Tap the star on a game to keep it here.' : 'No games match that. Try a different search.'}</p>
+        <p className="text-lg text-ink-2">{cat === 'favorites' ? 'Tap the star under a game to keep it here.' : 'No games match that. Try a different search.'}</p>
       ) : (
-        <motion.ul key={`${cat}-${players}-${sort}`} initial="hidden" animate="show" variants={{ show: { transition: { staggerChildren: 0.035 } } }} className="grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 lg:grid-cols-4">
-          {games.map((g, i) => (
-            <motion.li key={g.id} className="relative" variants={{ hidden: { opacity: 0, y: 18, rotate: -2 }, show: { opacity: 1, y: 0, rotate: 0, transition: { type: 'spring', stiffness: 260, damping: 22 } } }}>
-              <Link to={`/games/${g.id}`} aria-label={`${g.name} details`}>
-                <GameCover meta={g} tilt={[-1.5, 1, -0.5, 1.5][i % 4]} badge={g.id === featured ? <FeaturedBadge /> : undefined} />
-              </Link>
-              <button
-                onClick={() => toggleFav(g.id)}
-                aria-pressed={favs.includes(g.id)}
-                aria-label={favs.includes(g.id) ? `Remove ${g.name} from favourites` : `Add ${g.name} to favourites`}
-                className={clsx('absolute right-2 top-2 grid size-9 place-items-center rounded-full bg-white/90 text-lg shadow', favs.includes(g.id) ? 'text-[#e0a400]' : 'text-[#7d87ab]')}
-              >
-                {favs.includes(g.id) ? '★' : '☆'}
-              </button>
-              <div className="mt-3 space-y-1">
-                <p className="text-sm text-ink-2">{g.tagline}</p>
-                <p className="flex flex-wrap gap-1.5 text-xs font-semibold">
-                  <Tag>{g.maxPlayers > 2 ? 'Group' : '1 v 1'}</Tag>
-                  <Tag>~{g.avgMinutes} min</Tag>
-                  <Tag>{g.difficulty}</Tag>
-                  {g.plays30d > 0 && <Tag>{g.plays30d} plays</Tag>}
-                </p>
-              </div>
-            </motion.li>
+        <div className="space-y-14">
+          {shelves.map(([name, list]) => (
+            <section key={name ?? 'all'} aria-labelledby={name ? `s-${name}` : undefined}>
+              {name && <h2 id={`s-${name}`} className="mb-5 font-display text-3xl font-extrabold">{name}</h2>}
+              <motion.ul key={`${cat}-${players}-${sort}`} initial="hidden" animate="show" variants={{ show: { transition: { staggerChildren: 0.025 } } }} className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-6">
+                {list.map((g) => (
+                  <motion.li key={g.id} className="relative" variants={{ hidden: { opacity: 0, y: 18 }, show: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 260, damping: 24 } } }}>
+                    <Link to={`/games/${g.id}`} aria-label={`${g.name} details`} className="block">
+                      <GameCover meta={g} foil={foilFor(wallet?.mastery[g.id])} badge={g.id === featured ? <FeaturedBadge /> : undefined} />
+                    </Link>
+                    <div className="mt-3 flex items-start gap-2">
+                      <p className="flex-1 text-sm leading-snug text-ink-2">{g.tagline}</p>
+                      <button
+                        onClick={() => toggleFav(g.id)}
+                        aria-pressed={favs.includes(g.id)}
+                        aria-label={favs.includes(g.id) ? `Remove ${g.name} from favourites` : `Add ${g.name} to favourites`}
+                        className="-mr-1 -mt-1.5 grid size-9 shrink-0 place-items-center rounded-full hover:bg-ink/8"
+                      >
+                        <svg viewBox="0 0 24 24" className="size-5" fill={favs.includes(g.id) ? '#ffd83f' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z" /></svg>
+                      </button>
+                    </div>
+                  </motion.li>
+                ))}
+              </motion.ul>
+            </section>
           ))}
-        </motion.ul>
+        </div>
       )}
 
       {roadmap.length > 0 && cat !== 'favorites' && (
@@ -122,10 +127,8 @@ export default function Library() {
   );
 }
 
-const Tag = ({ children }: { children: React.ReactNode }) => <span className="rounded-full bg-paper-3 px-2 py-0.5 capitalize text-ink-2">{children}</span>;
-
 const FeaturedBadge = () => (
-  <span className="mr-9 inline-flex items-center gap-1 rounded-full bg-[#fff4c2] px-2 py-1 text-xs font-bold text-[#6b4e05] shadow ring-1 ring-[#e8c15a]">
+  <span className="inline-flex -rotate-6 items-center gap-1 rounded-full border-2 border-[#17204a] bg-[#fff4c2] px-2 py-1 text-xs font-bold text-[#6b4e05]">
     <CoinIcon size={14} /> 2× today
   </span>
 );

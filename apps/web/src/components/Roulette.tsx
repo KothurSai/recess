@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import type { GameMeta } from '@recess/shared';
 import { gamesFor, spin, type Spin } from '@/lib/roulette';
 import { play } from '@/lib/sound';
-import { Doodle, accentClass } from './Doodle';
+import { GameCover } from './GameCover';
 import { useCreateRoom } from './PlayActions';
 import { Button, Modal, Segmented } from './ui';
 
@@ -45,10 +45,10 @@ export function RouletteModal({ open, onClose }: { open: boolean; onClose(): voi
           <p className="text-sm font-semibold text-ink-2">How many of you are playing?</p>
           <Segmented label="Players" value={players} onChange={(n) => { clearTimeout(timer.current); setPlayers(n); setShowing(null); setResult(null); }} options={[2, 3, 4, 5, 6, 8].map((n) => ({ value: n, label: String(n) }))} />
         </div>
-        <div className="grid min-h-52 place-items-center overflow-hidden rounded-2xl border-2 border-dashed border-rule p-4 text-center" aria-live="polite" aria-busy={spinning}>
+        <div className="grid min-h-80 place-items-center overflow-hidden rounded-2xl border-2 border-dashed border-rule p-4 text-center" aria-live="polite" aria-busy={spinning}>
           {showing ? (
             <motion.div key={showing.id + String(!!result)} initial={{ y: result ? 0 : -24, scale: result ? 0.85 : 1, opacity: 0.4 }} animate={{ y: 0, scale: 1, opacity: 1 }} transition={result ? { type: 'spring', stiffness: 380, damping: 14 } : { duration: 0.06 }}>
-              <div className={`mx-auto size-24 rounded-2xl p-3 ${accentClass[showing.accent]}`}><Doodle gameId={showing.id} className="text-[#1e2b5c]" /></div>
+              <div className="mx-auto w-40"><GameCover meta={showing} still /></div>
               <p className="mt-3 font-display text-2xl font-extrabold" aria-hidden={spinning}>{showing.name}</p>
               {result && <p className="text-ink-2">{result.rules.length ? result.rules.map((r) => `${r.label}: ${r.value}`).join(', ') : 'Usual rules'}</p>}
             </motion.div>

@@ -2,7 +2,8 @@ import { NameField } from '@/components/NameField';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { AVATARS } from '@recess/shared';
+import { AVATARS, getGame } from '@recess/shared';
+import { GameCover } from '@/components/GameCover';
 import { Button, Field, Input, Logo } from '@/components/ui';
 import { AgeConfirm, AvatarPicker, GuestForm } from '@/components/GuestForm';
 import { API_URL, ApiError, api } from '@/lib/api';
@@ -25,17 +26,20 @@ export default function Auth({ mode }: { mode: Mode }) {
   }, [user, mode, next, navigate]);
 
   return (
-    <div className="ruled min-h-dvh">
-      <div className="mx-auto grid min-h-dvh max-w-5xl items-center gap-10 px-5 py-10 lg:grid-cols-[1fr_26rem]">
-        <div className="hidden lg:block">
-          <Link to="/" aria-label="RECESS home"><Logo className="text-3xl" /></Link>
-          <p className="mt-10 max-w-md font-display text-5xl font-extrabold leading-[1.05]">
-            {mode === 'register' ? 'Save your streaks, add your friends, climb the board.' : mode === 'login' ? 'The bell just rang. Your friends are waiting.' : 'Lost your password? Happens to everyone.'}
-          </p>
-          <p className="mt-4 max-w-sm font-hand text-3xl text-ink-2">— written on the last page of every notebook</p>
+    <div className="grid min-h-dvh bg-paper lg:grid-cols-[1.1fr_1fr]">
+      <div className="relative isolate hidden overflow-hidden border-r-[3px] border-[#17204a] bg-[#2f63e6] p-10 lg:flex lg:flex-col">
+        <div aria-hidden className="hero-rays absolute inset-0 -z-10" />
+        <Link to="/" aria-label="RECESS home" className="text-[#fff6e0]"><Logo className="text-3xl" /></Link>
+        <p className="poster mt-14 max-w-xl text-[clamp(2.6rem,4.6vw,4.6rem)]">
+          {mode === 'register' ? 'Save your streaks. Fill your album.' : mode === 'login' ? 'The bell just rang. Your friends are waiting.' : 'Forgot it? Happens to everyone.'}
+        </p>
+        <div aria-hidden className="mt-auto flex justify-center pt-10">
+          {(['guess-the-drawing', 'ludo', 'kho-kho'] as const).map((id, i) => <div key={id} className="-mx-4 -mb-28 w-[clamp(9rem,15vw,14rem)]" style={{ transform: `translateY(${Math.abs(i - 1) * 18}px)`, zIndex: i === 1 ? 2 : 1 }}><GameCover meta={getGame(id)!.meta} tilt={(i - 1) * 9} still /></div>)}
         </div>
-        <div className="rounded-3xl border-2 border-ink/15 bg-paper-2 p-6 shadow-ink sm:p-8">
-          <Link to="/" className="mb-6 inline-block lg:hidden" aria-label="RECESS home"><Logo /></Link>
+      </div>
+      <div className="grid items-center px-5 py-10">
+        <div className="mx-auto w-full max-w-md">
+          <Link to="/" className="mb-8 inline-block lg:hidden" aria-label="RECESS home"><Logo /></Link>
           {params.get('error') === 'oauth' && <p className="mb-4 rounded-xl bg-bad/10 px-3 py-2 text-sm text-bad">Google sign-in didn’t go through. Try again or use your email.</p>}
           {mode === 'login' && (needsCode ? <CodeStep onDone={done} /> : <Login onDone={done} next={next} />)}
           {mode === 'register' && <Register onDone={done} next={next} />}
@@ -73,7 +77,7 @@ function Login({ onDone, next }: { onDone(): void; next: string }) {
   const [busy, setBusy] = useState(false);
   return (
     <div className="space-y-5">
-      <h1 className="font-display text-3xl font-extrabold">{tab === 'account' ? 'Welcome back' : 'Jump straight in'}</h1>
+      <h1 className="font-display text-5xl font-extrabold">{tab === 'account' ? 'Welcome back' : 'Jump straight in'}</h1>
       <div className="grid grid-cols-2 rounded-xl bg-paper-3 p-1" role="tablist">
         {(['account', 'guest'] as const).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`rounded-lg py-2 text-sm font-semibold ${tab === t ? 'bg-paper-2 shadow-ink' : 'text-ink-2'}`}>
@@ -132,7 +136,7 @@ function CodeStep({ onDone }: { onDone(): void }) {
   if (expired)
     return (
       <div className="space-y-4">
-        <h1 className="font-display text-3xl font-extrabold">Start again</h1>
+        <h1 className="font-display text-5xl font-extrabold">Start again</h1>
         <p>{error}</p>
         <Link to="/login" className="inline-flex h-11 items-center rounded-xl bg-ink px-5 font-semibold text-paper">Sign in</Link>
       </div>
@@ -156,7 +160,7 @@ function CodeStep({ onDone }: { onDone(): void }) {
         }
       }}
     >
-      <h1 className="font-display text-3xl font-extrabold">{recovery ? 'Use a recovery code' : 'Enter your code'}</h1>
+      <h1 className="font-display text-5xl font-extrabold">{recovery ? 'Use a recovery code' : 'Enter your code'}</h1>
       <Field label={recovery ? 'Recovery code' : '6-digit code'} hint={recovery ? 'One of the eight codes you saved. Each works once.' : 'Open your authenticator app and find RECESS.'} error={error}>
         {(id) => (
           <Input id={id} key={String(recovery)} value={code} onChange={(e) => setCode(recovery ? e.target.value : e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode={recovery ? 'text' : 'numeric'} autoComplete="one-time-code" autoFocus required maxLength={20} invalid={!!error} className="!h-14 text-center font-display !text-2xl font-bold tracking-[0.2em]" />
@@ -182,7 +186,7 @@ function Register({ onDone, next }: { onDone(): void; next: string }) {
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   return (
     <div className="space-y-5">
-      <h1 className="font-display text-3xl font-extrabold">{me?.isGuest ? 'Keep your progress' : 'Make it official'}</h1>
+      <h1 className="font-display text-5xl font-extrabold">{me?.isGuest ? 'Keep your progress' : 'Make it official'}</h1>
       {me?.isGuest && <p className="text-ink-2">You’re playing as a guest. Create an account and you keep this seat, your room and your friends.</p>}
       <form
         className="space-y-4"
@@ -227,7 +231,7 @@ function Forgot() {
   const [error, setError] = useState<string | null>(null);
   return (
     <div className="space-y-5">
-      <h1 className="font-display text-3xl font-extrabold">Reset your password</h1>
+      <h1 className="font-display text-5xl font-extrabold">Reset your password</h1>
       {sent ? (
         <div className="space-y-3">
           <p>If an account uses <strong>{email}</strong>, a reset link is on its way. It works for one hour.</p>
@@ -285,7 +289,7 @@ function Reset({ token, onDone }: { token: string; onDone(): void }) {
         }
       }}
     >
-      <h1 className="font-display text-3xl font-extrabold">Choose a new password</h1>
+      <h1 className="font-display text-5xl font-extrabold">Choose a new password</h1>
       <Field label="New password" hint="At least 8 characters. You’ll be signed out everywhere else." error={error}>
         {(id) => <Input id={id} type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} required autoComplete="new-password" />}
       </Field>

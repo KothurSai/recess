@@ -18,6 +18,7 @@ const Icon = {
   trophy: <path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8" />,
   friends: <path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 5.5a3 3 0 0 1 0 5.6M18 14c2 .8 3 3 3 6" />,
   desk: <path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6zM9 12l2 2 4-4" />,
+  album: <path d="M4 8.5 13 6l3 11.5-9 2.4zM12 5l7.5 2-3 11.3" />,
   shop: <path d="M4 9h16l-1.5 11h-13zM4 9l2-5h12l2 5M9 13v3M15 13v3M4 9c0 1.5 1.3 2.5 2.7 2.5S9.3 10.5 9.3 9c0 1.5 1.2 2.5 2.7 2.5S14.7 10.5 14.7 9c0 1.5 1.3 2.5 2.6 2.5S20 10.5 20 9" />,
 };
 
@@ -32,6 +33,7 @@ function NavIcon({ d }: { d: ReactNode }) {
 const links = [
   { to: '/home', label: 'Home', icon: Icon.home, auth: true },
   { to: '/games', label: 'Games', icon: Icon.games },
+  { to: '/album', label: 'Album', icon: Icon.album },
   { to: '/shop', label: 'Shop', icon: Icon.shop },
   { to: '/leaderboards', label: 'Ranks', icon: Icon.trophy },
   { to: '/friends', label: 'Friends', icon: Icon.friends, auth: true },
@@ -63,17 +65,17 @@ export function Layout() {
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-24 flex-col items-center border-r-2 border-margin/70 bg-paper py-5 lg:flex">
         <Link to={user ? '/home' : '/'} aria-label="RECESS home">
           <svg viewBox="0 0 40 40" className="size-11" aria-hidden>
-            <rect x="2" y="2" width="36" height="36" rx="10" fill="var(--hi)" />
-            <path d="M12 28 28 12M12 12l16 16" stroke="var(--hi-ink)" strokeWidth="4.5" strokeLinecap="round" />
+            <rect x="2.5" y="2.5" width="35" height="35" rx="10" fill="#ffd83f" stroke="#17204a" strokeWidth="2.5" />
+            <path d="M12 28 28 12M12 12l16 16" stroke="#17204a" strokeWidth="5" strokeLinecap="round" />
           </svg>
         </Link>
-        <nav className="mt-8 flex flex-1 flex-col gap-2" aria-label="Main">
+        <nav className="mt-8 flex w-full flex-1 flex-col gap-2" aria-label="Main">
           {rail.map((l) => (
             <NavLink
               key={l.to}
               to={l.to}
               className={({ isActive }) =>
-                clsx('flex w-20 flex-col items-center gap-1 rounded-2xl py-2.5 text-xs font-semibold transition', isActive ? 'bg-hi text-hi-ink' : 'text-ink-2 hover:bg-ink/5 hover:text-ink')
+                clsx('flex flex-col items-center gap-1 py-2.5 text-xs font-bold transition-[width,background-color]', isActive ? 'rail-tab ml-2 w-[6.6rem] self-start rounded-l-2xl rounded-r-xl border-2 border-[var(--edge)] bg-hi pr-3 text-hi-ink shadow-[0_3px_0_var(--edge)]' : 'w-20 self-center rounded-2xl text-ink-2 hover:bg-ink/8 hover:text-ink')
               }
             >
               <NavIcon d={l.icon} />
@@ -129,7 +131,7 @@ export function Layout() {
 
       <main id="main" className={clsx('mx-auto w-full max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:pb-16 lg:pl-32 lg:pt-10', inRoom && 'max-w-7xl', focus && 'max-sm:pb-8 max-sm:pt-3')}>
         {activeCode && (
-          <Link to={`/r/${activeCode}`} className="mb-6 flex items-center justify-between gap-3 rounded-2xl bg-hi px-4 py-3 font-semibold text-hi-ink shadow-ink">
+          <Link to={`/r/${activeCode}`} className="mb-6 press flex items-center justify-between gap-3 rounded-2xl bg-hi px-4 py-3 font-semibold text-hi-ink">
             <span>Your room is still open</span>
             <span className="underline decoration-2 underline-offset-4">Back to room {activeCode}</span>
           </Link>
@@ -152,10 +154,10 @@ export function Layout() {
       {/* Bottom tabs (phones) */}
       <nav className={clsx('fixed inset-x-0 bottom-0 z-30 flex justify-around border-t-2 border-rule bg-paper/95 pb-[max(env(safe-area-inset-bottom),6px)] pt-1.5 backdrop-blur lg:hidden', focus && 'max-sm:hidden')} aria-label="Main">
         {visible.map((l) => (
-          <NavLink key={l.to} to={l.to} className={({ isActive }) => clsx('flex min-w-16 flex-col items-center gap-0.5 rounded-xl px-3 py-1 text-[11px] font-semibold', isActive ? 'text-ink' : 'text-ink-3')}>
+          <NavLink key={l.to} to={l.to} className={({ isActive }) => clsx('flex min-w-12 flex-col items-center gap-0.5 rounded-xl px-1.5 py-1 text-[11px] font-bold', isActive ? 'text-ink' : 'text-ink-3')}>
             {({ isActive }) => (
               <>
-                <span className={clsx('rounded-full px-3 py-0.5', isActive && 'bg-hi text-hi-ink')}>
+                <span className={clsx('rounded-full border-2 px-3 py-0.5', isActive ? 'border-[var(--edge)] bg-hi text-hi-ink' : 'border-transparent')}>
                   <NavIcon d={l.icon} />
                 </span>
                 {l.label}

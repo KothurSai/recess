@@ -10,7 +10,7 @@ import { spring } from '@/lib/motion';
 import { CoinIcon, CountUp } from '@/components/Coins';
 import { Celebration, type CelebrationStyle } from '@/components/Celebration';
 import { useWallet } from '@/lib/economy';
-import { Doodle, accentClass } from '@/components/Doodle';
+import { GameArt, GameCover, GameThumb } from '@/components/GameCover';
 import { GuestForm } from '@/components/GuestForm';
 import { BOARDS, SettingsForm } from '@/games/registry';
 import { TEAM_LABEL } from '@/games/common';
@@ -127,9 +127,7 @@ function RoomView({ snap, me }: { snap: RoomSnapshot; me: string }) {
     <div className="flex flex-col gap-3 sm:gap-6">
       <header className="flex items-center justify-between gap-2 sm:gap-3">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          <div className={clsx('size-10 sm:size-12 shrink-0 rounded-xl p-1.5 text-ink', accentClass[mod.meta.accent])}>
-            <Doodle gameId={mod.meta.id} className="text-[#1e2b5c]" />
-          </div>
+          <GameThumb meta={mod.meta} className="size-11 sm:size-14" />
           <div className="min-w-0">
             <h1 className="line-clamp-2 font-display text-base font-extrabold leading-tight sm:text-3xl">{mod.meta.name}</h1>
             <p className="flex items-center gap-2 text-sm text-ink-2">
@@ -151,7 +149,7 @@ function RoomView({ snap, me }: { snap: RoomSnapshot; me: string }) {
 
       <ReactionBar snap={snap} me={me} />
       <div className="grid gap-6 xl:grid-cols-[1fr_20rem]">
-        <section className="relative min-w-0 rounded-3xl border-2 border-ink/15 bg-paper/80 p-4 sm:p-6" aria-label="Game">
+        <section className="relative min-w-0 rounded-3xl border-2 border-[var(--edge)] bg-paper-2/70 p-4 shadow-[0_5px_0_var(--edge)] sm:p-6" aria-label="Game">
           {/* Your gear dresses the edge of the table; the play area itself stays plain and readable. */}
           {snap.status !== 'lobby' && <Table look={gearOf(snap, me)} className="-mx-4 -mt-4 mb-4 h-3 rounded-t-[22px] sm:-mx-6 sm:-mt-6 sm:mb-6 sm:h-4" />}
           {snap.stake > 0 && snap.status !== 'lobby' && (
@@ -257,10 +255,11 @@ function Lobby({ snap, me, isHost }: { snap: RoomSnapshot; me: string; isHost: b
   return (
     <div className="grid gap-8 2xl:grid-cols-[1fr_minmax(0,22rem)]">
       <div className="space-y-6">
-        <div className="rounded-2xl bg-hi p-5 text-hi-ink">
-          <p className="text-sm font-semibold">Share this code with your friends</p>
+        <div className="relative isolate overflow-hidden rounded-2xl border-2 border-[#17204a] bg-hi p-5 text-hi-ink">
+          <GameArt meta={mod.meta} className="ticket-art !absolute inset-y-0 right-0 -z-10 hidden w-56 sm:block" />
+          <p className="font-bold">Share this code with your friends</p>
           <div className="mt-1 flex flex-wrap items-center gap-3">
-            <button onClick={() => void copy(snap.code, 'Room code')} className="font-display text-5xl font-extrabold tracking-[0.15em]" aria-label={`Room code ${snap.code.split('').join(' ')}, click to copy`}>
+            <button onClick={() => void copy(snap.code, 'Room code')} className="font-display text-6xl font-extrabold leading-tight tracking-[0.1em]" aria-label={`Room code ${snap.code.split('').join(' ')}, click to copy`}>
               {snap.code}
             </button>
             <div className="flex gap-2">
@@ -517,12 +516,12 @@ function Results({ snap, me, isHost }: { snap: RoomSnapshot; me: string; isHost:
   const celebration = (shopItem(champ?.cosmetics?.celebration)?.look ?? 'sparkles') as CelebrationStyle;
   const solo = o.solo;
   return (
-    <motion.div initial={{ y: 24, opacity: 0, scale: 0.97 }} animate={{ y: 0, opacity: 1, scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 22 }} className="mt-6 rounded-3xl bg-paper-2 p-6 shadow-ink" role="status">
+    <motion.div initial={{ y: 24, opacity: 0, scale: 0.97 }} animate={{ y: 0, opacity: 1, scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 22 }} className="panel relative mt-6 p-6 sm:p-8" role="status">
       {champ && !champ.isBot && <Celebration style={celebration} play={snap.matchId ?? snap.version} label={champ.displayName} />}
-      <motion.p initial={{ scale: 0.6, rotate: -4 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 300, damping: 12, delay: 0.1 }} className="origin-left font-display text-4xl font-extrabold">
-        {solo ? 'Run complete!' : o.draw ? 'It’s a draw!' : won ? <span className="hl">You won!</span> : participant ? 'Good game!' : 'Game over'}
+      <motion.p initial={{ scale: 0.6, rotate: -4 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 300, damping: 12, delay: 0.1 }} className={clsx('origin-left', won ? 'poster text-6xl sm:text-8xl' : 'headline font-display text-5xl font-extrabold sm:text-6xl')}>
+        {solo ? 'Run complete!' : o.draw ? 'It’s a draw!' : won ? 'You won!' : participant ? 'Good game!' : 'Game over'}
       </motion.p>
-      <p className="mt-1 text-lg text-ink-2">{o.summary}</p>
+      <p className="mt-3 text-lg text-ink-2">{o.summary}</p>
       {participant && <RewardPanel />}
       <ol className="mt-4 space-y-1">
         {ranked.map(([id, score], i) => (
@@ -565,7 +564,7 @@ function Chat({ snap, me }: { snap: RoomSnapshot; me: string }) {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [chat.length]);
   return (
-    <div className="flex h-[28rem] flex-col rounded-3xl border-2 border-rule bg-paper-2">
+    <div className="flex h-[28rem] flex-col overflow-hidden rounded-3xl border-2 border-[var(--edge)] bg-paper-2">
       <p className="border-b-2 border-rule px-4 py-2.5 font-display font-bold">Chat</p>
       <div ref={listRef} className="flex-1 space-y-2 overflow-y-auto px-4 py-3" aria-live="polite">
         {chat.length === 0 && <p className="text-sm text-ink-3">Say hi to the room.</p>}
@@ -662,10 +661,10 @@ function RewardPanel() {
             {reward.coins >= 0 ? '+' : ''}
             <CountUp value={reward.coins} duration={1200} />
           </p>
-          <p className="text-sm opacity-80">coins · +{reward.xp} XP</p>
+          <p className="text-sm opacity-80">coins, +{reward.xp} XP</p>
         </div>
       </div>
-      <ul className="min-w-48 flex-1 space-y-0.5 text-sm">
+      <ul className="min-w-40 max-w-sm flex-1 space-y-0.5 text-sm">
         {reward.coins === 0 && reward.breakdown.length === 0 && !reward.capped && <li>Very short games don’t pay coins.</li>}
         {reward.breakdown.map((b, i) => (
           <motion.li key={b.label} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.2 + i * 0.12 }} className="flex justify-between gap-3">
@@ -680,8 +679,14 @@ function RewardPanel() {
         )}
         {reward.capped && <li className="text-xs opacity-80">You’ve hit today’s limit for match coins — bonuses and stakes still count.</li>}
       </ul>
+      {reward.newCard && getGame(reward.newCard) && (
+        <Link to="/album" className="flex items-center gap-3 self-center" aria-label={`New card for your album: ${getGame(reward.newCard)!.meta.name}`}>
+          <motion.span className="block w-20" initial={{ rotateY: 180, scale: 0.6 }} animate={{ rotateY: 0, scale: 1 }} transition={{ ...spring.heavy, delay: 0.7 }} style={{ transformPerspective: 700 }}><GameCover meta={getGame(reward.newCard)!.meta} still /></motion.span>
+          <span className="text-sm font-bold">New card for<br />your album</span>
+        </Link>
+      )}
       <Link to="/shop" className="self-center rounded-xl bg-[#f5c842] px-3 py-2 text-sm font-bold text-[#3b2c05] hover:brightness-95">
-        Balance <CountUp value={reward.balance} /> · Shop
+        <CountUp value={reward.balance} /> coins in your wallet
       </Link>
     </motion.div>
   );

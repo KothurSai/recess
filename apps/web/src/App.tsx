@@ -21,6 +21,7 @@ const Settings = lazy(() => import('./pages/Settings'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 const Moderation = lazy(() => import('./pages/Moderation'));
 const Suspended = lazy(() => import('./pages/Suspended'));
+const Album = lazy(() => import('./pages/Album'));
 const Replay = lazy(() => import('./pages/Replay'));
 const Legal = lazy(() => import('./pages/Legal'));
 
@@ -71,6 +72,7 @@ export function App() {
             <Route path="/shop" element={<Shop />} />
             <Route path="/friends" element={<RequireUser><Friends /></RequireUser>} />
             <Route path="/settings" element={<RequireUser><Settings /></RequireUser>} />
+            <Route path="/album" element={<Album />} />
             <Route path="/mod" element={<RequireUser>{user?.role === 'player' ? <NotFound /> : <Moderation />}</RequireUser>} />
             <Route path="/replay/:id" element={<RequireUser><Replay /></RequireUser>} />
             <Route path="/shared/:token" element={<Replay />} />

@@ -7,7 +7,9 @@ import { CoinBurst, CoinIcon, CoinPill } from '@/components/Coins';
 import { DAILY_REWARDS } from '@recess/shared';
 import { useClaimDaily, useWallet } from '@/lib/economy';
 import { play } from '@/lib/sound';
-import { GameCover } from '@/components/GameCover';
+import { GameBanner, GameCover } from '@/components/GameCover';
+import { IdCard } from '@/components/IdCard';
+import { album, foilFor } from '@/lib/album';
 import { CreateRoomModal, JoinRoomModal, QuickPlayModal } from '@/components/PlayActions';
 import { RouletteModal } from '@/components/Roulette';
 import { timeAgo, useDashboard, useFriends, useGames } from '@/lib/queries';
@@ -19,6 +21,8 @@ const greeting = () => {
   return h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 };
 
+const QUICK = ['connect-four', 'hand-cricket', 'ludo'];
+
 export default function Home() {
   const { data: me } = useMe();
   const { data: dash, isLoading } = useDashboard();
@@ -26,75 +30,92 @@ export default function Home() {
   const [modal, setModal] = useState<'quick' | 'create' | 'join' | 'spin' | null>(null);
   const [createFor, setCreateFor] = useState<string | undefined>();
   const queue = useRoom((s) => s.queue);
+  const { data: wallet } = useWallet();
   if (!me) return null;
   const featured = dash ? getGame(dash.featured)?.meta : undefined;
   const popular = (games?.games ?? []).slice().sort((a, b) => b.plays30d - a.plays30d).slice(0, 4);
 
+  const cards = album(wallet?.mastery ?? {});
+  const have = cards.filter((c) => c.owned).length;
+  // Three cards still to get, steadiest first: quick games you haven't tried.
+  const missing = cards.filter((c) => !c.owned).map((c) => getGame(c.id)!.meta).sort((x, y) => x.avgMinutes - y.avgMinutes).slice(0, 3);
+  const start = (id?: string) => { setCreateFor(id); setModal('create'); };
+
   return (
-    <div className="space-y-12">
-      <section>
-        <p className="font-hand text-3xl text-ink-2">{greeting()},</p>
-        <h1 className="font-display text-5xl font-extrabold sm:text-6xl">{me.displayName}</h1>
-        {me.isGuest && (
-          <p className="mt-3 max-w-xl text-ink-2">
-            You’re playing as a guest. <Link to="/register" className="font-semibold underline decoration-2 underline-offset-4">Create an account</Link> to keep XP, streaks and friends — and earn coins for the shop.
-          </p>
-        )}
-      </section>
+    <div className="space-y-14">
+      <div className="grid items-start gap-8 lg:grid-cols-[1fr_21rem]">
+        <div className="space-y-7">
+          <section>
+            <p className="font-hand text-3xl text-ink-2">{greeting()},</p>
+            <h1 className="font-display text-6xl font-extrabold sm:text-7xl">{me.displayName}</h1>
+            {me.isGuest && (
+              <p className="mt-3 max-w-xl text-ink-2">
+                You’re playing as a guest. <Link to="/register" className="font-semibold underline decoration-2 underline-offset-4">Create an account</Link> to keep your cards, streaks and friends, and earn coins for the shop.
+              </p>
+            )}
+          </section>
 
-      {!me.isGuest && <DailyRewardCard />}
-
-      {dash?.activeRoom && (
-        <Link to={`/r/${dash.activeRoom.code}`} className="flex items-center justify-between gap-3 rounded-2xl bg-hi px-5 py-4 font-semibold text-hi-ink shadow-ink">
-          <span>Continue playing {getGame(dash.activeRoom.gameId)?.meta.name} in room {dash.activeRoom.code}</span>
-          <span className="underline decoration-2 underline-offset-4">Rejoin</span>
-        </Link>
-      )}
-
-      <section className="grid gap-3 sm:grid-cols-3" aria-label="Play">
-        <ActionTile title="Quick play" body={queue ? 'Searching for an opponent…' : 'Get paired with the next free player.'} onClick={() => setModal('quick')} primary />
-        <ActionTile title="Create a room" body="Pick a game, set the rules, share the code." onClick={() => { setCreateFor(undefined); setModal('create'); }} />
-        <ActionTile title="Join a room" body="Got a code from a friend? Pop it in." onClick={() => setModal('join')} />
-        <p className="sm:col-span-3">
-          Can’t agree on a game? <button onClick={() => setModal('spin')} className="font-semibold underline decoration-2 underline-offset-4">Let us pick for you</button>
-        </p>
-      </section>
-
-      <div className="grid gap-10 lg:grid-cols-[1fr_20rem]">
-        <div className="space-y-12">
-          {featured && (
-            <section aria-labelledby="featured-h" className="grid items-center gap-6 rounded-3xl border-2 border-ink/15 bg-paper-2 p-5 sm:grid-cols-[12rem_1fr] sm:p-6">
-              <GameCover meta={featured} tilt={-2} />
-              <div>
-                <h2 id="featured-h" className="flex items-center gap-2 font-display text-sm font-semibold text-ink-3">
-                  Game of the day
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#fff4c2] px-2 py-0.5 text-xs font-bold text-[#6b4e05] ring-1 ring-[#e8c15a]"><CoinIcon size={14} /> 2× coins today</span>
-                </h2>
-                <p className="font-display text-3xl font-extrabold">{featured.name}</p>
-                <p className="mt-2 text-lg text-ink-2">{featured.tagline}</p>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <Button variant="highlight" onClick={() => { setCreateFor(featured.id); setModal('create'); }}>Start a room</Button>
-                  <Link to={`/games/${featured.id}`} className="inline-flex h-11 items-center rounded-xl px-4 font-semibold hover:bg-ink/5">How to play</Link>
-                </div>
-              </div>
-            </section>
+          {dash?.activeRoom && (
+            <Link to={`/r/${dash.activeRoom.code}`} className="press flex items-center justify-between gap-3 rounded-2xl bg-hi px-5 py-4 font-semibold text-hi-ink">
+              <span>Continue playing {getGame(dash.activeRoom.gameId)?.meta.name} in room {dash.activeRoom.code}</span>
+              <span className="underline decoration-2 underline-offset-4">Rejoin</span>
+            </Link>
           )}
 
+          <section className="grid grid-cols-2 gap-3 sm:grid-cols-[1.35fr_1fr_1fr]" aria-label="Play">
+            <button onClick={() => setModal('quick')} className="press group relative col-span-2 flex min-h-44 flex-col overflow-hidden rounded-3xl bg-hi p-5 text-left text-hi-ink sm:col-span-1 sm:row-span-2 sm:min-h-72">
+              <span className="headline block font-display text-4xl font-extrabold">Quick play</span>
+              <span className="mt-1.5 block max-w-[11rem] font-medium sm:max-w-none">{queue ? 'Searching for an opponent…' : 'Get paired with the next free player.'}</span>
+              <span aria-hidden className="quick-fan absolute">{QUICK.map((id, i) => <span key={id} className="absolute block w-28 transition-transform duration-300 sm:w-32" style={{ transform: `translateX(${i * 46}px) rotate(${(i - 1) * 11}deg)`, transformOrigin: '50% 120%' }}><GameCover meta={getGame(id)!.meta} still /></span>)}</span>
+            </button>
+            <ActionTile title="Create a room" body="Pick a game, set the rules, share the code." onClick={() => start()} />
+            <ActionTile title="Join a room" body="Got a code from a friend? Pop it in." onClick={() => setModal('join')} />
+            <button onClick={() => setModal('spin')} className="press col-span-2 flex items-center justify-between gap-3 rounded-3xl bg-[#7450dd] p-5 text-left text-white">
+              <span><span className="block font-display text-2xl font-extrabold">Let us pick for you</span><span className="opacity-90">Can’t agree on a game? Spin for one.</span></span>
+              <svg viewBox="0 0 40 40" className="size-12 shrink-0" aria-hidden><rect x="4" y="4" width="32" height="32" rx="8" fill="#fff6e0" stroke="#17204a" strokeWidth="2.5" transform="rotate(12 20 20)" /><g fill="#17204a" transform="rotate(12 20 20)"><circle cx="13" cy="13" r="3" /><circle cx="27" cy="13" r="3" /><circle cx="20" cy="20" r="3" /><circle cx="13" cy="27" r="3" /><circle cx="27" cy="27" r="3" /></g></svg>
+            </button>
+          </section>
+          {!me.isGuest && <DailyRewardCard />}
+        </div>
+        {dash ? (
+          <IdCard share who={{ name: me.displayName, username: me.username, avatar: me.avatar, frame: wallet?.equipped.frame, level: dash.progress.level, into: dash.progress.into, needed: dash.progress.needed, played: dash.progress.gamesPlayed, wins: dash.progress.wins, streak: dash.progress.winStreak, cards: have, total: cards.length }} />
+        ) : (
+          <div className="panel h-72 animate-pulse" aria-hidden />
+        )}
+      </div>
+
+      {featured && (
+        <section aria-labelledby="featured-h">
+          <GameBanner meta={featured}>
+            <h2 id="featured-h" className="flex flex-wrap items-center gap-2 text-base font-bold text-[var(--on)]">
+              Game of the day
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#fff4c2] px-2.5 py-0.5 text-sm font-bold text-[#6b4e05]"><CoinIcon size={15} /> 2× coins today</span>
+            </h2>
+            <p className="poster mt-3 text-[clamp(2.6rem,6.5vw,5rem)]">{featured.name}</p>
+            <p className="mt-3 max-w-sm text-lg font-medium text-[var(--on)]">{featured.tagline}</p>
+            <div className="mt-5 flex flex-wrap gap-3">
+              <Button variant="highlight" onClick={() => start(featured.id)}>Start a room</Button>
+              <Link to={`/games/${featured.id}`} className="press inline-flex h-11 items-center rounded-xl bg-[#fff6e0] px-5 font-bold text-[#17204a]">How to play</Link>
+            </div>
+          </GameBanner>
+        </section>
+      )}
+
+      <div className="grid gap-12 lg:grid-cols-[1fr_20rem]">
+        <div className="space-y-14">
           <section aria-labelledby="recent-h">
-            <h2 id="recent-h" className="mb-4 font-display text-2xl font-bold">Recently played</h2>
+            <h2 id="recent-h" className="mb-5 font-display text-3xl font-extrabold">Recently played</h2>
             {isLoading ? (
               <Spinner />
             ) : dash?.recent.length ? (
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-                {dash.recent.map((r) => {
+              <div className="grid grid-cols-2 gap-5 sm:grid-cols-4">
+                {dash.recent.slice(0, 4).map((r) => {
                   const m = getGame(r.gameId)?.meta;
                   if (!m) return null;
                   return (
-                    <button key={r.gameId} onClick={() => { setCreateFor(r.gameId); setModal('create'); }} className="text-left">
-                      <GameCover meta={m} compact />
-                      <p className="mt-2 text-sm text-ink-2">
-                        {r.n} game{r.n > 1 ? 's' : ''}, last {timeAgo(r.last)}
-                      </p>
+                    <button key={r.gameId} onClick={() => start(r.gameId)} className="text-left">
+                      <GameCover meta={m} foil={foilFor(wallet?.mastery[r.gameId])} />
+                      <p className="mt-3 text-sm text-ink-2">{r.n} game{r.n > 1 ? 's' : ''}, last {timeAgo(r.last)}</p>
                     </button>
                   );
                 })}
@@ -105,44 +126,37 @@ export default function Home() {
           </section>
 
           <section aria-labelledby="popular-h">
-            <div className="mb-4 flex items-baseline justify-between">
-              <h2 id="popular-h" className="font-display text-2xl font-bold">Popular this month</h2>
-              <Link to="/games" className="text-sm font-semibold underline decoration-2 underline-offset-4">All games</Link>
+            <div className="mb-5 flex items-baseline justify-between">
+              <h2 id="popular-h" className="font-display text-3xl font-extrabold">Popular this month</h2>
+              <Link to="/games" className="font-semibold underline decoration-2 underline-offset-4">All games</Link>
             </div>
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-              {popular.map((g, i) => (
-                <Link key={g.id} to={`/games/${g.id}`}>
-                  <GameCover meta={g} tilt={i % 2 ? 1 : -1} compact />
-                  <p className="mt-2 line-clamp-2 text-sm text-ink-2">{g.plays30d ? `${g.plays30d} games played this month` : g.tagline}</p>
+            <div className="grid grid-cols-2 gap-5 sm:grid-cols-4">
+              {popular.map((g) => (
+                <Link key={g.id} to={`/games/${g.id}`} className="block">
+                  <GameCover meta={g} />
+                  <p className="mt-3 line-clamp-2 text-sm text-ink-2">{g.plays30d ? `${g.plays30d} games this month` : g.tagline}</p>
                 </Link>
               ))}
             </div>
           </section>
-        </div>
 
-        <aside className="space-y-8">
-          {dash && (
-            <section aria-labelledby="progress-h" className="rounded-3xl bg-ink p-5 text-paper">
-              <h2 id="progress-h" className="sr-only">Your progress</h2>
-              <div className="flex items-baseline justify-between">
-                <p className="font-display text-2xl font-extrabold">Level {dash.progress.level}</p>
-                <p className="text-sm opacity-80">{dash.progress.into} / {dash.progress.needed} XP</p>
+          {!me.isGuest && missing.length > 0 && (
+            <section aria-labelledby="album-h" className="panel grid items-center gap-6 p-6 sm:grid-cols-[1fr_auto]">
+              <div>
+                <h2 id="album-h" className="font-display text-3xl font-extrabold">{have ? `${cards.length - have} cards to go` : 'Start your card album'}</h2>
+                <p className="mt-2 max-w-sm text-ink-2">Finish any game once and its card is yours. These three are quick to get.</p>
+                <Link to="/album" className="press mt-4 inline-flex h-11 items-center rounded-xl bg-paper-2 px-5 font-bold">Open the album</Link>
               </div>
-              <div className="mt-2 h-3 overflow-hidden rounded-full bg-paper/20" role="progressbar" aria-valuenow={dash.progress.into} aria-valuemax={dash.progress.needed} aria-label="XP to next level">
-                <div className="h-full rounded-full bg-hi" style={{ width: `${(dash.progress.into / dash.progress.needed) * 100}%` }} />
-              </div>
-              <div className="mt-4 grid grid-cols-3 text-center">
-                <Mini n={dash.progress.gamesPlayed} l="played" />
-                <Mini n={dash.progress.wins} l="won" />
-                <Mini n={dash.progress.winStreak} l="streak" />
-              </div>
+              <div className="flex justify-center">{missing.map((g, i) => <Link key={g.id} to={`/games/${g.id}`} aria-label={g.name} className="-mx-1.5 block w-24 sm:w-28"><GameCover meta={g} tilt={(i - 1) * 6} /></Link>)}</div>
             </section>
           )}
+        </div>
 
+        <aside className="space-y-10">
           {dash && (
             <section aria-labelledby="ch-h">
               <div className="mb-3 flex items-baseline justify-between">
-                <h2 id="ch-h" className="font-display text-xl font-bold">Today’s homework</h2>
+                <h2 id="ch-h" className="font-display text-2xl font-extrabold">Today’s homework</h2>
                 <span className="text-xs text-ink-3">resets in {Math.max(1, Math.round(dash.challengesResetInMs / 3600_000))}h</span>
               </div>
               {me.isGuest && <p className="mb-3 text-sm text-ink-3">Challenges count for registered players only.</p>}
@@ -177,18 +191,11 @@ export default function Home() {
   );
 }
 
-const Mini = ({ n, l }: { n: number; l: string }) => (
-  <p>
-    <span className="block font-hand text-4xl font-bold leading-none text-hi">{n}</span>
-    <span className="text-xs opacity-80">{l}</span>
-  </p>
-);
-
-function ActionTile({ title, body, onClick, primary }: { title: string; body: string; onClick(): void; primary?: boolean }) {
+function ActionTile({ title, body, onClick }: { title: string; body: string; onClick(): void }) {
   return (
-    <button onClick={onClick} className={clsx('rounded-3xl p-5 text-left shadow-ink transition hover:-translate-y-0.5', primary ? 'bg-hi text-hi-ink' : 'border-2 border-ink/15 bg-paper-2')}>
-      <p className="font-display text-2xl font-extrabold">{title}</p>
-      <p className="mt-1 opacity-80">{body}</p>
+    <button onClick={onClick} className="press flex flex-col rounded-3xl bg-paper-2 p-5 text-left">
+      <span className="headline block font-display text-2xl font-extrabold sm:text-3xl">{title}</span>
+      <span className="mt-1.5 block text-ink-2">{body}</span>
     </button>
   );
 }
@@ -199,7 +206,7 @@ function FriendsOnline() {
   return (
     <section aria-labelledby="fo-h">
       <div className="mb-3 flex items-baseline justify-between">
-        <h2 id="fo-h" className="font-display text-xl font-bold">Friends online</h2>
+        <h2 id="fo-h" className="font-display text-2xl font-extrabold">Friends online</h2>
         <Link to="/friends" className="text-sm font-semibold underline decoration-2 underline-offset-4">Manage</Link>
       </div>
       {!friends ? (
@@ -254,12 +261,12 @@ function DailyRewardCard() {
   };
   return (
     <>
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-[#fffaf0] p-5 text-[#3b2c05] ring-2 ring-[#e8c15a] dark:bg-[#3a3418] dark:text-[#fff4c2]" aria-label="Coins">
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border-2 border-[#d9a92f] bg-[#fffaf0] p-5 text-[#3b2c05] dark:bg-[#3a3418] dark:text-[#fff4c2]" aria-label="Coins">
         <div className="flex items-center gap-4">
           <CoinPill balance={w.balance} className="text-xl" />
           <p className="text-sm">
-            {day ? <>Day {day} reward waiting: <b>{DAILY_REWARDS[day - 1]} coins</b></> : w.loginStreak ? <>{w.loginStreak}-day streak. Come back tomorrow!</> : 'Play to earn coins.'}
-            {w.firstWinAvailable && <> · First win today pays <b>+50</b></>}
+            {day ? <>Day {day} reward waiting: <b>{DAILY_REWARDS[day - 1]} coins</b>.</> : w.loginStreak ? <>{w.loginStreak}-day streak. Come back tomorrow!</> : 'Play to earn coins.'}
+            {w.firstWinAvailable && <> First win today pays <b>+50</b>.</>}
           </p>
         </div>
         <div className="flex gap-2">

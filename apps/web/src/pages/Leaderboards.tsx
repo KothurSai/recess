@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
+import { motion } from 'framer-motion';
+import { spring } from '@/lib/motion';
 import { listGameMeta } from '@recess/shared';
 import { Avatar, Empty, PageHeader, Segmented, Spinner } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -59,19 +61,20 @@ export default function Leaderboards() {
         </Empty>
       ) : (
         <>
-          <ol className="mb-8 grid grid-cols-3 items-end gap-3 sm:gap-6" aria-label="Top three">
+          <ol className="mx-auto mb-10 grid max-w-2xl grid-cols-3 items-end gap-2 border-b-4 border-[var(--edge)] sm:gap-4" aria-label="Top three">
             {[1, 0, 2].map((i) => {
               const e = podium[i];
               if (!e) return <li key={i} />;
               return (
                 <li key={e.user.id} className="text-center">
                   <Link to={`/u/${e.user.username}`} className="inline-block">
-                    <Avatar avatar={e.user.avatar} size={i === 0 ? 76 : 58} ring={i === 0} />
+                    <Avatar avatar={e.user.avatar} size={i === 0 ? 84 : 62} />
                   </Link>
-                  <p className="mt-2 truncate font-semibold">{e.user.displayName}</p>
-                  <div className={clsx('mt-2 rounded-t-2xl bg-ink pt-3 text-paper', i === 0 ? 'h-28' : i === 1 ? 'h-20' : 'h-14')}>
-                    <span className="font-hand text-4xl font-bold">{e.rank}</span>
-                  </div>
+                  <p className="mt-2 truncate font-bold">{e.user.displayName}</p>
+                  <p className="text-sm text-ink-2">{e.value} {METRIC[data.metric]?.toLowerCase()}</p>
+                  <motion.div initial={{ scaleY: 0 }} animate={{ scaleY: 1 }} transition={{ ...spring.settle, delay: [0.25, 0.12, 0][i] }} className={clsx('mt-3 grid origin-bottom place-items-center rounded-t-2xl border-2 border-b-0 border-[var(--edge)]', i === 0 ? 'h-40 bg-[#f6c343]' : i === 1 ? 'h-28 bg-[#c9d3e4]' : 'h-20 bg-[#dd9560]')}>
+                    <span className={clsx('poster', i === 0 ? 'text-7xl' : 'text-5xl')}>{e.rank}</span>
+                  </motion.div>
                 </li>
               );
             })}

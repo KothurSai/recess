@@ -8,11 +8,11 @@ import { serverNow } from '@/stores/room';
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'highlight';
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-ink text-paper hover:bg-ink/90 shadow-ink',
-  highlight: 'bg-hi text-hi-ink hover:brightness-95 shadow-ink',
-  secondary: 'bg-paper-2 text-ink border-2 border-ink/80 hover:bg-paper-3',
-  ghost: 'text-ink hover:bg-ink/5',
-  danger: 'bg-paper-2 text-bad border-2 border-bad/70 hover:bg-bad/10',
+  primary: 'press bg-ink text-paper',
+  highlight: 'press bg-hi text-hi-ink',
+  secondary: 'press bg-paper-2 text-ink',
+  ghost: 'text-ink hover:bg-ink/8 active:translate-y-px',
+  danger: 'press bg-c-red text-white',
 };
 
 export const Button = forwardRef<
@@ -24,8 +24,8 @@ export const Button = forwardRef<
       ref={ref}
       disabled={disabled || loading}
       className={clsx(
-        'inline-flex select-none items-center justify-center gap-2 rounded-xl font-semibold transition active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50',
-        size === 'sm' && 'h-9 px-3 text-sm',
+        'inline-flex select-none items-center justify-center gap-2 rounded-xl font-bold disabled:cursor-not-allowed disabled:opacity-55',
+        size === 'sm' && 'press-sm h-9 px-3 text-sm',
         size === 'md' && 'h-11 px-5 text-[15px]',
         size === 'lg' && 'h-14 px-7 text-lg',
         variants[variant],
@@ -127,14 +127,14 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
             role="dialog"
             aria-modal="true"
             aria-label={title}
-            className={clsx('max-h-[90dvh] w-full overflow-y-auto rounded-t-3xl bg-paper-2 p-6 shadow-ink sm:rounded-3xl', wide ? 'sm:max-w-2xl' : 'sm:max-w-md')}
+            className={clsx('max-h-[90dvh] w-full overflow-y-auto rounded-t-3xl border-2 border-[var(--edge)] bg-paper-2 p-6 shadow-[0_6px_0_var(--edge)] sm:rounded-3xl', wide ? 'sm:max-w-2xl' : 'sm:max-w-md')}
             initial={{ y: 40, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 40, opacity: 0 }}
             transition={{ type: 'spring', damping: 26, stiffness: 320 }}
           >
             <div className="mb-4 flex items-start justify-between gap-4">
-              <h2 className="font-display text-2xl font-bold">{title}</h2>
+              <h2 className="font-display text-3xl font-extrabold">{title}</h2>
               <button onClick={onClose} className="-mr-2 -mt-1 rounded-lg p-2 text-ink-3 hover:text-ink" aria-label="Close">
                 <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
               </button>
@@ -177,12 +177,12 @@ export function Countdown({ deadline, total, compact }: { deadline: number | nul
 
 export function Logo({ className }: { className?: string }) {
   return (
-    <span className={clsx('inline-flex items-center gap-2 font-display text-2xl font-extrabold tracking-tight', className)}>
+    <span className={clsx('inline-flex items-center gap-2 font-poster text-2xl leading-none', className)}>
       <svg viewBox="0 0 40 40" className="size-8" aria-hidden>
-        <rect x="2" y="2" width="36" height="36" rx="10" fill="var(--hi)" />
-        <path d="M12 28 28 12M12 12l16 16" stroke="var(--hi-ink)" strokeWidth="4.5" strokeLinecap="round" />
+        <rect x="2.5" y="2.5" width="35" height="35" rx="10" fill="#ffd83f" stroke="#17204a" strokeWidth="2.5" />
+        <path d="M12 28 28 12M12 12l16 16" stroke="#17204a" strokeWidth="5" strokeLinecap="round" />
       </svg>
-      RECESS
+      Recess
     </span>
   );
 }
@@ -238,7 +238,7 @@ export function PageHeader({ title, children, sub }: { title: string; sub?: Reac
   return (
     <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="font-display text-4xl font-extrabold sm:text-5xl">{title}</h1>
+        <h1 className="font-display text-5xl font-extrabold sm:text-7xl">{title}</h1>
         {sub && <p className="mt-2 max-w-xl text-lg text-ink-2">{sub}</p>}
       </div>
       {children}

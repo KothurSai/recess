@@ -22,7 +22,7 @@ import {
 import { Avatar, Button, Modal, PlayerName, Spinner } from '@/components/ui';
 import { CoinBurst, CoinIcon, CoinPill, CountUp } from '@/components/Coins';
 import { Celebration, type CelebrationStyle } from '@/components/Celebration';
-import { Doodle } from '@/components/Doodle';
+import { GameThumb } from '@/components/GameCover';
 import { Table } from '@/components/Gear';
 import { Die } from '@/games/kit';
 import { timeAgo } from '@/lib/queries';
@@ -55,7 +55,7 @@ export default function Shop() {
     return (
       <div className="mx-auto max-w-xl space-y-6 py-6 text-center">
         <Awning />
-        <h1 className="font-display text-4xl font-extrabold">The Tuck Shop</h1>
+        <h1 className="poster mb-3 text-5xl sm:text-6xl">The Tuck Shop</h1>
         <p className="text-lg text-ink-2">Earn coins every time you play, then spend them on gear for every game, avatars, frames, dice, card backs and win celebrations.</p>
         <p className="text-ink-2">Coins are for registered players — guest games don’t earn them.</p>
         <Link to="/register"><Button size="lg" variant="highlight">Create a free account — get {COINS.startingBalance} coins</Button></Link>
@@ -70,7 +70,7 @@ export default function Shop() {
         <Awning />
         <div className="flex flex-wrap items-end justify-between gap-4 px-5 pb-5 pt-3 sm:px-8">
           <div>
-            <h1 className="font-display text-4xl font-extrabold">The Tuck Shop</h1>
+            <h1 className="poster mb-3 text-5xl sm:text-6xl">The Tuck Shop</h1>
             <p className="text-ink-2">Everything here is just for looks — it never changes how a game plays.</p>
           </div>
           <div className="text-right">
@@ -269,7 +269,7 @@ function ItemCard({ item, w }: { item: ShopItem; w: WalletInfo }) {
   };
 
   return (
-    <div className={clsx('relative flex h-full flex-col items-center gap-3 rounded-3xl border-2 bg-paper-2 p-4 text-center transition', equipped ? 'border-good' : 'border-rule hover:-translate-y-0.5 hover:border-ink/40')}>
+    <div className={clsx('relative flex h-full flex-col items-center gap-3 rounded-3xl border-2 bg-paper-2 p-4 text-center transition', equipped ? 'border-good' : 'border-rule hover:-translate-y-1 hover:border-[var(--edge)] hover:shadow-[0_5px_0_var(--edge)]')}>
       <span className={clsx('absolute left-3 top-3 rounded-full px-2 py-0.5 text-[11px] font-bold capitalize', RARITY[item.rarity])}>{item.rarity}</span>
       {equipped && <span className="absolute right-3 top-3 rounded-full bg-good px-2 py-0.5 text-[11px] font-bold text-white">On</span>}
       <div className="mt-5 grid h-24 w-full place-items-center">
@@ -360,7 +360,7 @@ function GearShelf({ w, game, onGame }: { w: WalletInfo; game: string | null; on
       {shown.map((g) => (
         <section key={g.id} aria-labelledby={`gear-${g.id}`}>
           <h2 id={`gear-${g.id}`} className="mb-3 flex items-center gap-3 font-display text-xl font-bold">
-            <Doodle gameId={g.id} className="size-8" />
+            <GameThumb meta={g} className="size-11" />
             <Link to={`/games/${g.id}`} className="hover:underline">{g.name}</Link>
           </h2>
           <ul className="grid gap-4 sm:grid-cols-3">{gearFor(g.id).map((i) => <li key={i.id}><ItemCard item={i} w={w} /></li>)}</ul>

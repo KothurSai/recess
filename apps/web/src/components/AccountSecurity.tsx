@@ -190,7 +190,7 @@ export function Devices() {
 }
 
 export function ExportData() {
-  return <a href={`${API_URL}/api/me/export`} download className="inline-flex h-11 items-center rounded-xl border-2 border-ink/80 bg-paper-2 px-5 font-semibold hover:bg-paper-3">Download my data</a>;
+  return <a href={`${API_URL}/api/me/export`} download className="press inline-flex h-11 items-center rounded-xl bg-paper-2 px-5 font-bold">Download my data</a>;
 }
 
 export function DeleteAccount({ open, onClose }: { open: boolean; onClose(): void }) {

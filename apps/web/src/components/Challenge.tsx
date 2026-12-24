@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { listGameMeta } from '@recess/shared';
 import { emit } from '@/lib/socket';
 import { useUi } from '@/stores/ui';
-import { Doodle } from './Doodle';
+import { GameThumb } from './GameCover';
 import { Modal, Spinner } from './ui';
 
 /** Pick a game, and a friend gets an invitation to a private room for it. */
@@ -28,8 +28,8 @@ export function ChallengeModal({ friend, onClose }: { friend: { id: string; disp
       <ul className="space-y-2">
         {games.map((g) => (
           <li key={g.id}>
-            <button disabled={!!busy} aria-busy={busy === g.id} onClick={() => void go(g.id)} className="flex w-full items-center gap-3 rounded-xl border-2 border-rule bg-paper-2 px-4 py-2.5 text-left font-semibold hover:border-ink">
-              <Doodle gameId={g.id} className="size-8 shrink-0" />
+            <button disabled={!!busy} aria-busy={busy === g.id} onClick={() => void go(g.id)} className="flex w-full items-center gap-3 rounded-xl border-2 border-rule bg-paper-2 px-2.5 py-2 text-left font-semibold hover:border-ink">
+              <GameThumb meta={g} className="size-11" />
               <span className="flex-1">{g.name}</span>
               {busy === g.id ? <Spinner className="size-4" /> : <span className="text-sm font-normal text-ink-3">~{g.avgMinutes} min</span>}
             </button>

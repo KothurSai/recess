@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { getGame, listGameMeta, roomCodeSchema } from '@recess/shared';
 import { emit } from '@/lib/socket';
 import { useUi } from '@/stores/ui';
-import { Doodle } from './Doodle';
+import { GameThumb } from './GameCover';
 import { useFindOpponent } from './OpponentSearch';
 import { Button, Input, Modal, Spinner } from './ui';
 
@@ -66,11 +66,12 @@ export function CreateRoomModal({ open, onClose, initial }: { open: boolean; onC
   const [gameId, setGameId] = useState(initial ?? 'hand-cricket');
   const [isPrivate, setPrivate] = useState(true);
   return (
-    <Modal open={open} onClose={onClose} title="Create a room">
+    <Modal open={open} onClose={onClose} title="Create a room" wide>
       <div className="space-y-4">
-        <div className="grid grid-cols-2 gap-2">
+        <div className="-mx-1 grid max-h-[52dvh] grid-cols-2 gap-2 overflow-y-auto px-1 py-0.5 sm:grid-cols-3">
           {listGameMeta().map((g) => (
-            <button key={g.id} onClick={() => setGameId(g.id)} aria-pressed={gameId === g.id} className={`rounded-xl border-2 px-3 py-2 text-left text-sm font-semibold ${gameId === g.id ? 'border-ink bg-hi text-hi-ink' : 'border-rule bg-paper-2'}`}>
+            <button key={g.id} onClick={() => setGameId(g.id)} aria-pressed={gameId === g.id} className={`flex items-center gap-2.5 rounded-xl border-2 p-1.5 text-left text-sm font-semibold leading-tight ${gameId === g.id ? 'border-[var(--edge)] bg-hi text-hi-ink' : 'border-rule bg-paper-2 hover:border-ink'}`}>
+              <GameThumb meta={g} className="size-10" />
               {g.name}
             </button>
           ))}
@@ -94,8 +95,8 @@ export function QuickPlayModal({ open, onClose }: { open: boolean; onClose(): vo
       <p className="mb-3 text-ink-2">Pick a game. We’ll look for a real opponent first, and offer you a bot if nobody’s around.</p>
       <div className="space-y-2">
         {listGameMeta().map((g) => (
-          <button key={g.id} disabled={!!busy} aria-busy={busy === g.id} onClick={() => void find(g.id).then(onClose)} className="flex w-full items-center gap-3 rounded-xl border-2 border-rule bg-paper-2 px-4 py-2.5 text-left font-semibold hover:border-ink">
-            <Doodle gameId={g.id} className="size-8 shrink-0" />
+          <button key={g.id} disabled={!!busy} aria-busy={busy === g.id} onClick={() => void find(g.id).then(onClose)} className="flex w-full items-center gap-3 rounded-xl border-2 border-rule bg-paper-2 px-2.5 py-2 text-left font-semibold hover:border-ink">
+            <GameThumb meta={g} className="size-11" />
             <span className="flex-1">{g.name}</span>
             {busy === g.id ? <Spinner className="size-4" /> : <span className="text-sm font-normal text-ink-3">{g.privateOnly ? 'bots only' : `~${g.avgMinutes} min`}</span>}
           </button>
