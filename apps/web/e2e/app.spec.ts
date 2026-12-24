@@ -37,7 +37,7 @@ test('landing page renders and the warm-up board is playable', async ({ page }) 
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Your childhood.');
   await cell(page, 4).click();
   await expect(cell(page, 4)).toHaveAccessibleName(/X$/);
-  await expect(page.getByRole('heading', { name: 'The timetable' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'The full deck' })).toBeVisible();
   await expect(page.getByText('Hand Cricket', { exact: true }).first()).toBeVisible();
 });
 

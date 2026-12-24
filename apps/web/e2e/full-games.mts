@@ -65,7 +65,7 @@ async function playOne(id: string, n: number) {
   }
   const done = (snap as RoomSnapshot | null)?.status === 'finished';
   const shown = done && (await page.getByText(/You won!|Good game!|It’s a draw!|Run complete!/).first().waitFor({ timeout: 8000 }).then(() => true, () => false));
-  const reward = shown && (await page.getByText(/coins · \+\d+ XP/).first().waitFor({ timeout: 8000 }).then(() => true, () => false));
+  const reward = shown && (await page.getByText(/coins, \+\d+ XP/).first().waitFor({ timeout: 8000 }).then(() => true, () => false));
   await sleep(1200);
   await page.screenshot({ path: `${shots}/full-${id}-end.png` });
   // Then watch it again: every frame has to draw on the board without a live room behind it.

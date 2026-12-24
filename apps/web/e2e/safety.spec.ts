@@ -187,7 +187,7 @@ test('challenge a friend, play, and watch the replay from the results and by lin
 test('the longest names fit every page on a phone', async ({ browser }) => {
   const u = await account(browser, 'wide', true);
   expect((await u.page.request.patch('/api/me', { data: { displayName: (u.username + 'WWWWWWWWWWWWWWWWWWWWWWWW').slice(0, 24) } })).ok()).toBe(true);
-  for (const path of ['/home', `/u/${u.username}`, '/settings', '/friends', '/shop', '/leaderboards', '/games', '/games/hand-cricket', '/legal']) {
+  for (const path of ['/', '/home', '/album', `/u/${u.username}`, '/settings', '/friends', '/shop', '/leaderboards', '/games', '/games/hand-cricket', '/legal']) {
     await u.page.goto(path);
     await u.page.waitForLoadState('networkidle');
     expect([path, await u.page.evaluate(() => document.documentElement.scrollWidth)]).toEqual([path, 390]);

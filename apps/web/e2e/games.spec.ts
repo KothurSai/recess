@@ -436,7 +436,7 @@ test('friendly stakes: both players pay in, the banner shows the pot', async ({ 
   await expect(a.getByText('Playing for 50 coins')).toBeVisible({ timeout: 8000 });
   await expect(a.getByRole('link', { name: /75 coins/ }).first()).toBeVisible();
   // Play it out: A stacks column 1, B stacks column 2, until someone connects four.
-  const done = () => a.getByText(/coins · \+\d+ XP/).isVisible().catch(() => false);
+  const done = () => a.getByText(/coins, \+\d+ XP/).isVisible().catch(() => false);
   for (let i = 0; i < 40 && !(await done()); i++) {
     for (const [p, col] of [[a, '1'], [b, '2']] as const) {
       if (await p.getByText('Your move — drop a disc').isVisible().catch(() => false)) {
@@ -446,7 +446,7 @@ test('friendly stakes: both players pay in, the banner shows the pot', async ({ 
     }
     await a.waitForTimeout(100);
   }
-  await expect(a.getByText(/coins · \+\d+ XP/)).toBeVisible({ timeout: 10_000 });
+  await expect(a.getByText(/coins, \+\d+ XP/)).toBeVisible({ timeout: 10_000 });
   await a.waitForTimeout(600);
   await shot(a, 'stake-results');
   await shot(b, 'stake-results-b');
