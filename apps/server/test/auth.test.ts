@@ -99,7 +99,8 @@ describe('authentication', () => {
 
   it('lets a user permanently delete their account', async () => {
     const { client, username } = await registerUser(srv.url);
-    expect((await client.req('DELETE', '/api/me')).status).toBe(200);
+    expect((await client.req('DELETE', '/api/me')).status).toBe(401); // an open laptop isn't enough
+    expect((await client.req('DELETE', '/api/me', { password: 'correct horse battery' })).status).toBe(200);
     expect((await client.get<{ user: null }>('/api/auth/me')).body.user).toBeNull();
     expect((await new Client(srv.url).get(`/api/users/${username}`)).status).toBe(404);
     expect((await new Client(srv.url).post('/api/auth/login', { identifier: username, password: 'correct horse battery' })).status).toBe(401);

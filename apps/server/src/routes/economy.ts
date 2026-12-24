@@ -49,7 +49,7 @@ export function economyRoutes(app: FastifyInstance, { db }: Deps, rt: Realtime) 
     const me = requireAccount(req);
     const { slot, itemId, game } = parse(z.object({ slot: z.enum(SLOTS), itemId: z.string().max(40).nullable(), game: z.string().max(40).optional() }), req.body);
     const r = await equipItem(db, me.id, slot, itemId, game);
-    rt.rooms.updateUser(me.id, r.avatar ? { avatar: r.avatar } : { cosmetics: r.equipped });
+    await rt.refreshUser(me.id);
     return walletInfo(db, me.id);
   });
 }

@@ -18,6 +18,11 @@ export class Presence {
     return false;
   }
 
+  /** How many connections someone has open. */
+  connections(userId: string) {
+    return this.sockets.get(userId) ?? 0;
+  }
+
   isOnline(userId: string) {
     return this.sockets.has(userId);
   }

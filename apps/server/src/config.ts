@@ -19,6 +19,12 @@ const schema = z.object({
   DATABASE_POOL_MAX: z.coerce.number().int().default(10),
   /** Optional. Without it, ephemeral state is kept in process memory. */
   REDIS_URL: z.string().optional(),
+  /** How many reverse proxies in front of the server to believe for the visitor's address. */
+  TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
+  /** 32+ characters. Encrypts two-step sign-in secrets; without it (in production) that feature is off. */
+  ENCRYPTION_KEY: z.string().min(32).optional().or(z.literal('').transform(() => undefined)),
+  /** Days a finished game can be replayed. 0 turns replays off. */
+  REPLAY_DAYS: z.coerce.number().int().min(0).max(365).default(30),
   SESSION_TTL_DAYS: z.coerce.number().int().default(30),
   /** Override the Secure cookie flag. Unset = Secure in production (or with cross-site cookies). */
   COOKIE_SECURE: z.enum(['true', 'false', '1', '0']).optional().transform((v) => (v === undefined ? undefined : v === 'true' || v === '1')),

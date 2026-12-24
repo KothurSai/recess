@@ -6,7 +6,19 @@ import { newToken, sha256 } from '../lib/crypto.js';
 import { conflict } from '../lib/errors.js';
 
 export type UserRow = typeof users.$inferSelect;
-export interface AuthUser extends PublicUser { email: string | null; hasPassword: boolean; googleLinked: boolean }
+export interface AuthUser extends PublicUser {
+  email: string | null;
+  hasPassword: boolean;
+  googleLinked: boolean;
+  role: 'player' | 'moderator' | 'admin';
+  twoStep: boolean;
+  /** Set while the account is suspended. `permanent` when there is no end date. */
+  suspension: { until: string; permanent: boolean; reason: string } | null;
+  mutedUntil: string | null;
+}
+/** "For ever", for bans. */
+export const FOREVER = new Date('9999-01-01T00:00:00Z');
+export const isSuspended = (u: Pick<UserRow, 'suspendedUntil'>) => !!u.suspendedUntil && u.suspendedUntil.getTime() > Date.now();
 
 export function toPublic(u: Pick<UserRow, 'id' | 'username' | 'displayName' | 'avatar' | 'isGuest'>, xp = 0): PublicUser {
   return { id: u.id, username: u.username, displayName: u.displayName, avatar: u.avatar, isGuest: u.isGuest, level: levelFromXp(xp).level };
@@ -72,7 +84,12 @@ export async function getProfileXp(db: Db, userId: string): Promise<number> {
 }
 
 export async function toAuthUser(db: Db, u: UserRow): Promise<AuthUser> {
-  return { ...toPublic(u, await getProfileXp(db, u.id)), email: u.email, hasPassword: !!u.passwordHash, googleLinked: !!u.googleId };
+  return { ...toPublic(u, await getProfileXp(db, u.id)), email: u.email, hasPassword: !!u.passwordHash, googleLinked: !!u.googleId,
+    role: u.role,
+    twoStep: !!u.totpEnabledAt,
+    suspension: isSuspended(u) ? { until: u.suspendedUntil!.toISOString(), permanent: u.suspendedUntil!.getTime() >= FOREVER.getTime(), reason: u.suspendReason ?? '' } : null,
+    mutedUntil: u.mutedUntil && u.mutedUntil.getTime() > Date.now() ? u.mutedUntil.toISOString() : null,
+  };
 }
 
 // ── Sessions ────────────────────────────────────────────────────────────────
@@ -88,15 +105,21 @@ export async function createSession(db: Db, userId: string, ttlDays: number, use
   return token;
 }
 
-export async function userForSession(db: Db, token: string | undefined): Promise<UserRow | null> {
+export const userForSession = async (db: Db, token: string | undefined) => (await sessionFor(db, token))?.user ?? null;
+
+const SEEN_EVERY_MS = 10 * 60_000;
+export async function sessionFor(db: Db, token: string | undefined): Promise<{ user: UserRow; sessionId: string } | null> {
   if (!token || token.length > 100) return null;
   const rows = await db
-    .select({ user: users })
+    .select({ user: users, id: sessions.id, seen: sessions.lastSeenAt })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.id, sha256(token)), gt(sessions.expiresAt, new Date())))
     .limit(1);
-  return rows[0]?.user ?? null;
+  const r = rows[0];
+  if (!r) return null;
+  if (Date.now() - r.seen.getTime() > SEEN_EVERY_MS) await db.update(sessions).set({ lastSeenAt: new Date() }).where(eq(sessions.id, r.id));
+  return { user: r.user, sessionId: r.id };
 }
 
 export async function deleteSession(db: Db, token: string | undefined) {

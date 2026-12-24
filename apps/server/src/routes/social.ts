@@ -160,7 +160,11 @@ export function socialRoutes(app: FastifyInstance, deps: Deps, rt: Realtime) {
     if (body.userId === me.id) throw badRequest('You can’t report yourself');
     const [target] = await db.select({ id: users.id }).from(users).where(eq(users.id, body.userId));
     if (!target) throw notFound('Player not found');
-    await db.insert(reports).values({ reporterId: me.id, reportedId: body.userId, reason: body.reason, details: body.details, roomCode: body.roomCode ?? null });
+    const [open] = await db.select({ id: reports.id }).from(reports).where(and(eq(reports.reporterId, me.id), eq(reports.reportedId, body.userId), eq(reports.status, 'open'))).limit(1);
+    if (open) throw conflict('You’ve already reported this player. We’re on it.');
+    // Chat isn't stored, so keep the lines a moderator needs, and only if the reporter could see them.
+    const evidence = body.roomCode && rt.rooms.roomOf(me.id) === body.roomCode ? rt.rooms.saidBy(body.roomCode, body.userId) : [];
+    await db.insert(reports).values({ reporterId: me.id, reportedId: body.userId, reason: body.reason, details: body.details, roomCode: body.roomCode ?? null, evidence });
     reply.code(201);
     return { ok: true };
   });

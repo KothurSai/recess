@@ -1,3 +1,4 @@
+import { Recorder, isReplayable } from '../services/replays.js';
 import {
   BOT_BRAINS,
   BOT_PERSONAS,
@@ -56,6 +57,8 @@ export interface MatchRecord {
   bots?: { id: string; name: string }[];
   /** Present when the match was played for coins. */
   stake?: { amount: number; roundKey: string } | null;
+  /** What a spectator saw after each move (JSON), for replays. */
+  frames?: string[];
 }
 
 export interface RoomHooks {
@@ -63,6 +66,8 @@ export interface RoomHooks {
   recordMatch(rec: MatchRecord): Promise<string | null>;
   /** True if any member of `memberIds` and `userId` have blocked each other. */
   isBlocked(userId: string, memberIds: string[]): Promise<boolean>;
+  /** Someone is flooding the chat. */
+  onSpam?(userId: string): Promise<void>;
   onRoomCreated?(code: string, gameId: string, hostId: string, isPrivate: boolean): void;
   /** Take the stake from every player into escrow; throws (taking nothing) if anyone can't. */
   holdStakes?(roundKey: string, code: string, gameId: string, userIds: string[], amount: number, names: Record<string, string>): Promise<void>;
@@ -84,6 +89,8 @@ interface Member {
   joinedAt: number;
   lastChatAt: number;
   lastReactAt: number;
+  /** Recent chat lines, for spotting floods. */
+  said?: { at: number; text: string }[];
 }
 
 interface Room {
@@ -109,11 +116,14 @@ interface Room {
   seenActions: Map<string, string[]>;
   startedAt: number | null;
   createdAt: number;
+  /** Removed by the host; can't come back unless invited. */
+  removed: string[];
   chat: ChatMessage[];
   /** What each bot is thinking (server only). */
   bots: BotSeat[];
   botSkill: number;
   // Not persisted:
+  recorder: Recorder | null;
   timer: NodeJS.Timeout | null;
   botTimer: NodeJS.Timeout | null;
   graceTimers: Map<string, NodeJS.Timeout>;
@@ -226,6 +236,8 @@ export class RoomManager {
       seenActions: new Map(),
       startedAt: null,
       createdAt: Date.now(),
+      removed: [],
+      recorder: null,
       chat: [],
       bots: [],
       botSkill: DEFAULT_SKILL,
@@ -290,6 +302,7 @@ export class RoomManager {
       else this.setConnected(user.id, true);
       return;
     }
+    if (pre.removed.includes(user.id)) throw new RoomError('The host removed you from this room');
     if (await this.hooks.isBlocked(user.id, people(pre).map((m) => m.user.id))) throw new RoomError('You can’t join this room');
     // Re-read after the await: the room may have changed or closed meanwhile.
     const room = this.rooms.get(code);
@@ -408,8 +421,15 @@ export class RoomManager {
       this.changed(room);
       return;
     }
+    room.removed = [...room.removed.filter((x) => x !== playerId), playerId].slice(-100);
     this.emit(playerId, 'room:kicked', { reason: 'The host removed you from the room' });
     this.leave(playerId, 'kicked');
+  }
+
+  /** The host invited someone they removed earlier. */
+  allowBack(hostId: string, userId: string) {
+    const room = this.rooms.get(this.userRoom.get(hostId) ?? '');
+    if (room?.hostId === hostId) room.removed = room.removed.filter((x) => x !== userId);
   }
 
   transferHost(userId: string, playerId: string) {
@@ -546,12 +566,24 @@ export class RoomManager {
     const now = Date.now();
     if (now - member.lastChatAt < 700) throw new RoomError('You’re sending messages too quickly');
     member.lastChatAt = now;
+    // Eight lines in ten seconds, or the same line four times in thirty, is a flood.
+    const said = [...(member.said ?? []).filter((m) => now - m.at < 30_000), { at: now, text: text.trim().toLowerCase() }];
+    member.said = said;
+    if (said.filter((m) => now - m.at < 10_000).length >= 8 || said.filter((m) => m.text === said.at(-1)!.text).length >= 4) {
+      member.said = [];
+      this.hooks.onSpam?.(userId).catch((e: Error) => this.opts.log?.error({ err: e.message }, 'chat mute failed'));
+      throw new RoomError('Easy there! Chat is paused for you for a few minutes');
+    }
     const msg: ChatMessage = { id: randomUUID(), from: userId, name: member.user.displayName, text: maskProfanity(text.slice(0, 200)), at: now };
     room.chat.push(msg);
     if (room.chat.length > 50) room.chat.shift();
     for (const p of people(room)) this.emit(p.user.id, 'room:chat', msg);
   }
 
+  /** The last things one person said in a room, copied into a report about them. */
+  saidBy(code: string, userId: string): string[] {
+    return (this.rooms.get(code)?.chat ?? []).filter((m) => m.from === userId).slice(-10).map((m) => m.text);
+  }
   recentChat(code: string): ChatMessage[] {
     return this.rooms.get(code)?.chat ?? [];
   }
@@ -629,7 +661,7 @@ export class RoomManager {
       try {
         const raw = await this.store.get(key);
         if (!raw) continue;
-        const d = JSON.parse(raw) as Omit<Room, 'members' | 'rematchVotes' | 'seenActions' | 'timer' | 'botTimer' | 'graceTimers'> & {
+        const d = JSON.parse(raw) as Omit<Room, 'members' | 'rematchVotes' | 'seenActions' | 'timer' | 'botTimer' | 'graceTimers' | 'recorder'> & {
           members: [string, Member][];
           rematchVotes: string[];
           seenActions: [string, string[]][];
@@ -644,6 +676,8 @@ export class RoomManager {
           bots: d.bots ?? [],
           botSkill: d.botSkill ?? DEFAULT_SKILL,
           botTimer: null,
+          removed: d.removed ?? [],
+          recorder: null,
           rematchVotes: new Set(d.rematchVotes),
           seenActions: new Map(d.seenActions),
           timer: null,
@@ -804,6 +838,7 @@ export class RoomManager {
     room.rematchVotes.clear();
     room.seenActions.clear();
     room.startedAt = Date.now();
+    room.recorder = isReplayable(room.gameId) ? new Recorder() : null;
     room.bots = players.filter((m) => m.bot).map((m) => newSeat(m.user.id, Math.min(0.97, Math.max(0.03, room.botSkill + (this.rng.next() - 0.5) * 0.1))));
     this.unready(room);
     this.afterGameChange(room);
@@ -868,6 +903,7 @@ export class RoomManager {
   private afterGameChange(room: Room, broadcast = true) {
     const mod = this.mod(room);
     const outcome = room.state ? mod.outcome(room.state) : null;
+    if (room.recorder && room.state) room.recorder.add(mod.view(room.state, null));
     if (outcome && room.status === 'playing') this.finish(room, outcome);
     else this.scheduleTick(room);
     this.driveBots(room);
@@ -897,9 +933,11 @@ export class RoomManager {
       ],
       outcome,
       ...(bots.length ? { bots } : {}),
+      ...(room.recorder ? { frames: room.recorder.frames } : {}),
       stake: room.roundKey ? { amount: room.stake, roundKey: room.roundKey } : null,
     };
     room.roundKey = null;
+    room.recorder = null;
     this.banter(room, 'end');
     const code = room.code;
     const startedAt = room.startedAt;
@@ -1085,7 +1123,7 @@ export class RoomManager {
   private async persistNow(code: string) {
     const r = this.rooms.get(code);
     if (!r) return;
-    const { timer: _t, botTimer: _b, graceTimers: _g, ...rest } = r;
+    const { timer: _t, botTimer: _b, graceTimers: _g, recorder: _r, ...rest } = r;
     const data = { ...rest, members: [...r.members], rematchVotes: [...r.rematchVotes], seenActions: [...r.seenActions] };
     try {
       await this.store.set(`room:${code}`, JSON.stringify(data), SNAPSHOT_TTL);

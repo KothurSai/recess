@@ -23,13 +23,16 @@ import {
   userSettings,
   users,
 } from '../db/schema.js';
-import { badRequest, containsProfanity, notFound } from '../lib/errors.js';
+import { badRequest, containsProfanity, maskProfanity, notFound } from '../lib/errors.js';
 import type { Realtime } from '../realtime/socket.js';
 import { claimName, cleanName } from '../services/names.js';
 import { friendIds } from '../services/social.js';
 import { seasonKey, weekKey } from '../services/progression.js';
 import { cosmeticsFor, featuredGame, ownsItem } from '../services/economy.js';
 import { toAuthUser, toPublic } from '../services/users.js';
+import { exportAccount } from '../services/export.js';
+import { replayFor, replayable, setShared, sharedReplay } from '../services/replays.js';
+import { reauthenticate } from './auth.js';
 import { parse, requireAccount, requireUser } from './helpers.js';
 
 export function statsRoutes(app: FastifyInstance, deps: Deps, rt: Realtime) {
@@ -85,22 +88,44 @@ export function statsRoutes(app: FastifyInstance, deps: Deps, rt: Realtime) {
     if (body.displayName && body.displayName !== me.displayName) await claimName(db, body.displayName, me.id);
     // Free avatars for everyone; premium ones only if bought in the shop.
     if (body.avatar && !isFreeAvatar(body.avatar) && (me.isGuest || !(await ownsItem(db, me.id, body.avatar)))) throw badRequest('Get that avatar from the shop first');
-    const [u] = await db
+    // A bio on its own leaves nothing to change in this table, and an empty update is an error.
+    const [u] = !body.displayName && !body.avatar ? [me] : await db
       .update(users)
       .set({ ...(body.displayName ? { displayName: body.displayName } : {}), ...(body.avatar ? { avatar: body.avatar } : {}) })
       .where(eq(users.id, me.id))
       .returning();
-    if (body.bio !== undefined) await db.update(userProfiles).set({ bio: body.bio }).where(eq(userProfiles.userId, me.id));
-    if (body.avatar || body.displayName) rt.rooms.updateUser(me.id, { ...(body.avatar ? { avatar: body.avatar } : {}), ...(body.displayName ? { displayName: body.displayName } : {}) });
+    if (body.bio !== undefined) await db.update(userProfiles).set({ bio: maskProfanity(body.bio) }).where(eq(userProfiles.userId, me.id));
+    if (body.avatar || body.displayName) await rt.refreshUser(me.id);
     return { user: await toAuthUser(db, u!) };
   });
 
   /** Permanently delete the signed-in user. FKs cascade to profile, sessions, friends, stats and history rows. */
-  app.delete('/api/me', async (req, reply) => {
+  app.get('/api/me/export', { config: { rateLimit: { max: 5, timeWindow: '1 hour' } } }, async (req, reply) => {
     const me = requireUser(req);
+    reply.header('content-disposition', `attachment; filename="recess-${me.username}.json"`).header('cache-control', 'no-store');
+    return exportAccount(db, me);
+  });
+
+  // ── Replays ──────────────────────────────────────────────────────────────
+  const matchId = z.object({ id: z.string().uuid() });
+  app.get('/api/matches/:id/replay', async (req) => {
+    const me = requireUser(req);
+    return replayFor(db, parse(matchId, req.params).id, me.id);
+  });
+  app.post('/api/matches/:id/replay/share', async (req) => {
+    const me = requireUser(req);
+    const { on } = parse(z.object({ on: z.boolean() }), req.body);
+    return { shareToken: await setShared(db, parse(matchId, req.params).id, me.id, on) };
+  });
+  app.get('/api/replays/:token', async (req) => sharedReplay(db, parse(z.object({ token: z.string().regex(/^[\w-]{20,40}$/) }), req.params).token));
+
+  app.delete('/api/me', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const me = requireUser(req);
+    await reauthenticate(deps, me, parse(z.object({ password: z.string().max(128).optional(), confirm: z.string().max(40).optional(), code: z.string().max(20).optional() }), req.body));
     rt.rooms.leave(me.id);
     rt.matchmaker.leave(me.id);
     await db.delete(users).where(eq(users.id, me.id));
+    deps.drop({ user: me.id });
     reply.clearCookie('recess_sid', { path: '/' });
     return { ok: true };
   });
@@ -185,7 +210,9 @@ export function statsRoutes(app: FastifyInstance, deps: Deps, rt: Realtime) {
       .from(matchPlayers)
       .innerJoin(users, eq(users.id, matchPlayers.userId))
       .where(inArray(matchPlayers.matchId, rows.map((r) => r.m.id)));
+    const withReplay = await replayable(db, rows.map((r) => r.m.id));
     return rows.map((r) => ({
+      replay: withReplay.has(r.m.id),
       id: r.m.id,
       gameId: r.m.gameId,
       summary: r.m.summary,

@@ -12,7 +12,7 @@ import { type Config, webOrigins } from './config.js';
 import { SESSION_COOKIE, type Deps } from './context.js';
 import { createDb } from './db/client.js';
 import { migrateAndSeedReference } from './db/migrate.js';
-import { HttpError } from './lib/errors.js';
+import { HttpError, suspended } from './lib/errors.js';
 import { clientIp } from './lib/client-ip.js';
 import { Handover } from './lib/handover.js';
 import { createMailer } from './lib/mailer.js';
@@ -23,8 +23,14 @@ import { authRoutes } from './routes/auth.js';
 import { socialRoutes } from './routes/social.js';
 import { statsRoutes } from './routes/stats.js';
 import { economyRoutes } from './routes/economy.js';
+import { moderationRoutes } from './routes/moderation.js';
+import { sweepEconomy } from './services/moderation.js';
+import { dropOldReplays } from './services/replays.js';
 import { refundOrphanStakes } from './services/economy.js';
-import { cleanup, userForSession } from './services/users.js';
+import { cleanup, isSuspended, sessionFor } from './services/users.js';
+
+/** A suspended player can still see why, appeal, take their data, delete the account and sign out. */
+const WHILE_SUSPENDED = /^(GET \/api\/(auth\/me|auth\/providers|auth\/sessions|me\/appeal|me\/export|health.*|games|stats\/live|achievements|shop)|POST \/api\/(auth\/logout|me\/appeal)|DELETE \/api\/(me|auth\/sessions\/[\w]+))$/;
 
 export interface BuiltApp {
   app: FastifyInstance;
@@ -45,7 +51,8 @@ export async function buildApp(cfg: Config, opts: { store?: EphemeralStore; migr
             ...(cfg.NODE_ENV === 'development' ? { transport: { target: 'pino-pretty', options: { translateTime: 'HH:MM:ss', ignore: 'pid,hostname' } } } : {}),
           },
     bodyLimit: 32 * 1024,
-    trustProxy: true,
+    // Believing every X-Forwarded-For would let anyone pick a new address for each password guess.
+    trustProxy: (_addr: string, hop: number) => hop < cfg.TRUST_PROXY,
   });
 
   const handle = await createDb(cfg.DATABASE_URL, cfg.DATABASE_POOL_MAX);
@@ -53,7 +60,7 @@ export async function buildApp(cfg: Config, opts: { store?: EphemeralStore; migr
   if (opts.migrate !== false) await migrateAndSeedReference(handle);
   if (handle.kind === 'pglite') app.log.warn('Using embedded PGlite database (local development only — use PostgreSQL in production)');
   const store = opts.store ?? (await createStore(cfg.REDIS_URL, app.log));
-  const deps: Deps = { cfg, db, store, mailer: createMailer(cfg, app.log), log: app.log };
+  const deps: Deps = { cfg, db, store, mailer: createMailer(cfg, app.log), log: app.log, drop: () => undefined };
   loadDictionary();
 
   // Strict CSP: no inline or third-party scripts. Inline style attributes are allowed (React/animation libs set them).
@@ -90,7 +97,7 @@ export async function buildApp(cfg: Config, opts: { store?: EphemeralStore; migr
   await app.register(rateLimit, {
     max: cfg.NODE_ENV === 'test' ? 10_000 : 1000,
     timeWindow: '1 minute',
-    allowList: (req) => !req.url.startsWith('/api/') || req.url.startsWith('/api/health'),
+    allowList: (req) => !req.url.startsWith('/api/') || req.url === '/api/health',
     keyGenerator: clientIp,
   });
 
@@ -101,14 +108,19 @@ export async function buildApp(cfg: Config, opts: { store?: EphemeralStore; migr
       const origin = req.headers.origin;
       if (origin && !webOrigins(cfg).includes(origin) && origin !== cfg.API_URL) throw new HttpError(403, 'Origin not allowed');
       const ct = req.headers['content-type'] ?? '';
-      if (req.method !== 'DELETE' && req.headers['content-length'] !== '0' && !ct.startsWith('application/json') && req.body !== undefined)
+      if (req.method !== 'DELETE' && Number(req.headers['content-length'] ?? 0) > 0 && !ct.startsWith('application/json'))
         throw new HttpError(415, 'Use application/json');
     }
   });
 
   app.decorateRequest('user', null);
+  app.decorateRequest('sessionId', null);
   app.addHook('preHandler', async (req) => {
-    if (req.url.startsWith('/api/')) req.user = await userForSession(db, req.cookies[SESSION_COOKIE]);
+    if (!req.url.startsWith('/api/')) return;
+    const s = await sessionFor(db, req.cookies[SESSION_COOKIE]);
+    req.user = s?.user ?? null;
+    req.sessionId = s?.sessionId ?? null;
+    if (req.user && isSuspended(req.user) && !WHILE_SUSPENDED.test(`${req.method} ${req.url.split('?')[0]}`)) throw suspended();
   });
 
   app.setErrorHandler((err, req, reply) => {
@@ -149,6 +161,7 @@ export async function buildApp(cfg: Config, opts: { store?: EphemeralStore; migr
   socialRoutes(app, deps, rt);
   statsRoutes(app, deps, rt);
   economyRoutes(app, deps, rt);
+  moderationRoutes(app, deps, rt);
 
   // Optional single-service deploy: serve the built SPA with history fallback.
   if (cfg.SERVE_WEB_DIST) {
@@ -181,6 +194,8 @@ export async function buildApp(cfg: Config, opts: { store?: EphemeralStore; migr
   const housekeeping = setInterval(() => {
     void cleanup(db).catch((e) => app.log.warn({ err: e.message }, 'cleanup failed'));
     if (handover.ready) void sweepStakes();
+    void sweepEconomy(db).then((n) => n && app.log.warn(`${n} new coin pattern(s) to review`)).catch((e) => app.log.warn({ err: e.message }, 'coin check failed'));
+    void dropOldReplays(db, cfg.REPLAY_DAYS).catch((e) => app.log.warn({ err: e.message }, 'replay cleanup failed'));
   }, 3600_000);
   housekeeping.unref();
 

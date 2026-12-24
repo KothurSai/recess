@@ -5,22 +5,30 @@ import { GameError, clientEvents, type Ack, type ClientEvent, type Cosmetics, ty
 import { webOrigins } from '../config.js';
 import { SESSION_COOKIE, type Deps } from '../context.js';
 import { RoomError, RoomManager } from '../rooms/RoomManager.js';
-import { userForSession, touchUser, toPublic, getProfileXp, type UserRow } from '../services/users.js';
+import { isSuspended, sessionFor, touchUser, toPublic, getProfileXp, type UserRow } from '../services/users.js';
 import { areFriends, friendIds, isBlockedBetween } from '../services/social.js';
 import { recordMatch } from '../services/progression.js';
 import { CoinError, balanceOf, cosmeticsFor, holdStakes, refundStakes } from '../services/economy.js';
-import { gameRooms, notifications, stakes, userSettings } from '../db/schema.js';
+import { gameRooms, notifications, stakes, userSettings, users } from '../db/schema.js';
 import { eq } from 'drizzle-orm';
 import { Presence } from './presence.js';
 import { botSkillFor } from '../services/bots.js';
 import { Matchmaker } from './matchmaking.js';
+import { sha256 } from '../lib/crypto.js';
+import { autoMute } from '../services/moderation.js';
+import { saveReplay } from '../services/replays.js';
 
-interface SocketData { user: UserRow; cosmetics: Cosmetics }
+type Me = { id: string; username: string; displayName: string; avatar: string; isGuest: boolean; cosmetics: Cosmetics };
+/** `user` and `me` are shared by all of a person's sockets and updated in place. */
+interface SocketData { user: UserRow; me: Me }
 type IO = Server<Record<string, never>, ServerToClient, Record<string, never>, SocketData>;
 
 const userRoom = (id: string) => `user:${id}`;
 
-/** Token bucket per socket: ~15 events/s sustained, bursts of 30. */
+const sessionRoom = (id: string) => `session:${id}`;
+const MAX_SOCKETS = 8;
+
+/** Token bucket per person (all their tabs together): ~15 events/s sustained, bursts of 30. */
 function rateLimiter() {
   let tokens = 30;
   let last = Date.now();
@@ -55,6 +63,28 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
   });
 
   const presence = new Presence();
+  const people = new Map<string, { user: UserRow; me: Me; allow: () => boolean }>();
+  /** Tighter limits for events that write to the database or reach other people. */
+  const seldom = async (userId: string, what: string, max: number, seconds: number, msg: string) => {
+    if ((await deps.store.incr(`rl:${what}:${userId}`, seconds)) > max) throw new RoomError(msg);
+  };
+  deps.drop = ({ sessions: ids, user }) => {
+    // A moment later, so the reply that carries the new cookie arrives first.
+    setTimeout(() => {
+      for (const id of ids ?? []) io.in(sessionRoom(id)).disconnectSockets(true);
+      if (user) io.in(userRoom(user)).disconnectSockets(true);
+    }, 50).unref();
+  };
+  /** Account details changed: every open connection and the current room should know. */
+  async function refreshUser(userId: string) {
+    const p = people.get(userId);
+    if (!p) return;
+    const [u] = await db.select().from(users).where(eq(users.id, userId));
+    if (!u) return;
+    Object.assign(p.user, u);
+    Object.assign(p.me, { username: u.username, displayName: u.displayName, avatar: u.avatar, isGuest: u.isGuest, cosmetics: u.isGuest ? {} : await cosmeticsFor(db, userId) });
+    rooms.updateUser(userId, { displayName: u.displayName, avatar: u.avatar, cosmetics: p.me.cosmetics });
+  }
   const emitTo = <E extends keyof ServerToClient>(userId: string, event: E, ...args: Parameters<ServerToClient[E]>) => {
     // socket.io's typed emit needs a tuple spread; the cast is safe because args matches the event signature.
     (io.to(userRoom(userId)).emit as (ev: string, ...a: unknown[]) => void)(event, ...args);
@@ -72,7 +102,14 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
           if (r.levelUp) emitTo(r.userId, 'notify', { kind: 'level-up', title: `Level ${r.levelUp}!`, body: `+${r.xp} XP this match` });
           for (const c of r.challenges) emitTo(r.userId, 'notify', { kind: 'info', title: 'Daily challenge complete', body: c });
         }
+        if (rec.frames && cfg.REPLAY_DAYS > 0) await saveReplay(db, matchId, rec.frames).catch((e: Error) => log.warn({ err: e.message }, 'replay not saved'));
         return matchId;
+      },
+      async onSpam(userId) {
+        const until = await autoMute(db, userId, 5, 'Sent the same or too many messages in a few seconds');
+        const p = people.get(userId);
+        if (p) p.user.mutedUntil = until;
+        emitTo(userId, 'notify', { kind: 'info', title: 'Chat paused for 5 minutes', body: 'That was a lot of messages in a short time.' });
       },
       isBlocked: (userId, members) => isBlockedBetween(db, userId, members),
       async holdStakes(roundKey, code, gameId, ids, amount, names) {
@@ -126,10 +163,22 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
   io.use(async (socket, next) => {
     try {
       const cookies = fastifyCookie.parse(socket.handshake.headers.cookie ?? '');
-      const user = await userForSession(db, cookies[SESSION_COOKIE]);
-      if (!user) return next(new Error('unauthorized'));
-      socket.data.user = user;
-      socket.data.cosmetics = user.isGuest ? {} : await cosmeticsFor(db, user.id);
+      const s = await sessionFor(db, cookies[SESSION_COOKIE]);
+      if (!s) return next(new Error('unauthorized'));
+      const { user } = s;
+      if (isSuspended(user)) return next(new Error('suspended'));
+      if (presence.connections(user.id) >= MAX_SOCKETS) return next(new Error('too many connections'));
+      const cosmetics = user.isGuest ? {} : await cosmeticsFor(db, user.id);
+      const me: Me = { id: user.id, username: user.username, displayName: user.displayName, avatar: user.avatar, isGuest: user.isGuest, cosmetics };
+      const known = people.get(user.id);
+      if (known) {
+        Object.assign(known.user, user);
+        Object.assign(known.me, me);
+      } else people.set(user.id, { user, me, allow: rateLimiter() });
+      const p = people.get(user.id)!;
+      socket.data.user = p.user;
+      socket.data.me = p.me;
+      void socket.join(sessionRoom(sha256(cookies[SESSION_COOKIE]!)));
       next();
     } catch (e) {
       log.warn({ err: (e as Error).message }, 'socket auth failed');
@@ -139,13 +188,14 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
 
   io.on('connection', (socket: Socket<Record<string, never>, ServerToClient, Record<string, never>, SocketData>) => {
     const user = socket.data.user;
-    const me = { id: user.id, username: user.username, displayName: user.displayName, avatar: user.avatar, isGuest: user.isGuest, cosmetics: socket.data.cosmetics };
+    const me = socket.data.me;
+    if (!people.has(user.id)) people.set(user.id, { user, me, allow: rateLimiter() });
     void socket.join(userRoom(user.id));
     const cameOnline = presence.connect(user.id);
     if (cameOnline) void announcePresence(user, true);
     void touchUser(db, user.id).catch(() => undefined);
     rooms.setConnected(user.id, true);
-    const allow = rateLimiter();
+    const allow = people.get(user.id)!.allow;
 
     /** Register a validated, rate-limited, error-safe handler with an ack callback. */
     function on<E extends ClientEvent>(event: E, handler: (payload: ReturnType<(typeof clientEvents)[E]['parse']>) => unknown | Promise<unknown>) {
@@ -166,7 +216,8 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
       });
     }
 
-    on('room:create', ({ gameId, isPrivate, config }) => {
+    on('room:create', async ({ gameId, isPrivate, config }) => {
+      await seldom(user.id, 'create', 20, 60, 'That’s a lot of rooms — wait a minute');
       matchmaker.leave(user.id);
       return { code: rooms.create(me, gameId, isPrivate, config) };
     });
@@ -203,12 +254,19 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
     on('room:react', ({ emoji }) => rooms.react(user.id, emoji));
     on('room:lobby', () => rooms.toLobby(user.id));
     on('room:rematch', ({ vote }) => rooms.rematch(user.id, vote));
-    on('room:chat', ({ text }) => rooms.chat(user.id, text));
+    on('room:chat', ({ text }) => {
+      const until = user.mutedUntil?.getTime() ?? 0;
+      if (until > Date.now()) throw new RoomError(`You can’t chat for another ${Math.ceil((until - Date.now()) / 60_000)} min`);
+      rooms.chat(user.id, text);
+    });
     on('room:invite', async ({ userId }) => {
       const code = rooms.roomOf(user.id);
       if (!code) throw new RoomError('Create or join a room first');
       if (user.isGuest) throw new RoomError('Create an account to invite friends');
       if (!(await areFriends(db, user.id, userId))) throw new RoomError('You can only invite friends');
+      await seldom(`${user.id}:${userId}`, 'invite', 1, 30, 'You just invited them. Give them a moment.');
+      await seldom(user.id, 'invites', 15, 60, 'That’s a lot of invites — wait a minute');
+      rooms.allowBack(user.id, userId);
       const snap = rooms.snapshot(code, null)!;
       const pub = toPublic(user, await getProfileXp(db, user.id));
       emitTo(userId, 'invite:received', { from: pub, code, gameId: snap.gameId });
@@ -223,6 +281,7 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
     socket.on('disconnect', () => {
       const wentOffline = presence.disconnect(user.id);
       if (wentOffline) {
+        people.delete(user.id);
         matchmaker.leave(user.id);
         rooms.setConnected(user.id, false);
         void announcePresence(user, false);
@@ -231,7 +290,7 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
     });
   });
 
-  return { io, rooms, presence, matchmaker };
+  return { io, rooms, presence, matchmaker, refreshUser };
 }
 
 export type Realtime = ReturnType<typeof createRealtime>;

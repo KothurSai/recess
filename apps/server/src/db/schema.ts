@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   boolean,
+  customType,
   check,
   index,
   integer,
@@ -14,6 +15,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 
+const bytea = customType<{ data: Buffer; driverData: Buffer | Uint8Array }>({ dataType: () => 'bytea', fromDriver: (v) => Buffer.from(v) });
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 
 /** What makes two names "the same": letters and digits only, lower case. */
@@ -32,6 +34,15 @@ export const users = pgTable(
     avatar: text('avatar').notNull().default('fox'),
     createdAt: createdAt(),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
+    role: text('role', { enum: ['player', 'moderator', 'admin'] }).notNull().default('player'),
+    /** Two-step sign-in secret, encrypted with ENCRYPTION_KEY. Active once totpEnabledAt is set. */
+    totpSecret: text('totp_secret'),
+    totpEnabledAt: timestamp('totp_enabled_at', { withTimezone: true }),
+    /** Last accepted 30-second step, so a code works once. */
+    totpLastStep: integer('totp_last_step').notNull().default(0),
+    suspendedUntil: timestamp('suspended_until', { withTimezone: true }),
+    suspendReason: text('suspend_reason'),
+    mutedUntil: timestamp('muted_until', { withTimezone: true }),
   },
   (t) => [
     uniqueIndex('users_username_lower_idx').on(sql`lower(${t.username})`),
@@ -76,6 +87,7 @@ export const sessions = pgTable(
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     createdAt: createdAt(),
     userAgent: text('user_agent'),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('sessions_user_idx').on(t.userId), index('sessions_expires_idx').on(t.expiresAt)],
 );
@@ -134,6 +146,10 @@ export const reports = pgTable(
     details: text('details').notNull().default(''),
     roomCode: text('room_code'),
     status: text('status', { enum: ['open', 'reviewed', 'dismissed'] }).notNull().default('open'),
+    /** The reported player's last lines in that room, copied when the report was sent. */
+    evidence: jsonb('evidence').$type<string[]>().notNull().default([]),
+    handledBy: uuid('handled_by').references(() => users.id, { onDelete: 'set null' }),
+    handledAt: timestamp('handled_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [index('reports_status_idx').on(t.status, t.createdAt)],
@@ -353,4 +369,74 @@ export const stakes = pgTable(
     settledAt: timestamp('settled_at', { withTimezone: true }),
   },
   (t) => [primaryKey({ columns: [t.roundKey, t.userId] }), index('stakes_status_idx').on(t.status, t.createdAt)],
+);
+
+export const recoveryCodes = pgTable(
+  'recovery_codes',
+  {
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    codeHash: text('code_hash').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.codeHash] })],
+);
+
+export const MOD_ACTIONS = ['warn', 'mute', 'unmute', 'suspend', 'ban', 'lift', 'rename', 'clear-bio', 'role'] as const;
+/** Everything staff (or the system) did to an account. Rows are only ever added. */
+export const moderationActions = pgTable(
+  'moderation_actions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    targetId: uuid('target_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    /** null = automatic (mutes only; automation never suspends anyone). */
+    moderatorId: uuid('moderator_id').references(() => users.id, { onDelete: 'set null' }),
+    action: text('action', { enum: MOD_ACTIONS }).notNull(),
+    reason: text('reason').notNull(),
+    until: timestamp('until', { withTimezone: true }),
+    reportId: uuid('report_id').references(() => reports.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('moderation_actions_target_idx').on(t.targetId, t.createdAt), index('moderation_actions_created_idx').on(t.createdAt)],
+);
+
+export const appeals = pgTable(
+  'appeals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    message: text('message').notNull(),
+    status: text('status', { enum: ['open', 'accepted', 'rejected'] }).notNull().default('open'),
+    response: text('response'),
+    handledBy: uuid('handled_by').references(() => users.id, { onDelete: 'set null' }),
+    handledAt: timestamp('handled_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('appeals_one_open_idx').on(t.userId).where(sql`${t.status} = 'open'`)],
+);
+
+/** Things a person should look at. A flag never punishes anyone by itself. */
+export const riskFlags = pgTable(
+  'risk_flags',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: ['coin-funnel', 'match-farming', 'ledger-mismatch', 'chat-spam'] }).notNull(),
+    detail: text('detail').notNull(),
+    day: text('day').notNull(),
+    status: text('status', { enum: ['open', 'closed'] }).notNull().default('open'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('risk_flags_day_idx').on(t.userId, t.kind, t.day), index('risk_flags_status_idx').on(t.status, t.createdAt)],
+);
+
+/** Finished games as a gzip of spectator views, one per move. Kept for REPLAY_DAYS. */
+export const matchReplays = pgTable(
+  'match_replays',
+  {
+    matchId: uuid('match_id').primaryKey().references(() => matches.id, { onDelete: 'cascade' }),
+    data: bytea('data').notNull(),
+    frames: integer('frames').notNull(),
+    shareToken: text('share_token'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('match_replays_share_idx').on(t.shareToken), index('match_replays_created_idx').on(t.createdAt)],
 );

@@ -1,12 +1,13 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { usernameSchemaRule } from '@recess/shared';
+import { randomBytes } from 'node:crypto';
 import { googleEnabled, webOrigins } from '../config.js';
 import { SESSION_COOKIE, type Deps } from '../context.js';
-import { passwordResets, sessions, users } from '../db/schema.js';
+import { passwordResets, recoveryCodes, sessions, users } from '../db/schema.js';
 import { getDummyHash, hashPassword, newToken, sha256, verifyPassword } from '../lib/crypto.js';
-import { badRequest, conflict, containsProfanity, unauthorized } from '../lib/errors.js';
+import { HttpError, badRequest, conflict, containsProfanity, unauthorized } from '../lib/errors.js';
 import {
   createSession,
   createUser,
@@ -17,9 +18,13 @@ import {
   uniqueUsername,
   usernameTaken,
   userForSession,
+  type UserRow,
 } from '../services/users.js';
 import { claimName, cleanName, isNameClash, nameFree, nameTaken, suggestNames, uniqueDisplayName } from '../services/names.js';
-import { parse, requireUser } from './helpers.js';
+import {
+  assertNotLocked, base32, checkSecondStep, clearFailures, closeTicket, deviceName, dropResetLinks, endSessions, newRecoveryCodes, openTicket, recordFailure, seal, ticketUser, totpStep, twoStepAvailable, unseal,
+} from '../services/security.js';
+import { parse, requireAccount, requireUser } from './helpers.js';
 
 const username = z.string().trim().regex(usernameSchemaRule, 'Usernames are 3–20 letters, numbers or underscores');
 const displayName = z
@@ -43,6 +48,29 @@ export function setSessionCookie(reply: FastifyReply, deps: Deps, token: string)
   });
 }
 
+const MFA_COOKIE = 'recess_mfa';
+export const PASSWORD_WRONG = 'Current password is incorrect';
+
+/** Ask again for proof before something that can't be undone or that weakens the account. */
+export async function reauthenticate(deps: Deps, me: UserRow, proof: { password?: string; code?: string; confirm?: string }) {
+  if (me.isGuest) return;
+  if (me.passwordHash) {
+    await assertNotLocked(deps, 'reauth', me.id);
+    if (!(await verifyPassword(proof.password ?? '', me.passwordHash))) {
+      await recordFailure(deps, 'reauth', me.id);
+      throw unauthorized(PASSWORD_WRONG);
+    }
+  } else if ((proof.confirm ?? '').toLowerCase() !== me.username.toLowerCase()) throw badRequest('Type your username to confirm');
+  if (me.totpEnabledAt) {
+    await assertNotLocked(deps, 'code', me.id);
+    if (!(await checkSecondStep(deps, me, proof.code ?? ''))) {
+      await recordFailure(deps, 'code', me.id);
+      throw unauthorized('That code isn’t right. Codes change every 30 seconds.');
+    }
+  }
+  await clearFailures(deps, 'reauth', me.id);
+}
+
 export function authRoutes(app: FastifyInstance, deps: Deps) {
   const { db, cfg } = deps;
   const authMax = cfg.AUTH_RATE_LIMIT ?? (cfg.NODE_ENV === 'production' ? 10 : cfg.NODE_ENV === 'test' ? 1000 : 200);
@@ -55,9 +83,20 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
     await deleteSession(db, req.cookies[SESSION_COOKIE]);
     const token = await createSession(db, userId, cfg.SESSION_TTL_DAYS, req.headers['user-agent']);
     setSessionCookie(reply, deps, token);
+    reply.clearCookie(MFA_COOKIE, { path: '/api/auth' });
+    if (req.sessionId) deps.drop({ sessions: [req.sessionId] });
+  };
+  /** Password or Google was right. Sign in, or ask for the second step first. */
+  const passFirstStep = async (req: FastifyRequest, reply: FastifyReply, u: UserRow): Promise<boolean> => {
+    if (!u.totpEnabledAt) {
+      await signIn(req, reply, u.id);
+      return true;
+    }
+    reply.setCookie(MFA_COOKIE, await openTicket(deps, u.id), { path: '/api/auth', httpOnly: true, sameSite: cfg.CROSS_SITE_COOKIES ? 'none' : 'lax', secure: cfg.CROSS_SITE_COOKIES || (cfg.COOKIE_SECURE ?? cfg.NODE_ENV === 'production'), maxAge: 300 });
+    return false;
   };
 
-  app.get('/api/auth/providers', async () => ({ google: googleEnabled(cfg), emailReset: true }));
+  app.get('/api/auth/providers', async () => ({ google: googleEnabled(cfg), emailReset: true, twoStep: twoStepAvailable(cfg) }));
 
   app.get('/api/auth/me', async (req) => ({ user: req.user ? await toAuthUser(db, req.user) : null }));
 
@@ -134,19 +173,111 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
 
   app.post('/api/auth/login', strict, async (req, reply) => {
     const body = parse(z.object({ identifier: z.string().trim().min(1).max(200), password: z.string().min(1).max(128) }), req.body);
+    await assertNotLocked(deps, 'login', body.identifier);
     const [u] = await db
       .select()
       .from(users)
       .where(sql`lower(${users.email}) = lower(${body.identifier}) or lower(${users.username}) = lower(${body.identifier})`)
       .limit(1);
     const ok = u?.passwordHash ? await verifyPassword(body.password, u.passwordHash) : (await verifyPassword(body.password, await getDummyHash()), false);
-    if (!u || !ok) throw unauthorized('That username/email and password don’t match');
+    if (!u || !ok) {
+      // Counted for unknown names as well, so a lock says nothing about who exists.
+      await recordFailure(deps, 'login', body.identifier);
+      throw unauthorized('That username/email and password don’t match');
+    }
+    await clearFailures(deps, 'login', body.identifier);
+    if (!(await passFirstStep(req, reply, u))) return { twoStep: true };
+    return { user: await toAuthUser(db, u) };
+  });
+
+  /** Second step: the authenticator or a recovery code. The ticket cookie proves the first step. */
+  app.post('/api/auth/two-step', strict, async (req, reply) => {
+    const { code } = parse(z.object({ code: z.string().trim().min(6).max(20) }), req.body);
+    const ticket = req.cookies[MFA_COOKIE];
+    const id = await ticketUser(deps, ticket);
+    const [u] = id ? await db.select().from(users).where(eq(users.id, id)) : [];
+    if (!u) throw new HttpError(401, 'That took too long, or too many tries. Sign in again.', 'ticket');
+    await assertNotLocked(deps, 'code', u.id);
+    if (!(await checkSecondStep(deps, u, code))) {
+      await recordFailure(deps, 'code', u.id);
+      throw unauthorized('That code isn’t right. Codes change every 30 seconds.');
+    }
+    await clearFailures(deps, 'code', u.id);
+    await closeTicket(deps, ticket!);
     await signIn(req, reply, u.id);
     return { user: await toAuthUser(db, u) };
   });
 
+  // ── Two-step sign-in: set up, turn off, new recovery codes ────────────────
+  const code6 = z.string().trim().regex(/^\d{6}$/, 'Enter the 6 digits from your app');
+  app.post('/api/auth/two-step/start', strict, async (req) => {
+    const me = requireAccount(req);
+    const body = parse(z.object({ password: z.string().max(128).optional(), confirm: z.string().max(40).optional() }), req.body);
+    if (me.totpEnabledAt) throw conflict('Two-step sign-in is already on');
+    await reauthenticate(deps, me, body);
+    const secret = base32(randomBytes(20));
+    await db.update(users).set({ totpSecret: seal(cfg, secret), totpLastStep: 0 }).where(eq(users.id, me.id));
+    return { secret, uri: `otpauth://totp/RECESS:${encodeURIComponent(me.username)}?secret=${secret}&issuer=RECESS` };
+  });
+  app.post('/api/auth/two-step/enable', strict, async (req) => {
+    const me = requireAccount(req);
+    const { code } = parse(z.object({ code: code6 }), req.body);
+    if (me.totpEnabledAt) throw conflict('Two-step sign-in is already on');
+    if (!me.totpSecret) throw badRequest('Start the set-up again');
+    const step = totpStep(unseal(cfg, me.totpSecret), code, 0);
+    if (step === null) throw badRequest('That code isn’t right. Check that your phone’s clock is set automatically.');
+    const codes = await db.transaction(async (tx) => {
+      await tx.update(users).set({ totpEnabledAt: new Date(), totpLastStep: step }).where(eq(users.id, me.id));
+      return newRecoveryCodes(tx, me.id);
+    });
+    deps.drop({ sessions: await endSessions(db, me.id, { keep: req.sessionId! }) });
+    return { recoveryCodes: codes };
+  });
+  const proof = z.object({ password: z.string().max(128).optional(), confirm: z.string().max(40).optional(), code: z.string().trim().max(20) });
+  app.post('/api/auth/two-step/disable', strict, async (req) => {
+    const me = requireAccount(req);
+    const body = parse(proof, req.body);
+    if (!me.totpEnabledAt) throw badRequest('Two-step sign-in is already off');
+    await reauthenticate(deps, me, body);
+    await db.transaction(async (tx) => {
+      await tx.update(users).set({ totpSecret: null, totpEnabledAt: null, totpLastStep: 0 }).where(eq(users.id, me.id));
+      await tx.delete(recoveryCodes).where(eq(recoveryCodes.userId, me.id));
+    });
+    return { ok: true };
+  });
+  app.post('/api/auth/two-step/recovery-codes', strict, async (req) => {
+    const me = requireAccount(req);
+    const body = parse(proof, req.body);
+    if (!me.totpEnabledAt) throw badRequest('Turn on two-step sign-in first');
+    await reauthenticate(deps, me, body);
+    return { recoveryCodes: await newRecoveryCodes(db, me.id) };
+  });
+
+  // ── Devices ───────────────────────────────────────────────────────────────
+  app.get('/api/auth/sessions', async (req) => {
+    const me = requireUser(req);
+    const rows = await db.select().from(sessions).where(and(eq(sessions.userId, me.id), gt(sessions.expiresAt, new Date()))).orderBy(desc(sessions.lastSeenAt)).limit(50);
+    // The id is a hash of the token: it names the session but can't be used to sign in.
+    return { sessions: rows.map((r) => ({ id: r.id.slice(0, 16), device: deviceName(r.userAgent), createdAt: r.createdAt, lastSeenAt: r.lastSeenAt, current: r.id === req.sessionId })) };
+  });
+  app.delete('/api/auth/sessions/:id', async (req) => {
+    const me = requireUser(req);
+    const { id } = parse(z.object({ id: z.union([z.literal('others'), z.string().regex(/^[0-9a-f]{16}$/)]) }), req.params);
+    if (id === 'others') {
+      const ended = await endSessions(db, me.id, { keep: req.sessionId! });
+      deps.drop({ sessions: ended });
+      return { ended: ended.length };
+    }
+    const mine = await db.select({ id: sessions.id }).from(sessions).where(eq(sessions.userId, me.id));
+    const hit = mine.find((r) => r.id.startsWith(id));
+    if (!hit) throw new HttpError(404, 'That device is already signed out');
+    deps.drop({ sessions: await endSessions(db, me.id, { only: hit.id }) });
+    return { ended: 1 };
+  });
+
   app.post('/api/auth/logout', async (req, reply) => {
     await deleteSession(db, req.cookies[SESSION_COOKIE]);
+    if (req.sessionId) deps.drop({ sessions: [req.sessionId] });
     reply.clearCookie(SESSION_COOKIE, { path: '/' });
     return { ok: true };
   });
@@ -154,15 +285,17 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
   app.post('/api/auth/forgot', strict, async (req) => {
     const body = parse(z.object({ email }), req.body);
     const [u] = await db.select().from(users).where(sql`lower(${users.email}) = ${body.email}`).limit(1);
-    if (u) {
+    // At most three mails an hour to one address, whoever asks.
+    if (u && (await deps.store.incr(`reset:${sha256(body.email)}`, 3600)) <= 3) {
       const token = newToken();
       await db.insert(passwordResets).values({ tokenHash: sha256(token), userId: u.id, expiresAt: new Date(Date.now() + 3600_000) });
       const link = `${webOrigins(cfg)[0]}/reset-password?token=${token}`;
-      await deps.mailer.send(
+      // Not awaited: a slower answer would give away that the address is registered.
+      void deps.mailer.send(
         u.email!,
         'Reset your RECESS password',
         `Hi ${u.displayName},\n\nUse this link within the next hour to choose a new password:\n${link}\n\nIf you didn't ask for this, you can ignore this email.`,
-      );
+      ).catch((e: Error) => req.log.error({ err: e.message }, 'reset mail failed'));
     }
     // Always the same answer so the endpoint can't be used to discover accounts.
     return { ok: true, delivery: deps.mailer.configured ? 'email' : cfg.NODE_ENV === 'production' ? 'unavailable' : 'console' };
@@ -177,22 +310,39 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
       .where(and(eq(passwordResets.tokenHash, hash), gt(passwordResets.expiresAt, new Date()), isNull(passwordResets.usedAt)))
       .limit(1);
     if (!row) throw badRequest('This reset link is invalid or has expired');
+    const passwordHash = await hashPassword(body.password);
     await db.transaction(async (tx) => {
-      await tx.update(passwordResets).set({ usedAt: new Date() }).where(eq(passwordResets.tokenHash, hash));
-      await tx.update(users).set({ passwordHash: await hashPassword(body.password) }).where(eq(users.id, row.userId));
+      // Deleting (not marking) every link means two requests can't both use one, and older mails die too.
+      const mine = await tx.delete(passwordResets).where(eq(passwordResets.tokenHash, hash)).returning({ id: passwordResets.userId });
+      if (!mine.length) throw badRequest('This reset link is invalid or has expired');
+      await dropResetLinks(tx, row.userId);
+      await tx.update(users).set({ passwordHash }).where(eq(users.id, row.userId));
       await tx.delete(sessions).where(eq(sessions.userId, row.userId)); // sign out everywhere
     });
-    await signIn(req, reply, row.userId);
+    deps.drop({ user: row.userId });
     const [u] = await db.select().from(users).where(eq(users.id, row.userId));
+    for (const who of [u!.username, u!.email ?? '']) await clearFailures(deps, 'login', who);
+    // A reset proves the mailbox, not the second step.
+    if (!(await passFirstStep(req, reply, u!))) return { twoStep: true };
     return { user: await toAuthUser(db, u!) };
   });
 
-  app.post('/api/auth/password', strict, async (req) => {
-    const me = requireUser(req);
+  app.post('/api/auth/password', strict, async (req, reply) => {
+    const me = requireAccount(req);
     const body = parse(z.object({ current: z.string().max(128).optional(), password }), req.body);
-    if (me.passwordHash && !(await verifyPassword(body.current ?? '', me.passwordHash))) throw unauthorized('Current password is incorrect');
+    if (me.passwordHash) {
+      await assertNotLocked(deps, 'reauth', me.id);
+      if (!(await verifyPassword(body.current ?? '', me.passwordHash))) {
+        await recordFailure(deps, 'reauth', me.id);
+        throw unauthorized(PASSWORD_WRONG);
+      }
+    }
     await db.update(users).set({ passwordHash: await hashPassword(body.password) }).where(eq(users.id, me.id));
-    return { ok: true };
+    await dropResetLinks(db, me.id);
+    const ended = await endSessions(db, me.id);
+    await signIn(req, reply, me.id); // a fresh session here, none anywhere else
+    deps.drop({ sessions: ended });
+    return { ok: true, signedOut: Math.max(0, ended.length - 1) };
   });
 
   // ── Google OAuth (authorization code flow) ────────────────────────────────
@@ -237,7 +387,18 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
       let [u] = await db.select().from(users).where(eq(users.googleId, info.sub)).limit(1);
       if (!u && info.email && info.email_verified) {
         [u] = await db.select().from(users).where(sql`lower(${users.email}) = lower(${info.email})`).limit(1);
-        if (u) [u] = await db.update(users).set({ googleId: info.sub }).where(eq(users.id, u.id)).returning();
+        if (u) {
+          // Staff accounts are never linked by e-mail alone.
+          if (u.role !== 'player') return reply.redirect(`${web}/login?error=oauth`);
+          // Google has proved who owns this address; whoever typed it at sign-up never did. So everything
+          // that person could still use to get in (password, sessions, second step, reset links) goes.
+          const owner = u.id;
+          [u] = await db.update(users).set({ googleId: info.sub, passwordHash: null, totpSecret: null, totpEnabledAt: null, totpLastStep: 0 }).where(eq(users.id, owner)).returning();
+          await db.delete(recoveryCodes).where(eq(recoveryCodes.userId, owner));
+          await dropResetLinks(db, owner);
+          await endSessions(db, owner);
+          deps.drop({ user: owner });
+        }
       }
       if (!u) {
         const name = await uniqueDisplayName(db, info.name ?? info.email?.split('@')[0] ?? 'Player');
@@ -248,8 +409,7 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
           googleId: info.sub,
         });
       }
-      await signIn(req, reply, u!.id);
-      return reply.redirect(`${web}/home`);
+      return reply.redirect((await passFirstStep(req, reply, u!)) ? `${web}/home` : `${web}/login?step=code`);
     } catch (e) {
       req.log.warn({ err: (e as Error).message }, 'google oauth failed');
       return reply.redirect(`${web}/login?error=oauth`);

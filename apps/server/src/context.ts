@@ -13,11 +13,15 @@ export interface Deps {
   store: EphemeralStore;
   mailer: Mailer;
   log: FastifyBaseLogger;
+  /** Close live connections: one session's, or everything a user has open. Set by the realtime layer. */
+  drop(target: { sessions?: string[]; user?: string }): void;
 }
 
 declare module 'fastify' {
   interface FastifyRequest {
     user: UserRow | null;
+    /** Hash of the session token (the row id), when signed in. */
+    sessionId: string | null;
   }
 }
 

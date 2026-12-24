@@ -10,6 +10,8 @@ export interface EphemeralStore {
   get(key: string): Promise<string | null>;
   set(key: string, value: string, ttlSeconds?: number): Promise<void>;
   del(key: string): Promise<void>;
+  /** Add one and return the new count; the count disappears `ttlSeconds` after the first. */
+  incr(key: string, ttlSeconds: number): Promise<number>;
   keys(prefix: string): Promise<string[]>;
   close(): Promise<void>;
 }
@@ -32,6 +34,12 @@ export class MemoryStore implements EphemeralStore {
   async del(key: string) {
     this.data.delete(key);
   }
+  async incr(key: string, ttl: number) {
+    const n = Number((await this.get(key)) ?? 0) + 1;
+    this.data.set(key, { v: String(n), exp: n === 1 ? Date.now() + ttl * 1000 : this.data.get(key)!.exp });
+    if (this.data.size > 20_000) for (const [k, e] of this.data) if (e.exp !== null && e.exp < Date.now()) this.data.delete(k);
+    return n;
+  }
   async keys(prefix: string) {
     return [...this.data.keys()].filter((k) => k.startsWith(prefix));
   }
@@ -52,6 +60,11 @@ export class RedisStore implements EphemeralStore {
   }
   async del(key: string) {
     await this.redis.del(this.ns + key);
+  }
+  async incr(key: string, ttl: number) {
+    const n = await this.redis.incr(this.ns + key);
+    if (n === 1) await this.redis.expire(this.ns + key, ttl);
+    return n;
   }
   async keys(prefix: string) {
     const out: string[] = [];
