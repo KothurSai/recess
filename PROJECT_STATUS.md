@@ -13,7 +13,7 @@ _Last updated: 24 Dec 2026_
 | Engine unit + fuzz tests | `npm test -w @recess/shared` | **242 passed** (every bot plays every game to the end) |
 | Backend integration, multiplayer, economy, attack and moderation tests | `npm test -w @recess/server` | **83 passed** |
 | Web logic (Pick for us) | `npm test -w @recess/web` | **2 passed** |
-| Browser E2E (Playwright, Chrome), production build | `npm run test:e2e` | @@E2E@@ |
+| Browser E2E (Playwright, Chrome), production build | `npm run test:e2e` | **78 passed** in one run |
 | Every game played start to finish in Chrome, laptop and phone sizes, then its replay opened | `npm run test:full -w @recess/web` | **31 of 31** games, **23 of 23** replays, no page errors |
 | Upgrade of an existing embedded (PGlite) database with data | one-off script | passed |
 | Backup, restore into an empty database, row counts compared | `scripts/backup.sh` | passed |
