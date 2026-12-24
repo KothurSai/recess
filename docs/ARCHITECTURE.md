@@ -116,7 +116,7 @@ Rules live in `packages/shared/src/economy.ts` (earning amounts, daily calendar,
 
 **First click.** `room:create` and `queue:join` wait up to 20s for the live connection, because they're often clicked before it's up. In-game actions never wait.
 
-**Security on the socket.** Handshake requires a valid session cookie and, from browsers, an allowed `Origin`. Every event payload is validated with Zod (`clientEvents` in `protocol.ts`), each socket has a token-bucket rate limit (15/s sustained, 30 burst), payloads are capped at 16KB, and room actions check membership, host role and spectator status.
+**Security on the socket.** Handshake requires a valid session cookie and, from browsers, an allowed `Origin`. Every event payload is validated with Zod (`clientEvents` in `protocol.ts`), each person has one token-bucket rate limit across all their tabs (15/s sustained, 30 burst), payloads are capped at 16KB, and room actions check membership, host role and spectator status.
 
 ## Persistence and progression
 
@@ -127,7 +127,7 @@ Only finished matches are written to Postgres; live game state never is.
 
 ## Authentication
 
-Opaque session tokens (32 random bytes) in an `httpOnly`, `SameSite=Lax` cookie (Secure in production). Only the SHA-256 of a token is stored. Passwords use scrypt (N=2¹⁵, r=8, p=1) with per-user salt and constant-time comparison; unknown users still pay the hash cost. Password reset tokens are single-use, expire in an hour, and revoke all sessions. Guests are real user rows flagged `is_guest`, so upgrading keeps the same id, room seat and history. State-changing requests require JSON and an allowed `Origin` (CSRF defence).
+Opaque session tokens (32 random bytes) in an `httpOnly`, `SameSite=Lax` cookie (Secure in production). Only the SHA-256 of a token is stored. Passwords use scrypt (N=2¹⁵, r=8, p=1) with per-user salt and constant-time comparison; unknown users still pay the hash cost. Password reset tokens are single-use, expire in an hour, and revoke all sessions. Guests are real user rows flagged `is_guest`, so upgrading keeps the same id, room seat and history. Two-step sign-in (`services/security.ts`) adds an encrypted TOTP secret and single-use recovery codes. Ending a session calls `deps.drop`, which closes its live connections. Moderation lives in `services/moderation.ts`: every staff decision goes through `decide()`, which checks rank, changes the account and writes the history row in one transaction. State-changing requests require JSON and an allowed `Origin` (CSRF defence).
 
 ## Scaling
 

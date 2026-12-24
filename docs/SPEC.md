@@ -45,6 +45,7 @@ This document describes the whole RECESS app: what it is, how every screen looks
 - [22. Configuration and hosting](#22-configuration-and-hosting)
 - [23. Known limits of the current version](#23-known-limits-of-the-current-version)
 - [24. Final acceptance checklist](#24-final-acceptance-checklist)
+- [25. Safety, moderation, replays and social additions (24 Dec 2026)](#25-safety-moderation-replays-and-social-additions-24-dec-2026)
 
 **[Part VI: appendices (source text)](#part-vi-appendices-source-text)**
 
@@ -183,7 +184,7 @@ recess/
     lib/                    api, socket, queries, economy, sound, motion
     stores/                 auth, room, ui
   scripts/                  precompress, verify-deploy, measure-bandwidth
-  Dockerfile, docker-compose.yml, render.yaml, DEPLOY.md
+  Dockerfile, docker-compose.yml, render.yaml, DEPLOYMENT.md
 ```
 
 Commands: `npm run dev` (shared in watch mode, server on 4000, web on 5173 with a proxy for `/api` and `/socket.io`), `npm run build`, `npm test`, `npm run test:e2e`, `npm run test:full -w @recess/web`, `npm start`, `npm run verify <url>`.
@@ -1157,7 +1158,7 @@ Returned coins go to the free place nearest the centre.
 **Settings:** `turnsPerTeam` 3–15 (6): 3, 6, 10, 15; `turnSeconds` 15–90 (40): 20, 40, 60.
 **Rules.** The first letter is a common one. Any player of the team on turn sings aloud and types the line; it must start with the letter and not have been accepted before. The other team judges for up to 15 s; it counts unless more than half of the votes reject it. Accepted: 10 points, and the next letter is the last letter of the line (Q, X, Z become M). Rejected or out of time: no points, same letter, other team.
 **Actions:** `sing {line}` (3–120 characters), `judge {ok}`.
-**Ending:** more points wins, “Team Sur wins 40–30”.
+**Ending:** more points wins, “Team Chalk wins 40–30”.
 **Bot:** sings titles from a built-in list, sometimes finds none; as judge rejects only obvious nonsense.
 **Board:** two team cards (the singing team highlighted), a big letter tile that swings in, the pending line in handwriting with “Real song, counts” / “Not a song”, and the list of songs so far with rejected ones struck through. Only titles or first lines typed by players are shown; the app contains no lyrics.
 
@@ -1284,7 +1285,7 @@ Kabaddi, Kho Kho and Lagori share these (code in Appendix A):
 
 Every point brings back one of the scoring team's players who are out, longest out first. Putting a whole team out is a **lona**: +2 and all of them return.
 **Actions:** `input` only; everything else follows from where people are.
-**Ending:** most points after all raids; “Left team wins 12–9”, “Drawn at 8–8”.
+**Ending:** most points after all raids; “Team Chalk wins 12–9”, “Drawn at 8–8”.
 **Bot:** the raider approaches with a weave, heads home after a touch, when swarmed or when the breath left is only enough for the way back. Defenders keep their distance until there is a touch or support, then cut off the way home.
 **Board:** a clay court with white lines, the raider ringed, ✋ over touched defenders, a breath bar “kabaddi-kabaddi… 12s” that turns red under 5 s, and a highlighted sentence with your job.
 
@@ -1304,7 +1305,7 @@ Every point brings back one of the scoring team's players who are out, longest o
 
 **Flow.** *ready* 2 s, *play*, *result* 2.2 s.
 **Actions:** `input`, `{type:'kho'}`.
-**Ending:** most tags; level on tags, the team that needed less chasing time wins (0.1 s or more), else a draw. “Blue team wins: level on 3 tags, but 4.2s faster”.
+**Ending:** most tags; level on tags, the team that needed less chasing time wins (0.1 s or more), else a draw. “Team Chalk wins: level on 3 tags, but 4.2s faster”.
 **Bot:** the chaser calls Kho to change side or direction; runners test eight directions and prefer distance, the other side of the lane and being behind the chaser.
 **Board:** a grass field with posts, squares and sitting teammates, an arrow for the chaser's locked direction, a **Kho! (K)** button that is active near a square (K or Space).
 
@@ -1322,7 +1323,7 @@ Every point brings back one of the scoring team's players who are out, longest o
 3. *rebuild:* hitters pick up stones by touching them, **only the next one needed, biggest first**, and place them by reaching the pile. Seekers pick up the ball by touch, throw it (`{type:'throw', angle}`) at hitters or tag them while holding it. A hitter who is hit or tagged is out: seekers +1, a carried stone is dropped.
 4. All seven stacked: hitters +5. The round also ends when all hitters are out or at time. *result* 2.2 s. Teams swap; 2 × `roundsEach` rounds.
 
-**Idle:** a wild automatic throw in *aim*. **Ending:** most points; “Blue team wins 11–6”.
+**Idle:** a wild automatic throw in *aim*. **Ending:** most points; “Team Chalk wins 11–6”.
 **Bot:** hitters fetch the next stone and swerve away from the ball holder; seekers go for the ball, close in, and throw with a lead that improves with strength.
 **Board:** a sandy ground, the pile as stacked ellipses, numbered stones with the needed one outlined in yellow, carried stones above the carrier, a yellow ball, an aiming line to your pointer. Tap where to throw; a button “Throw at the nearest hitter” helps on phones. Progress “3/7 · 42s”.
 
@@ -1378,10 +1379,9 @@ Set `DATABASE_URL`; the public address is detected from `RENDER_EXTERNAL_URL`. O
 ## 23. Known limits of the current version
 
 - One server process at a time (see scaling). Without Redis, a restart ends running games and returns stakes.
-- Reports are stored but there is no admin screen for them. The word filter is a small list, not real moderation.
+- The word filter is a small list; reports and moderators do the real work.
 - Password-reset mail needs an SMTP account.
 - Bots cannot see drawings or hear songs; they use word shapes, hints and lists.
-- Team names in result sentences are not the same everywhere: the boards say Team Chalk and Team Duster, while results say “Left/Right team” (Kabaddi), “Blue/Orange team” (Kho Kho, Lagori) and “Team Sur/Taal” (Antakshari). A rebuild should use Chalk and Duster throughout.
 - English interface only.
 - The word dictionary is not in this file (275,000 words). It comes from the npm package `an-array-of-english-words`.
 - The app icons and link-preview picture are image files and are described, not included: the highlighter-yellow rounded square with a dark ✕ stroke from the logo.
@@ -1400,6 +1400,53 @@ Set `DATABASE_URL`; the public address is detected from `RENDER_EXTERNAL_URL`. O
 10. All tests of section 20 pass.
 
 ---
+
+## 25. Safety, moderation, replays and social additions (24 Dec 2026)
+
+This chapter adds to chapters 4–9 and replaces them where they differ.
+
+### 25.1 Accounts
+
+- **Failures:** 15 wrong passwords in 15 minutes lock password sign-in for that account (counters in the ephemeral store, keyed by a normalised name). A reset clears the lock. Per-address limits use `cf-connecting-ip` on Render, otherwise the socket address, or `X-Forwarded-For` only as deep as `TRUST_PROXY` says.
+- **Google with a matching e-mail:** links, but first removes the old password, all sessions and reset links.
+- **Password change or reset:** ends all other sessions, deletes every reset link in the same transaction. At most 3 reset mails an hour per address, sent after answering.
+- **Two-step sign-in:** TOTP (SHA-1, 6 digits, 30 s, ±1 step). A step is accepted only if greater than `totp_last_step`, set by one conditional update, so a code works once. The secret is stored with AES-256-GCM under `ENCRYPTION_KEY`; without the key production hides the feature. Eight recovery codes, stored hashed, single use. After the password, the server sets a five-minute HttpOnly cookie `recess_mfa` that allows five tries, and the page moves to `/login?step=code`.
+- **Proof again:** turning two-step on or off, new recovery codes and deleting the account ask for the password (the username if there is none) and a code when two-step is on. Guests need no proof.
+- **Devices:** `GET /api/auth/sessions` gives browser, first and last use; `DELETE /api/auth/sessions/:id|others` ends them. Ending a session closes its sockets within 50 ms; the browser then refetches who it is and either reconnects or shows the sign-in page.
+- **Export:** `GET /api/me/export`, five an hour, a JSON file with everything held about the player, no secrets and nobody else's private data.
+
+### 25.2 Live connection
+
+One token bucket per person (30 burst, 15/s) shared by all tabs, 8 connections at most, 20 new rooms a minute, one invite per friend per 30 s and 15 a minute. A removed player can't rejoin until the host invites them. Changes to name, avatar and gear reach all open connections. The same chat line four times in 30 s, or eight lines in 10 s, pauses that player's chat for five minutes and raises a flag.
+
+### 25.3 Moderation
+
+Roles `player`, `moderator`, `admin`, given with `npm run staff -- <username> <role>`. Every `/api/mod/*` route answers 404 to others; in production staff need two-step sign-in.
+
+| Decision | Who | Limit |
+| --- | --- | --- |
+| Warn, mute, unmute, reset name, clear bio, suspend, lift | moderator | mute and suspend from 1 hour to 30 days |
+| Ban for good, change role | admin | |
+
+Nobody can act on themselves or on a role equal to or above their own. Each decision needs a reason, is written to `moderation_actions` (rows can't be edited), and is shown to the player. A suspension ends their game and connection. They can then only read the reason, appeal (one open, two a week), export, delete or sign out. A moderator can't reject an appeal against their own decision.
+
+Reports keep the reported player's last ten chat lines when sent from the room. One open report per pair. An hourly check raises flags, once a day each, for: 300 or more coins won in stakes from the same player in 24 hours, 40 or more two-player games between one pair in 24 hours, and a wallet that disagrees with the ledger. Flags never punish.
+
+`/mod` has tabs Reports, Appeals, Flags, Players and History; a player's name opens a sheet with the decision form, history, reports, flags and latest coins. Staff never see e-mail addresses.
+
+### 25.4 Replays
+
+For every game except the real-time ones, Skribbl, Type Racer, Typing Test, Truth or Dare and Would You Rather (`hasReplay` in the registry), the server stores what a spectator sees after each change, with whose turn it was. Identical frames are skipped. Limits: 800 frames, 4 MB raw, 300 kB gzipped; a bigger match keeps no replay. Not kept across a server restart. `match_replays` rows go after `REPLAY_DAYS` (30). Names are looked up when watching, so a deleted account shows as “Former player”.
+
+`/replay/:matchId` for the people who played; `/shared/:token` for anyone with a link one of them made, until it is turned off. The page shows the game's own board, not clickable, with previous, play, next, a slider, 1×/2×/4× and arrow keys.
+
+### 25.5 Challenge a friend and Pick for us
+
+**Challenge** (Friends, for friends who are online, and on a friend's profile) lists games two can play, opens a private room and sends the invite. **Pick for us** (Home) asks how many are playing, flicks through covers for about two seconds, and settles on a random fitting game with one random house rule taken from the lobby's own options, and only values the game keeps. It always opens a private room; matchmaking uses standard rules only. With reduced motion the result appears at once.
+
+### 25.6 New tables and columns
+
+`users`: role, totp_secret, totp_enabled_at, totp_last_step, suspended_until, suspend_reason, muted_until. `sessions`: last_seen_at. `reports`: evidence, handled_by, handled_at. New: `recovery_codes`, `moderation_actions`, `appeals`, `risk_flags`, `match_replays`. Triggers refuse updates and direct deletes on `coin_ledger` and `moderation_actions`; deleting an account still removes its rows.
 
 # Part VI: appendices (source text)
 
@@ -1562,6 +1609,9 @@ export interface GameModule<S, A, C> {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AnyGameModule = GameModule<any, any, any>;
 
+/** The two sides, named the same on every board and in every result. */
+export const TEAM_NAMES = ['Team Chalk', 'Team Duster'] as const;
+
 export const deepClone = <T>(v: T): T => structuredClone(v);
 
 /** Normalise free text answers for comparison (case/space/diacritics insensitive). */
@@ -1648,6 +1698,19 @@ export interface RoomSnapshot {
   outcome: GameOutcome | null;
   rematchVotes: string[];
   matchId: string | null;
+}
+
+/** One finished match, move by move, as someone watching would have seen it. */
+export interface Replay {
+  gameId: string;
+  summary: string;
+  endedAt: string;
+  /** Who won, by seat id. */
+  winners: string[];
+  seats: { id: string; name: string; username: string | null; avatar: string; team: 0 | 1 | null; bot: boolean }[];
+  /** `a`: whose turn it was; `v`: the board. */
+  frames: { a: string[]; v: unknown }[];
+  shareToken?: string | null;
 }
 
 export interface ChatMessage { id: string; from: string; name: string; text: string; at: number }
@@ -2207,6 +2270,10 @@ html {
   text-rendering: optimizeLegibility;
 }
 
+h1, h2, h3, p, li {
+  /* A 24-letter name must wrap, not stretch the page on a phone. */
+  overflow-wrap: anywhere;
+}
 body {
   min-height: 100dvh;
 }
@@ -2370,7 +2437,7 @@ body {
 
 ## Appendix C. Database schema
 
-Three migrations, applied in order.
+All migrations, applied in order.
 
 **0000_init.sql**
 
@@ -2688,6 +2755,106 @@ FROM (
 ) d
 WHERE d."id" = u."id" AND d.rn > 1;--> statement-breakpoint
 CREATE UNIQUE INDEX "users_display_name_key_idx" ON "users" USING btree (lower(regexp_replace("display_name", '[[:space:]_.''-]+', '', 'g')));
+````
+
+**0003_security_moderation_replays.sql**
+
+````sql
+CREATE TABLE "appeals" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"user_id" uuid NOT NULL,
+	"message" text NOT NULL,
+	"status" text DEFAULT 'open' NOT NULL,
+	"response" text,
+	"handled_by" uuid,
+	"handled_at" timestamp with time zone,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "match_replays" (
+	"match_id" uuid PRIMARY KEY NOT NULL,
+	"data" "bytea" NOT NULL,
+	"frames" integer NOT NULL,
+	"share_token" text,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "moderation_actions" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"target_id" uuid NOT NULL,
+	"moderator_id" uuid,
+	"action" text NOT NULL,
+	"reason" text NOT NULL,
+	"until" timestamp with time zone,
+	"report_id" uuid,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "recovery_codes" (
+	"user_id" uuid NOT NULL,
+	"code_hash" text NOT NULL,
+	CONSTRAINT "recovery_codes_user_id_code_hash_pk" PRIMARY KEY("user_id","code_hash")
+);
+--> statement-breakpoint
+CREATE TABLE "risk_flags" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"user_id" uuid NOT NULL,
+	"kind" text NOT NULL,
+	"detail" text NOT NULL,
+	"day" text NOT NULL,
+	"status" text DEFAULT 'open' NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+ALTER TABLE "reports" ADD COLUMN "evidence" jsonb DEFAULT '[]'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "reports" ADD COLUMN "handled_by" uuid;--> statement-breakpoint
+ALTER TABLE "reports" ADD COLUMN "handled_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "sessions" ADD COLUMN "last_seen_at" timestamp with time zone DEFAULT now() NOT NULL;--> statement-breakpoint
+ALTER TABLE "users" ADD COLUMN "role" text DEFAULT 'player' NOT NULL;--> statement-breakpoint
+ALTER TABLE "users" ADD COLUMN "totp_secret" text;--> statement-breakpoint
+ALTER TABLE "users" ADD COLUMN "totp_enabled_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "users" ADD COLUMN "totp_last_step" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "users" ADD COLUMN "suspended_until" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "users" ADD COLUMN "suspend_reason" text;--> statement-breakpoint
+ALTER TABLE "users" ADD COLUMN "muted_until" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "appeals" ADD CONSTRAINT "appeals_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "appeals" ADD CONSTRAINT "appeals_handled_by_users_id_fk" FOREIGN KEY ("handled_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "match_replays" ADD CONSTRAINT "match_replays_match_id_matches_id_fk" FOREIGN KEY ("match_id") REFERENCES "public"."matches"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "moderation_actions" ADD CONSTRAINT "moderation_actions_target_id_users_id_fk" FOREIGN KEY ("target_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "moderation_actions" ADD CONSTRAINT "moderation_actions_moderator_id_users_id_fk" FOREIGN KEY ("moderator_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "moderation_actions" ADD CONSTRAINT "moderation_actions_report_id_reports_id_fk" FOREIGN KEY ("report_id") REFERENCES "public"."reports"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "recovery_codes" ADD CONSTRAINT "recovery_codes_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "risk_flags" ADD CONSTRAINT "risk_flags_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "appeals_one_open_idx" ON "appeals" USING btree ("user_id") WHERE "appeals"."status" = 'open';--> statement-breakpoint
+CREATE UNIQUE INDEX "match_replays_share_idx" ON "match_replays" USING btree ("share_token");--> statement-breakpoint
+CREATE INDEX "match_replays_created_idx" ON "match_replays" USING btree ("created_at");--> statement-breakpoint
+CREATE INDEX "moderation_actions_target_idx" ON "moderation_actions" USING btree ("target_id","created_at");--> statement-breakpoint
+CREATE INDEX "moderation_actions_created_idx" ON "moderation_actions" USING btree ("created_at");--> statement-breakpoint
+CREATE UNIQUE INDEX "risk_flags_day_idx" ON "risk_flags" USING btree ("user_id","kind","day");--> statement-breakpoint
+CREATE INDEX "risk_flags_status_idx" ON "risk_flags" USING btree ("status","created_at");--> statement-breakpoint
+ALTER TABLE "reports" ADD CONSTRAINT "reports_handled_by_users_id_fk" FOREIGN KEY ("handled_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+-- The coin ledger and the moderation log are history: rows can be added, and disappear with their owner's account, but never be edited.
+CREATE FUNCTION append_only() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF pg_trigger_depth() > 1 THEN
+    RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+  END IF;
+  RAISE EXCEPTION '% rows are append-only', TG_TABLE_NAME;
+END $$;--> statement-breakpoint
+CREATE TRIGGER coin_ledger_append_only BEFORE UPDATE OR DELETE ON "coin_ledger" FOR EACH ROW EXECUTE FUNCTION append_only();--> statement-breakpoint
+CREATE TRIGGER moderation_actions_append_only BEFORE UPDATE OR DELETE ON "moderation_actions" FOR EACH ROW EXECUTE FUNCTION append_only();
+````
+
+**0004_foreign_key_indexes.sql**
+
+````sql
+CREATE INDEX "blocks_blocked_idx" ON "blocks" USING btree ("blocked_id");--> statement-breakpoint
+CREATE INDEX "game_rooms_host_idx" ON "game_rooms" USING btree ("host_id");--> statement-breakpoint
+CREATE INDEX "leaderboard_user_idx" ON "leaderboard_entries" USING btree ("user_id");--> statement-breakpoint
+CREATE INDEX "password_resets_user_idx" ON "password_resets" USING btree ("user_id");--> statement-breakpoint
+CREATE INDEX "reports_reported_idx" ON "reports" USING btree ("reported_id");--> statement-breakpoint
+CREATE INDEX "reports_reporter_idx" ON "reports" USING btree ("reporter_id");--> statement-breakpoint
+CREATE INDEX "stakes_user_idx" ON "stakes" USING btree ("user_id");
 ````
 
 ## Appendix D. Shop, achievements and challenges
@@ -4129,7 +4296,7 @@ export function OMark({ className }: { className?: string }) {
   );
 }
 
-export const TEAM_LABEL = ['Team Chalk', 'Team Duster'] as const;
+export { TEAM_NAMES as TEAM_LABEL } from '@recess/shared';
 export const SEAT_COLORS = ['bg-c-blue', 'bg-c-red', 'bg-c-green', 'bg-c-orange'];
 export const SEAT_TEXT = ['text-c-blue', 'text-c-red', 'text-c-green', 'text-c-orange'];
 export const SEAT_STROKE = ['var(--c-blue)', 'var(--c-red)', 'var(--c-green)', 'var(--c-orange)'];
@@ -4566,6 +4733,17 @@ SESSION_TTL_DAYS=30
 # Sets SameSite=None; Secure. Prefer same-site subdomains or the single-service deploy.
 CROSS_SITE_COOKIES=false
 
+# Encrypts two-step sign-in secrets (32+ characters: openssl rand -hex 32). Production hides two-step
+# sign-in without it, and staff can't open the moderation desk. Keep it: a new key breaks everyone's codes.
+ENCRYPTION_KEY=
+# How many of your own proxies sit in front of the server and add X-Forwarded-For (0 = none).
+# Too high lets visitors fake their address and dodge the limits. Not needed on Render.
+TRUST_PROXY=0
+# Days to keep match replays (0 = don't record any).
+REPLAY_DAYS=30
+# false = the server never changes tables; run `npm run db:migrate` with an owner role before updates.
+MIGRATE_ON_START=true
+
 # Google sign-in (optional). The button only appears when both are set.
 # Authorised redirect URI: ${API_URL}/api/auth/google/callback
 GOOGLE_CLIENT_ID=
@@ -4601,7 +4779,7 @@ AUTH_RATE_LIMIT=
 {
   "name": "recess",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "workspaces": [
     "packages/*",
@@ -4616,6 +4794,8 @@ AUTH_RATE_LIMIT=
     "db:migrate": "npm run db:migrate -w @recess/server",
     "db:generate": "npm run db:generate -w @recess/server",
     "start": "node apps/server/dist/index.js",
+    "staff": "npm run staff -w @recess/server --",
+    "secrets": "node scripts/scan-secrets.mjs",
     "verify": "node scripts/verify-deploy.mjs"
   },
   "devDependencies": {
@@ -4676,6 +4856,7 @@ AUTH_RATE_LIMIT=
     "start": "node dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
+    "staff": "tsx src/scripts/staff.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts"
   },
@@ -4736,6 +4917,7 @@ AUTH_RATE_LIMIT=
     "@tanstack/react-query": "^5.66.0",
     "clsx": "^2.1.1",
     "framer-motion": "^12.4.2",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.1.5",
@@ -4826,6 +5008,9 @@ services:
       # Sign-ups/log-ins per minute from one IP address (friends often share one Wi-Fi).
       - key: AUTH_RATE_LIMIT
         value: 30
+      # Locks two-step sign-in secrets. Render makes it up once; changing it later breaks everyone's codes.
+      - key: ENCRYPTION_KEY
+        generateValue: true
       # Optional, add in the dashboard:
       #   WEB_ORIGIN, API_URL – both https://your.domain, only with a custom domain
       #   SMTP_URL, MAIL_FROM – password-reset email. Free Render blocks ports 25/465/587: use 2525

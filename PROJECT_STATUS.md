@@ -11,9 +11,13 @@ _Last updated: 24 Dec 2026_
 | Suite | Command | Result |
 | --- | --- | --- |
 | Engine unit + fuzz tests | `npm test -w @recess/shared` | **242 passed** (every bot plays every game to the end) |
-| Backend integration + Socket.IO multiplayer + economy | `npm test -w @recess/server` | **51 passed** (includes bots, matchmaking, unique names, deploy hand-over, crash takeover, origin refusal) |
-| Browser E2E (Playwright, Chrome) | `npm run test:e2e` | **70 passed** across two runs (34 bot, name and small-phone checks; 36 multiplayer, shop and stakes checks) |
-| Every game played start to finish in Chrome, laptop and phone sizes | `npm run test:full -w @recess/web` | **31 of 31**, no page errors |
+| Backend integration, multiplayer, economy, attack and moderation tests | `npm test -w @recess/server` | **83 passed** |
+| Web logic (Pick for us) | `npm test -w @recess/web` | **2 passed** |
+| Browser E2E (Playwright, Chrome), production build | `npm run test:e2e` | @@E2E@@ |
+| Every game played start to finish in Chrome, laptop and phone sizes, then its replay opened | `npm run test:full -w @recess/web` | **31 of 31** games, **23 of 23** replays, no page errors |
+| Upgrade of an existing embedded (PGlite) database with data | one-off script | passed |
+| Backup, restore into an empty database, row counts compared | `scripts/backup.sh` | passed |
+| Same checks as for a public site, against a local production build with Redis and a restricted database role | `npm run verify` | **13 of 13** |
 | Every game with a player who never moves (720 simulated matches) | one-off script | all finish |
 | Production-mode E2E (HTTPS, 0.1 CPU / 512 MB container), 23 Dec build, not repeated since | `E2E_BASE_URL=… npm run test:e2e` | **34 passed** |
 | Public-address check, same container, 23 Dec build | `npm run verify -- https://site` | **13 of 13 passed** |
@@ -119,22 +123,19 @@ Manually reviewed in a browser via screenshots: landing (light, dark, mobile), h
 - Fixed: choosing a game in Home → Quick play did nothing; Kabaddi could hang when a whole team was benched after someone left; two-player Dumb Charades always tied; Quick Play could never start Chinese Whispers; the Wordle Race keyboard and the Tambola ticket ran off phone screens; Goli could freeze when a marble stopped touching another; Rock Paper Scissors gear wasn’t shown on the board
 - Fairer rules: Goli allows two shots in a row and one on the break (going first won 85% of simulated games, now 48%); Stapoo allows two boxes a turn and finishes the round; a level Kho Kho match goes to the faster chase
 
+**Security, moderation and replays (24 Dec 2026, version 0.2.0)**
+- See [CHANGELOG.md](CHANGELOG.md), [AUDIT.md](AUDIT.md) and [SECURITY_AUDIT.md](SECURITY_AUDIT.md)
+- Replay sizes measured over 25 finished games: 2.5 kB on average, Carrom the largest at 20 kB, so a thousand games take roughly 2.5–5 MB for 30 days
+
 ## In progress
 
-**Public deployment: prepared, not done.** The configuration and guide (`DEPLOY.md`) are ready and tested in a container with Render's free limits, but the site has not been deployed to Render. `docker build` itself hasn't been run either (Docker Hub was unreachable here); its steps were run by hand. It counts as deployed once `npm run verify` passes against the public address.
+**Public deployment: prepared, not done.** The configuration and guide (`DEPLOYMENT.md`) are ready and tested in a container with Render's free limits, but the site has not been deployed to Render. `docker build` itself hasn't been run either (Docker Hub was unreachable here); its steps were run by hand. It counts as deployed once `npm run verify` passes against the public address.
 
 Nothing else half-finished is shipped. Items below are not started.
 
-## Pending (next development tasks, in suggested order)
+## Pending
 
-1. **Play-test and balance the new games and the economy** (coin amounts, the daily cap, shop prices) with real groups (shot power curves in Carrom and Goli, Stapoo wobble, Kabaddi and Kho Kho speeds, Lagori round length).
-2. **Client-side prediction for the real-time games** so your own movement feels instant on slow connections.
-3. **Weekly challenges.** Daily challenges are done; weekly ones need a second rotation and UI panel.
-4. **Voice/video for Dumb Charades.** Currently players act on their own video call or in the same room, or use the in-app emoji clue board. WebRTC needs a TURN server.
-5. **Moderation dashboard** for reports (reports are stored with status but there is no admin UI yet).
-6. **Horizontal scaling**: Redis adapter + room ownership (see docs/ARCHITECTURE.md). Run one instance until then.
-7. Email verification; sync saved theme/sound settings back onto new devices (they're stored server-side but the client only reads local storage); push notifications for invites.
-8. Performance profiling on low-end devices. The main JS chunk is 540 kB (146 kB with Brotli); every page and game board is lazy-loaded.
+See [ROADMAP.md](ROADMAP.md).
 
 ## Known limitations and bugs
 
@@ -144,14 +145,16 @@ Nothing else half-finished is shipped. Items below are not started.
 - **Google sign-in and SMTP email are implemented but not exercised against the real providers** (no credentials in this environment). Both stay hidden or fall back gracefully until configured.
 - **Name Place Animal Thing doesn't dictionary-check answers.** Only the starting letter is validated automatically; everything else is decided by peer challenges and the host, as on paper.
 - Guest games produce match history but no XP, stats or leaderboard entries (by design). Inactive guest accounts are cleaned up after 14 days.
-- Profanity masking is a small word list, not a moderation system. This also applies to Chinese Whispers lines, Guess the Drawing guesses and custom Truth or Dare prompts.
+- Profanity masking is a small word list; reports and moderators do the real work. This also applies to Chinese Whispers lines, Guess the Drawing guesses and custom Truth or Dare prompts.
 - **Real-time games have no client-side prediction.** Movement is simulated on the server at ~15 Hz and smoothed on screen; above roughly 150 ms of latency your own player lags behind your input. On Render's free plan (Singapore) this is fine for players in India and nearby, noticeably laggy from far away.
 - **Playground games are simplified top-down versions**, not full sports simulations: Kabaddi has no bonus line or super tackle, Kho Kho has one active chaser with sitting squares, Lagori's opening throw is a single aimed throw rather than a free-for-all. Carrom has no "thumbing" and no due-coin penalties beyond returning a coin on a striker foul.
 - **Antakshari can't hear you.** Teams sing out loud on their own call (or in the same room) and type the first line; the other team votes on whether it counts.
 - **The brief suggested Phaser for the playground games; they are built with SVG and server-side simulation instead**, which keeps every game server-authoritative and avoids a second rendering engine. Phaser could still be added later for richer animation.
 - **Coins are a play-only currency.** They can't be bought or cashed out, so friendly stakes aren't gambling with money. If real-money purchases of coins are ever added, stakes must be removed or reviewed by a lawyer first.
-- **Coin farming between friends is limited, not impossible.** The 25-second minimum and the daily cap stop the cheap tricks, but two people could still play many short-ish games together to hit the cap each day.
+- **Coin farming between friends is limited, not impossible.** The 25-second minimum and the daily cap stop the cheap tricks, but two people could still play many short-ish games together to hit the cap each day. The moderation desk flags it.
 - Sequence Memory sends the sequence to clients while it's being shown, so a modified client could record it. That's inherent to the game (you're meant to see it); it only matters for leaderboard bragging.
 - Arena games are best on a laptop (keyboard). On phones they use an on-screen thumbstick.
 - Playwright tests were run against a system Chrome (`CHROME_PATH`) in this environment; CI should run `npx playwright install chromium` first.
-- **Team names in results**: boards say Team Chalk / Team Duster, but the result sentences of Kabaddi, Kho Kho, Lagori and Antakshari use other names. Make them match.
+- **Replays** aren't kept for a game that was running when the server restarted, and don't show turning points.
+- **Moderation needs a person.** Nobody has the role until you grant it (DEPLOYMENT.md), and reports wait until someone reads them.
+- **CI is written but hasn't run on GitHub yet**: the code hasn't been pushed from here.

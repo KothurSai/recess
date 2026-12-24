@@ -143,7 +143,7 @@ describe('rooms and sockets', () => {
   });
   it('SEC-09 bios go through the word filter', async () => {
     const u = await registerUser(t.url);
-    await u.client.patch('/api/me', { bio: 'you bitch' });
+    expect((await u.client.patch('/api/me', { bio: 'you bitch' })).status).toBe(200); // BUG-02: a bio on its own used to fail
     expect((await u.client.get<{ bio: string }>(`/api/users/${u.username}`)).body.bio).not.toContain('bitch');
   });
 });

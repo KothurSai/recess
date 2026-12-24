@@ -18,7 +18,11 @@ RECESS brings back the games people played on the last page of their notebooks, 
 - Bots for all 31 games: offered when nobody else is free (after 12 seconds by default), or added to a room by the host. Always labelled, always playing by the same rules, and they adjust to each player
 - Unique player names, checked as you type
 - Guest mode (no sign-up) plus accounts with email/password and optional Google sign-in
-- Friends, invites, online presence, blocking and reporting
+- Friends, invites, direct challenges, online presence, blocking and reporting
+- Replays of finished turn-based games, with an optional share link
+- “Pick for us”: a random game and house rule for groups that can’t decide
+- Two-step sign-in, a list of signed-in devices, data download, account deletion
+- Moderation desk: reports with evidence, mutes, suspensions, appeals, unusual-pattern flags
 - XP, levels, 22 achievements, per-game mastery (five tiers), daily challenges, win streaks, match history
 - Coin economy: wallet, daily rewards, shop with 31 general items plus three pieces of gear for each game (93), one of them earned by mastering that game, friendly stakes in private rooms, full coin history
 - Emoji reactions, win celebrations, a “versus” opening and animated rewards
@@ -27,7 +31,7 @@ RECESS brings back the games people played on the last page of their notebooks, 
 - Reconnects into a running game after a refresh, network drop or even a server restart
 - Light "exercise book" and dark "chalkboard" themes, synthesized sound effects, mobile-first
 
-See [PROJECT_STATUS.md](PROJECT_STATUS.md) for what's done and what's next, and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the engine and multiplayer sync work. [docs/SPEC.md](docs/SPEC.md) is the complete build specification: every screen, rule, number and data list needed to rebuild the app.
+See [CHANGELOG.md](CHANGELOG.md) for what changed, [ROADMAP.md](ROADMAP.md) for what's next, [SECURITY.md](SECURITY.md) and [SECURITY_AUDIT.md](SECURITY_AUDIT.md), [AUDIT.md](AUDIT.md), [PROJECT_STATUS.md](PROJECT_STATUS.md) for what's done and what's next, and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the engine and multiplayer sync work. [docs/SPEC.md](docs/SPEC.md) is the complete build specification: every screen, rule, number and data list needed to rebuild the app.
 
 ## Technology
 
@@ -99,6 +103,8 @@ All variables are documented in [.env.example](.env.example). The important ones
 | `REDIS_URL` | no | Enables restart-safe live rooms. Without it, rooms live in process memory |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | no | Google sign-in button only appears when both are set |
 | `SMTP_URL` | no | Password-reset email. In development the link is printed to the server console instead |
+| `ENCRYPTION_KEY` | yes in prod | 32+ characters. Protects two-step sign-in secrets; without it that feature and the moderation desk are off |
+| `TRUST_PROXY` | behind your own proxy | Number of proxies in front. Not needed on Render |
 | `SERVE_WEB_DIST` | no | Path to `apps/web/dist` to serve the SPA from the API |
 | `VITE_API_URL` | no | Web build only: set when the web app is hosted separately from the API |
 
@@ -114,6 +120,9 @@ No secrets are committed. Integrations that need credentials (Google, SMTP) are 
 | `npm run typecheck` | Strict TypeScript across all packages |
 | `npm test` | Engine unit tests + backend integration and multiplayer tests |
 | `npm run test:e2e` | Playwright browser tests (starts the dev servers if needed) |
+| `npm run test:full -w @recess/web` | Plays all 31 games to the end in Chrome, then opens each replay |
+| `npm run staff -- <username> <role>` | Make someone a moderator or admin |
+| `npm run secrets` | Check tracked files for secrets |
 | `npm run db:migrate` | Apply migrations and upsert games/achievements |
 | `npm run db:generate` | Generate a new migration after editing the schema |
 

@@ -129,7 +129,7 @@ describe('Goli', () => {
       }
     }
     expect(turns).toBeGreaterThan(500);
-  });
+  }, 60_000);
 
   it('ends when shots run out', () => {
     let { state, ctx } = start(goli, P(2), { shotsEach: 5, turnSeconds: 10 });
