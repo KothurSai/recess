@@ -44,9 +44,11 @@ export interface Reward {
   capped: boolean;
   /** Set when this match moved the player up a mastery tier. */
   mastery: { game: string; tier: string; item: string | null } | null;
+  /** First counted game: the game's card joins the player's album. */
+  newCard: string | null;
 }
 
-const emptyReward = (userId: string): Reward => ({ userId, xp: 0, levelUp: null, achievements: [], challenges: [], coins: 0, breakdown: [], balance: 0, capped: false, mastery: null });
+const emptyReward = (userId: string): Reward => ({ userId, xp: 0, levelUp: null, achievements: [], challenges: [], coins: 0, breakdown: [], balance: 0, capped: false, mastery: null, newCard: null });
 
 export const seasonKey = (d = new Date()) => `S:${d.getUTCFullYear()}-Q${Math.floor(d.getUTCMonth() / 3) + 1}`;
 export const weekKey = (d = new Date()) => `W:${isoWeekKey(d)}`;
@@ -274,6 +276,7 @@ async function applyProgression(
   const earned = new Set<string>();
   // Mastery: reaching Captain unlocks an item that can't be bought.
   const tierNow = masteryFor(gs?.mastery ?? 0).tier;
+  if (masteryGain > 0 && (gs?.mastery ?? 0) === masteryGain) reward.newCard = gameId;
   if (tierNow > masteryFor((gs?.mastery ?? 0) - masteryGain).tier) {
     const item = tierNow >= MASTERY_REWARD_TIER ? masteryItem(gameId) : undefined;
     const fresh = item ? await grantItem(tx, userId, item.id) : false;
