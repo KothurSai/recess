@@ -27,7 +27,7 @@ RECESS brings back the games people played on the last page of their notebooks, 
 - Reconnects into a running game after a refresh, network drop or even a server restart
 - Light "exercise book" and dark "chalkboard" themes, synthesized sound effects, mobile-first
 
-See [PROJECT_STATUS.md](PROJECT_STATUS.md) for what's done and what's next, and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the engine and multiplayer sync work.
+See [PROJECT_STATUS.md](PROJECT_STATUS.md) for what's done and what's next, and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the engine and multiplayer sync work. [docs/SPEC.md](docs/SPEC.md) is the complete build specification: every screen, rule, number and data list needed to rebuild the app.
 
 ## Technology
 

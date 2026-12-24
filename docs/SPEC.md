@@ -1,0 +1,4840 @@
+# RECESS: complete build specification
+
+*Your childhood. One more round.*
+
+This document describes the whole RECESS app: what it is, how every screen looks and behaves, how the server works, and the exact rules, numbers and interface of all 31 games. It was written from the source code of version `97c4756` (24 December 2026). Someone who has only this file should be able to build the same app.
+
+## Contents
+- [0. How to use this document](#0-how-to-use-this-document)
+
+**[Part I: the product](#part-i-the-product)**
+
+- [1. What RECESS is](#1-what-recess-is)
+- [2. Technology and project layout](#2-technology-and-project-layout)
+
+**[Part II: the interface](#part-ii-the-interface)**
+
+- [3. Design system](#3-design-system)
+- [4. App shell and pages](#4-app-shell-and-pages)
+
+**[Part III: the server](#part-iii-the-server)**
+
+- [5. Architecture](#5-architecture)
+- [6. Real-time protocol](#6-real-time-protocol)
+- [7. HTTP API](#7-http-api)
+- [8. Database](#8-database)
+- [9. Accounts, names and security](#9-accounts-names-and-security)
+- [10. Matchmaking](#10-matchmaking)
+- [11. Bots](#11-bots)
+- [12. Progress](#12-progress)
+- [13. Coins](#13-coins)
+- [14. Recording a match](#14-recording-a-match)
+
+**[Part IV: the games](#part-iv-the-games)**
+
+- [15. How to read the game chapters](#15-how-to-read-the-game-chapters)
+- [16. Paper & Pen and Board games](#16-paper--pen-and-board-games)
+- [17. Word games](#17-word-games)
+- [18. Party games](#18-party-games)
+- [19. Playground games](#19-playground-games)
+
+**[Part V: delivery](#part-v-delivery)**
+
+- [20. Quality rules and tests](#20-quality-rules-and-tests)
+- [21. Build order](#21-build-order)
+- [22. Configuration and hosting](#22-configuration-and-hosting)
+- [23. Known limits of the current version](#23-known-limits-of-the-current-version)
+- [24. Final acceptance checklist](#24-final-acceptance-checklist)
+
+**[Part VI: appendices (source text)](#part-vi-appendices-source-text)**
+
+- [Appendix A. Core contracts](#appendix-a-core-contracts)
+- [Appendix B. Styles](#appendix-b-styles)
+- [Appendix C. Database schema](#appendix-c-database-schema)
+- [Appendix D. Shop, achievements and challenges](#appendix-d-shop-achievements-and-challenges)
+- [Appendix E. Prompts and word lists](#appendix-e-prompts-and-word-lists)
+- [Appendix F. Game catalogue and default settings](#appendix-f-game-catalogue-and-default-settings)
+- [Appendix G. What bots know](#appendix-g-what-bots-know)
+- [Appendix H. Gear](#appendix-h-gear)
+- [Appendix I. Bot characters](#appendix-i-bot-characters)
+- [Appendix J. Pictures bots can draw](#appendix-j-pictures-bots-can-draw)
+- [Appendix K. Line drawings and board geometry](#appendix-k-line-drawings-and-board-geometry)
+- [Appendix L. Environment variables and packages](#appendix-l-environment-variables-and-packages)
+
+## 0. How to use this document
+
+**If you are a developer or an AI model building the app:** read sections 1 to 5 first, then build in the order of section 21. Do not try to generate everything in one pass. A game is finished only when its rules, its bot, its board and its tests exist.
+
+- "Must" statements and all numbers are exact. Copy them.
+- Text in “curly quotes” or `code` that belongs to a screen is the real wording in the app.
+- Distances in board games are in the units stated for that game (the drawing's own coordinate system), never pixels.
+- All durations are in seconds unless `ms` is written.
+- **Appendices A to L contain source text copied straight from the project** (contracts, styles, database schema, word lists, gear, bot lines, drawings). Where the prose and an appendix differ, the appendix wins.
+
+**Standing rules for the build**
+
+1. The server decides everything: winners, scores, turns, valid moves, timers, random results. A client only sends what the player wants to do.
+2. A client is sent only what that player is allowed to see. Secrets (words, tickets, unrevealed throws, face-down cards) are removed on the server, not hidden with CSS.
+3. Never hard-code secrets or API keys. Never log passwords, cookies or tokens.
+4. Never show an unfinished feature as finished.
+5. Every timed phase must end by itself, so an idle or missing player can never freeze a game.
+6. Bots are always labelled “Bot”. Their strength is never shown.
+7. Nothing bought with coins changes how a game plays. Coins cannot be bought with, or turned into, real money.
+
+---
+
+# Part I: the product
+
+## 1. What RECESS is
+
+RECESS is a free website where people play Indian school-days games together, live, from a phone or a laptop. There is nothing to install. One player makes a room, shares a six-character code or a link, and friends join from any device. People who are alone press **Quick play**, which looks for a real opponent first and offers a bot after 12 seconds if nobody turns up.
+
+**Audience:** adults (18+) who grew up with these games. The 18+ limit exists because Indian law asks for verifiable parental consent for under-18 data; every sign-up path has a required confirmation box.
+
+**Look:** a school exercise book by day (light theme, “Notebook”) and a blackboard by night (dark theme, “Chalkboard”).
+
+### 1.1 Features at a glance
+
+| Area | What it does |
+|---|---|
+| Games | 31 fully playable games in five categories: Paper & Pen, Word Games, Playground, Party, Board |
+| Rooms | Private or public rooms with a six-character code, share link, friend invites, ready checks, host controls, up to 20 spectators, chat, emoji reactions, rematch, change game without leaving |
+| House rules | Every game has settings the host can change in the lobby |
+| Quick play | Finds a real opponent first, offers a bot after 12 s and keeps looking until you accept |
+| Bots | 8 named bot characters that can play all 31 games, with hidden strength that follows how you are doing |
+| Accounts | Guest (name and avatar only), username/email + password, optional Google sign-in, guest-to-account upgrade that keeps the seat, password reset, account deletion |
+| Unique names | No two people can use the same display name; the name box checks while you type and suggests free ones |
+| Social | Friends, requests, search, online status, recent opponents, block, report, notifications |
+| Progress | XP, levels, win streaks, 22 achievements, 3 daily challenges, per-game mastery with 5 tiers |
+| Leaderboards | This week, season (quarter), all time, friends; for all games or one game |
+| Coins | Earned by playing; daily reward calendar; featured game pays double; friendly stakes in private rooms |
+| Shop | Avatars, frames, name colours, dice, card backs, win celebrations, and 3 gear items for each of the 31 games (93 gear items) |
+| Fair play | Server-side rules, replay-safe actions, rate limits, reconnect grace, forfeits |
+| Recovery | Refresh or lost signal puts you back in your game; live games survive a server restart when Redis is used |
+| Access | Keyboard controls for every game, screen-reader labels, reduced-motion support, 390 px phones to desktops |
+
+### 1.2 Who can do what
+
+| | Guest | Registered player |
+|---|---|---|
+| Play every game, create and join rooms, chat, bots | yes | yes |
+| Match history rows | yes | yes |
+| XP, levels, streaks, statistics, mastery, achievements, challenges | no | yes |
+| Coins, shop, stakes | no | yes |
+| Friends, invites, search | no | yes |
+| Leaderboards | not listed | listed |
+| Report another player | yes | yes |
+| Kept for | 14 days after last use | until deleted |
+
+### 1.3 Words used in this document
+
+- **Room:** a table identified by a code. Its status is `lobby`, `playing` or `finished`.
+- **Member:** anyone in a room. **Participant:** a member who is playing the current game. **Spectator:** a member who only watches.
+- **Host:** the member who controls the room.
+- **Snapshot:** the full state of a room as one viewer may see it. The server sends one after every change.
+- **Engine / game module:** the pure rules code of one game.
+- **Board:** the web component that draws one game.
+- **Brain:** the code that plays one game for a bot.
+- **Gear:** a cosmetic item that belongs to one game.
+
+## 2. Technology and project layout
+
+| Layer | Choice |
+|---|---|
+| Language | TypeScript 5.7 everywhere, ES modules, Node 20 or newer (22 in production) |
+| Monorepo | npm workspaces: `packages/shared`, `apps/server`, `apps/web` |
+| Server | Fastify 5, Socket.IO 4.8, Drizzle ORM, zod 4, nodemailer |
+| Database | PostgreSQL (Neon in production); PGlite (embedded Postgres) for development with nothing installed |
+| Live-state store | Redis through ioredis; an in-memory map when `REDIS_URL` is not set |
+| Web | React 19, Vite 6, Tailwind CSS 4, framer-motion 12, zustand 5, TanStack Query 5, react-router 7, socket.io-client |
+| Fonts | Bricolage Grotesque Variable (display), Figtree Variable (text), Caveat (handwriting), self-hosted through Fontsource |
+| Tests | vitest, Playwright, plus a script that plays whole games in Chrome |
+| Hosting | One Docker image that serves API, sockets and web app on one port; Render (free), Neon (free), Render Key Value (free) |
+
+There are no image or sound files for the games. Boards are HTML, SVG and one canvas; pictures are SVG line drawings and emoji; sounds are made with the Web Audio API.
+
+```
+recess/
+  packages/shared/src/      code used by both server and web
+    engine.ts               the game-module contract (Appendix A)
+    protocol.ts             socket events and snapshot types (Appendix A)
+    physics.ts, arena.ts    2-D disc physics; real-time helpers (Appendix A)
+    economy.ts              coins, shop catalogue, stakes
+    progression.ts          XP, achievements, challenges, mastery, avatars
+    moderation.ts           word filter
+    registry.ts             list of the 31 game modules
+    games/*.ts              one pure rules engine per game
+    bots/*.ts               one brain per game, plus the driver
+    data/*.ts               word lists, prompts, gear, bot characters
+  apps/server/src/
+    index.ts, app.ts, config.ts
+    db/                     schema, client, migrations runner
+    routes/                 auth, social, stats, economy
+    services/               users, names, social, economy, progression, bots
+    realtime/               socket.ts, matchmaking.ts, presence.ts
+    rooms/RoomManager.ts    the authoritative room manager
+    lib/                    crypto, dictionary, handover, mailer, store, errors
+  apps/server/drizzle/      SQL migrations (Appendix C)
+  apps/web/src/
+    App.tsx, main.tsx, styles/index.css
+    pages/                  13 pages
+    components/             shared interface parts
+    games/                  31 boards, kit.tsx, common.tsx, registry.tsx (settings)
+    lib/                    api, socket, queries, economy, sound, motion
+    stores/                 auth, room, ui
+  scripts/                  precompress, verify-deploy, measure-bandwidth
+  Dockerfile, docker-compose.yml, render.yaml, DEPLOY.md
+```
+
+Commands: `npm run dev` (shared in watch mode, server on 4000, web on 5173 with a proxy for `/api` and `/socket.io`), `npm run build`, `npm test`, `npm run test:e2e`, `npm run test:full -w @recess/web`, `npm start`, `npm run verify <url>`.
+
+The web build separates `react`, `motion` and `data` vendor chunks, loads every page and every board on demand, and writes `.br` and `.gz` copies of static files at build time so a slow server never compresses per request.
+
+---
+
+# Part II: the interface
+
+## 3. Design system
+
+### 3.1 Idea
+
+The page is a sheet from an exercise book: cool white paper with blue rules, a red margin line, blue-black ink, a yellow highlighter for “this is the thing to do now”, and handwriting for scores. The dark theme is a green-black school blackboard with chalk colours. Game covers are coloured exercise books with a white name sticker and a line drawing.
+
+Use it with restraint: the yellow highlighter marks the main action or the player whose turn it is and nothing else.
+
+### 3.2 Colour tokens
+
+Tokens are CSS variables that change with `data-theme` on `<html>`. Exact values for both themes are in Appendix B.
+
+| Token | Used for |
+|---|---|
+| `paper`, `paper-2`, `paper-3` | page, raised surfaces, quiet fills |
+| `ink`, `ink-2`, `ink-3` | main text, secondary text, faint text |
+| `rule` | thin borders and ruled lines |
+| `margin` | the red margin line and unread badge |
+| `hi`, `hi-ink` | highlighter yellow and the text on it |
+| `good`, `bad` | success and error |
+| `c-red`, `c-blue`, `c-green`, `c-yellow`, `c-purple`, `c-orange` | seats, covers and game pieces |
+
+Seat colours in order: blue, red, green, orange. Teams are always **Team Chalk** (index 0) and **Team Duster** (index 1). Coins use fixed golds: fill `#f5c842`, edge `#8a6508`, pill background `#fff4c2`, pill text `#6b4e05`, ring `#e8c15a`.
+
+### 3.3 Type
+
+- **Display** (Bricolage Grotesque): headings, buttons in games, big numbers. Weights 700 and 800.
+- **Text** (Figtree): everything else, 15–16 px.
+- **Hand** (Caveat, weight 700): scores, timers, chat-like flavour lines, words written by players.
+- Sentence case. No all-caps labels except the room code box.
+
+### 3.4 Shape and surface
+
+- Corners: 12 px for buttons and inputs, 16–24 px for panels, full circle for chips and avatars.
+- Borders are 2 px. Shadow `shadow-ink` is one soft ink-tinted shadow.
+- `ruled` paints the notebook lines behind the page. `hl` draws a highlighter stroke behind words.
+
+### 3.5 Shared components
+
+| Component | Details |
+|---|---|
+| Button | sizes sm 36 px, md 44 px, lg 56 px high; variants primary (ink), highlight (yellow), secondary (outlined), ghost, danger; `loading` shows a spinner and disables; presses down 1 px |
+| Input, Field | 44 px high, label above, hint or error below |
+| Segmented | radio group in a rounded tray; wraps on phones |
+| Toggle | switch with label and hint, green when on |
+| Modal | rendered into `<body>`; bottom sheet on phones, centred card from 640 px; closes on Escape, backdrop and ✕; focuses the first control and gives focus back; max height 90% of the screen |
+| Toast | top right (top centre on phones), up to 4, 4.5 s or 9 s when it has a button; green, red or neutral border |
+| Countdown | bar plus seconds in handwriting, driven by the server clock; turns red and wiggles for the last 5 seconds |
+| Avatar | emoji on a coloured circle (colour from a hash of the id), optional shop frame, optional green/grey online dot |
+| PlayerName | plain, solid colour or gradient text |
+| BotBadge | small outlined “Bot” label, shown everywhere a bot's name appears |
+| Empty | dashed box with a title, one sentence and one action |
+| PageHeader | large title, one-line description |
+| GameCover | 3:4 exercise book in the game's accent colour: dark spine strip, white name sticker with category and player count, line drawing, slight tilt; lifts and straightens on hover with a sheen sweep. `compact` is square |
+| Doodle | one line drawing per game (Appendix K) |
+| CoinIcon, CoinPill, CountUp, CoinBurst | drawn coin; balance pill that bumps when it grows; rolling number (0.9 s); coins that fly up and spin |
+| PlayerStrip | the row of player chips above every board: avatar, name, “(you)”, Bot badge, gear emblem, seat dot, score that pops when it changes, “offline”. The player whose turn it is gets a yellow chip |
+| TurnBanner | one sentence saying what is happening, plus the countdown. When it is your turn the sentence is highlighted and slides in. Otherwise “Waiting for A and B…” or a game-specific line |
+
+### 3.6 Motion
+
+One easing curve `cubic-bezier(0.16, 1, 0.3, 1)` and three springs:
+
+| Name | Settings | For |
+|---|---|---|
+| snap | stiffness 520, damping 28, mass 0.7 | small answers to a tap: marks, chips |
+| settle | stiffness 260, damping 26 | things that land and stay: cards, tokens, panels |
+| heavy | stiffness 170, damping 20, mass 1.1 | things with weight: discs, the “vs” badge |
+
+Repeated behaviours:
+
+- **Tokens walk.** Ludo tokens and Snake and Ladder pawns count their squares one at a time, 130 ms per step with a tap sound, instead of flying.
+- **Discs fall with weight**, shots are replayed from server-recorded frames, dice tumble.
+- **Marks are drawn** stroke by stroke like a pen. Word tiles flip, letters stamp, chains link.
+- **Pages** fade up 10 px over 0.35 s. A room keeps one key so a running game never remounts.
+- **Versus card:** when a game starts, two torn paper halves slide in with the players on each side and a “vs” badge, hold for 1.5 s, then part. It never blocks input. It is 1.1 s for games with their own countdown (Type Racer, Typing Test, Sequence Memory).
+- **Win celebration:** a full-screen canvas effect chosen by the winner's equipped item; everyone in the room sees it. Bots do not trigger one.
+- With `prefers-reduced-motion`, tokens jump, replays and celebrations are skipped, and CSS animations are cut to almost nothing.
+
+### 3.7 Sound
+
+All sounds are short oscillator notes; there are no audio files. One switch turns them off (saved per device).
+
+| Cue | Notes (Hz) | When |
+|---|---|---|
+| tap | 660 | a token steps, a sequence tile lights |
+| move | 520, square | your move was accepted |
+| turn | 784 then 988 | it becomes your turn |
+| error | 220 then 180, sawtooth | your move was refused |
+| win | 523, 659, 784, 1047 | you win, a six, a solved word |
+| lose | 392, 330, 262 | you lose, you are out |
+| bell | 1318 three times | a match is found, a game starts |
+| join | 440 then 660 | you enter a room, an invite arrives |
+| coin | 988, 1319, 2637 | coins are paid |
+
+### 3.8 Accessibility and phones
+
+- Every board can be used with a keyboard (keys are listed in each game's chapter) and has text labels for cells and controls.
+- Live regions announce the turn line, clues and results.
+- On phones a running game hides the top bar and the bottom tabs so the board gets the screen. The room header, chat button and sound switch stay.
+- Nothing may scroll sideways on a 390 px screen, except lists that are meant to.
+- The Content Security Policy forbids inline scripts. The theme is set before first paint by a small file, `/theme.js`.
+
+## 4. App shell and pages
+
+### 4.1 Shell
+
+- **Desktop (1024 px and up):** a fixed 96 px rail on the left with the red margin line. From the top: logo mark, navigation (Home, Games, Shop, Ranks, Friends), then coin pill, theme button and your avatar, or “Sign in”. The notification bell floats at the top right, except in rooms.
+- **Phone and tablet:** a sticky top bar (logo, coins, bell, theme, avatar) and a bottom tab bar with the same five links.
+- Home and Friends appear only when signed in.
+- If you leave a running room's page, a yellow bar on every page says “Your room is still open” with “Back to room CODE”.
+- The opponent-search panel floats on every page while you are in the queue.
+- “Skip to content” is the first focusable link.
+
+### 4.2 Routes
+
+| Path | Page | Needs sign-in |
+|---|---|---|
+| `/` | Landing (signed-in users go to `/home`) | no |
+| `/login`, `/register`, `/forgot-password`, `/reset-password?token=` | Auth | no |
+| `/home` | Home | yes |
+| `/games` | Library | no |
+| `/games/:id` | Game page | no |
+| `/r/:code` | Room | a guest name is asked for in place |
+| `/u/:username` | Profile | no |
+| `/leaderboards` | Leaderboards | no |
+| `/shop`, `/shop?game=<id>` | Shop | shows an invitation when not registered |
+| `/friends` | Friends | yes |
+| `/settings` | Settings | yes |
+| `/legal` | Terms and privacy | no |
+| anything else | 404: “This page was torn out of the notebook.” | no |
+
+`?next=` on the login page returns you to where you came from; only paths that start with a single `/` are accepted.
+
+### 4.3 Landing
+
+1. **Header:** logo, Games, Leaderboards, theme button, Sign in.
+2. **Hero:** headline “Your childhood. / One more round.”, one paragraph, buttons “Play now — no sign-up” and “I have a room code”, and a handwritten line “Free. No downloads. Rooms hold up to 12 friends.” To its right a taped-on card, tilted 1.5°, holds a **real playable Tic Tac Toe** titled “Warm up: you vs the pencil” with a running score. The pencil wins if it can, blocks 85% of the time, prefers the centre, then plays at random. It answers after 380 ms.
+3. **The timetable:** eight covers (Hand Cricket, Ludo, Carrom, Name Place Animal Thing, Kabaddi, Antakshari, Skribbl, Snake and Ladder), then a sentence naming eight more and how many others there are.
+4. **How a round works:** three numbered steps: Pick a game, Share the code, Play live.
+5. **On the playground right now:** live numbers from `/api/stats/live` (players online, games in progress, open rooms), refreshed every 30 s, and the three most played games this month. Only real numbers, never invented ones.
+6. Closing line “The bell’s about to ring. Get one more game in.” with two buttons, and a footer with a link to the terms.
+
+### 4.4 Auth
+
+Two columns on desktop: a large sentence on the left that changes with the page, the form card on the right.
+
+- **Login:** two tabs. *Sign in*: username or email, password, Google button (only when the server says it is set up), links to reset and register. *Play as guest*: name box with live check, 16 avatars, 18+ box, one button.
+- **Register:** username (live check), display name (optional, live check), email, password (8+), avatar, 18+ box. For a guest the title is “Keep your progress” and the account keeps the same user id.
+- **Forgot:** always answers the same way whether or not the email exists. In development it says the link was printed in the server console; in production without email it says so honestly.
+- **Reset:** new password; signs out every other session.
+
+**Name box:** checks 350 ms after typing stops and shows “Free” or “Taken”; when taken it offers up to three free names as buttons.
+
+### 4.5 Home
+
+- Greeting by time of day (“Up late” before 5, “Good morning”, “Good afternoon”, “Good evening”) and your name in large type. Guests see a line inviting them to register.
+- **Daily reward card** (registered): balance, “Day N reward waiting: X coins”, first-win bonus note, Collect button. Once a day it also opens as a pop-up with the seven-day strip and a bouncing coin; collecting plays a coin burst.
+- “Continue playing … in room …” if a room is active.
+- Three large tiles: **Quick play** (yellow), **Create a room**, **Join a room**.
+- **Game of the day:** cover, “2× coins today” tag, tagline, Start a room, How to play.
+- **Recently played** (last 6 games) and **Popular this month** (4 covers).
+- Side column: level card with XP bar and played/won/streak; **Today’s homework** (three daily challenges with progress bars and hours until reset); friends online with Join links.
+
+**Quick play window:** every game with its drawing and typical length. Truth or Dare says “bots only” because strangers are never matched for it.
+**Create a room window:** all games as buttons, a box “List publicly so anyone can join” (off by default), one Create button.
+**Join window:** one large six-character box; anything except letters and digits is dropped.
+
+### 4.6 Library and game page
+
+**Library:** search, category filter (All, five categories, ★ Favourites), players filter (Any, 2, 4, 8+), sort (Most played, Quickest, A–Z). A grid of covers, 2 columns on phones to 4 on desktop, that deal in one after another. Each has a star button (favourites are kept on the device), tagline, and tags: 1 v 1 or Group, minutes, difficulty, plays this month. The featured game carries “2× today”.
+
+**Game page:** cover, name, tagline, facts, buttons **Create a room** and **Find an opponent** (Truth or Dare: **Play with a bot**), your mastery track, the game's three gear items on their patterned cloths, numbered rules, the house rules you can set, and the top five players.
+
+### 4.7 Room
+
+One page for lobby, game and results. The header has the game drawing and name, room code, connection dot (“Connected”, “Reconnecting…”), rules (?), sound, chat (below 1280 px) and Leave. Below it is a row of eight reaction emoji that float up over the board with the sender's name.
+
+If you open a room link without being signed in, the page shows the code and the guest form (“Join the game”).
+
+**Lobby**
+
+- Yellow card with the code in huge type (tap to copy), “Share invite link” (the phone's share sheet, or copy) and “Invite friends” (your friend list).
+- Players with avatar, name, Host/Guest/@username/Bot, and Ready / Not ready. In team games players are listed under Team Chalk and Team Duster with a Switch link (yourself, or anyone if you are the host).
+- Host menu for each player: Make host, Remove from room, Report. Others can report.
+- “Add a bot” (host, while there is space and no stake).
+- Stake panel (private rooms; section 13.4).
+- Host: **Start game**, enabled when there are enough players and everyone is ready, with a line saying what it is waiting for. Others: **I’m ready** / **Not ready**.
+- Right column: game picker and Settings (editable by the host, read-only for others). Changing game or settings clears everybody's ready mark.
+
+**Playing:** the board in a panel. Your gear pattern dresses a thin strip along the top edge. A pill shows the coin pot. Spectators see “You’re watching. You’ll be in the next game.” Leaving asks first: “If you leave now it counts as a forfeit.” Closing the tab asks too.
+
+**Results** (under the dimmed board): “You won!”, “Good game!”, “It’s a draw!” or “Run complete!”, the outcome sentence, the reward panel (coins spin and count up, one line per reason, XP, mastery news, balance link), the ranking with scores, then **Rematch** (starts when every connected human has voted) and, for the host, **Change game or settings**.
+
+**Chat:** last messages, yours on the right in yellow, system lines centred. 200 characters. A side panel on wide screens, a window on small ones.
+
+### 4.8 Profile
+
+Large avatar with frame, name, @username, level, month joined, bio in handwriting. Buttons: Edit profile (you), Add friend / Friends, and a menu with Remove friend, Block, Report. Level bar. **Report card:** games played, wins, win rate, best streak, then a table by game (“Subject”): played, W / L / D, win rate, best score, vs bots, mastery. Achievements (locked ones grey with how to get them). Match history with result, sentence, players' avatars and time; your own page can load older matches, 20 at a time.
+
+### 4.9 Leaderboards
+
+Tabs This week, Season, All time, Friends; a game menu; the period name. A podium of three (second, first, third) over ink-coloured steps, then a table of up to 50 with your row highlighted. Weekly and season rank by points, all-time by XP, one game all-time by wins.
+
+### 4.10 Friends
+
+Incoming requests, your friends (online first, “In room CODE” with Join), recent opponents with Add, search by username (from 2 letters, 250 ms delay), sent requests with Cancel, blocked players with Unblock. Guests see an invitation to register.
+
+### 4.11 Shop (“The Tuck Shop”)
+
+A striped canteen awning, balance, and “Earned from matches today: X / 600”. **Daily attendance:** seven day boxes and a Collect button; it says “Resets at 05:30 IST (midnight UTC).” **How to earn:** a list of what pays. Tabs: Game gear, Avatars, Avatar frames, Name colours, Dice, Card backs, Win celebrations, Coin history.
+
+Each item card has a live preview (your own avatar in the frame, your own name in the colour, a tumbling die, a playable celebration, an emblem on its cloth), rarity, price or state. Buying asks first and shows the balance afterwards. Owned items have “Use it” / “Take off”. Mastery items show a progress bar and “Earned, not sold.” Items you cannot afford say how many coins are missing.
+
+### 4.12 Settings, legal, notifications
+
+**Settings:** display name (live check), bio (160), avatar; theme (Notebook, Chalkboard, System); sound; privacy (show when I’m online, allow friend requests); change or set password; sign out; delete account with a confirmation window.
+
+**Legal:** plain-language terms and privacy: who can play, fair play, bots, what is stored for guests and accounts, chat is not saved to the database, no ads or tracking, how to delete data, guest profiles removed after 14 days.
+
+**Notifications:** a bell with an unread count opens a list: friend requests, invites (Join room CODE), achievements, level-ups, mastery, returned stakes. Opening it marks them read.
+
+### 4.13 Opponent-search panel
+
+A floating card with your avatar inside two radar rings, “Looking for an opponent”, the game, a running clock and Stop. When more players are needed: “2 waiting, 1 more needed”. After the server offers a bot, the title becomes “Nobody’s free just yet” and a yellow strip slides open with three bot faces: “Play a bot now, or keep this open and we’ll keep looking.” and **Play a bot**. If a real player turns up at that instant, they are used instead and a message says so.
+
+---
+
+# Part III: the server
+
+## 5. Architecture
+
+```
+ Browser (React)                         Server (one Node process)
+ ───────────────                         ──────────────────────────────
+ pages ─ TanStack Query ── HTTPS /api ─▶ Fastify routes ─▶ services ─▶ PostgreSQL
+ boards ─ room store ◀─ room:state ───── Socket.IO ◀─ RoomManager ─▶ Redis (snapshots)
+          act()/send() ─ game:action ──▶ validate ─▶ game module ─▶ new state
+                                                     bot driver ─┘
+```
+
+- One server process owns all live rooms in memory. Every change to a room runs synchronously from checking to sending, so two clicks “at the same time” are simply handled one after the other.
+- The database stores accounts, results and coins. Redis stores a copy of each live room so a restart can bring games back. Neither is needed to make a move.
+- The same shared package gives both sides the rules, the data types and the catalogue; the client uses the rules only for display.
+
+### 5.1 The game-module contract
+
+Full types are in Appendix A. A module is a set of pure functions over plain JSON state:
+
+| Member | Job |
+|---|---|
+| `meta` | id, name, tagline, category, min/max players, minutes, difficulty, accent colour, rules, flags `teams`, `privateOnly`, `realtime` |
+| `parseConfig(raw)` | zod parsing with defaults and limits; throws a readable `GameError` |
+| `defaultConfig` | settings for a new room |
+| `parseAction(raw)` | zod parsing of a player's action |
+| `init(players, config, ctx)` | first state |
+| `apply(state, playerId, action, ctx)` | returns a **new** state or throws `GameError` with the sentence the player will see. Never changes its input |
+| `deadline(state)` | time (ms) when something must happen by itself, or null |
+| `tick(state, ctx)` | called at the deadline; plays for idle players or moves to the next phase |
+| `removePlayer(state, id, ctx)` | a player forfeited |
+| `view(state, viewerId \| null)` | the state with everything secret removed; null is a spectator |
+| `activePlayers(state)` | who may act now |
+| `outcome(state)` | null while running, else `{winners, scores, draw, summary, stats?, solo?}` |
+
+`ctx` gives `rng` (cryptographic on the server, seeded in tests), `now`, `hostId` and `services.isWord`. No module may read the clock, use `Math.random` or call anything outside.
+
+### 5.2 Room lifecycle
+
+```
+create ─▶ lobby ──start──▶ playing ──outcome──▶ finished ──all vote──▶ playing
+            ▲                  │                    │
+            └──────────────────┴── host: lobby ─────┘
+```
+
+- **Codes:** six characters from an alphabet without look-alikes, from a secure random source.
+- **Create:** leaves any idle room first; refused while you are in a running game (“You’re still in a game (room X). Leave it first.”). A game marked `privateOnly` always makes a private room.
+- **Join:** refused if anyone in the room and you have blocked each other. In the lobby, a person takes a bot's chair when the room is full. While a game is running you join as a spectator (at most 20). Rejoining a room you are in just reconnects you.
+- **Start:** host only; needs the minimum number of players, everyone ready and connected. Matchmade rooms skip the ready check. Spectators are promoted to players for each new game, people before bots, in joining order.
+- **Teams:** new players go to the smaller team.
+- **Host leaves:** the next host is a connected, playing member who joined earliest. A bot is never host.
+- **Kick:** only between games.
+- **Rematch:** starts when every connected human participant has voted; bots always agree.
+- **Empty room:** closes when the last person leaves, or 5 minutes after everybody disconnected.
+
+### 5.3 Disconnects
+
+- In a running game a dropped player has 60 s (`RECONNECT_GRACE_SECONDS`) to come back; then they forfeit through `removePlayer`. In a lobby it is 30 s.
+- All tabs of one user count as one connection. The game keeps running meanwhile; the player's own turn timer covers them.
+- On reconnect the client sends `room:sync` and gets the current snapshot and chat.
+
+### 5.4 Actions, replays and ordering
+
+- Each action carries an `actionId` made by the client. The server remembers the last 64 per player and answers repeats without applying them again.
+- Every change increases `version`; clients ignore a snapshot older than the one they have.
+- Clients send no optimistic results. The only local prediction is drawing: your own pen stroke, your typed words, your aim line.
+- Snapshots contain `serverNow`; the client keeps the difference to its own clock and all countdowns use it.
+
+### 5.5 Timers
+
+After each change the room manager asks the module for `deadline`, and sets one timer for it (plus 15 ms). When it fires, `tick` runs. Real-time games use a 66 ms deadline. In real-time games a steering input does not cause its own broadcast; the next tick sends it.
+
+### 5.6 Saving live rooms and restarts
+
+- A room is written to the store at most every 250 ms (2 s for real-time games) with a 6-hour lifetime.
+- On start, rooms are restored with every person marked disconnected and a fresh grace period. Bots come back too.
+- **Hand-over:** the running process holds an `owner` key in Redis (15 s lifetime, renewed every 5 s). A new version waits for that key before restoring rooms, so two processes never run the same room. A join that arrives in between is answered with a special “restarting” error, and the client retries every 2 s, up to 20 times.
+- On SIGTERM: close sockets, write the last snapshots, release the key, exit.
+
+## 6. Real-time protocol
+
+Socket.IO on the same origin. The connection is authenticated by the session cookie; the `Origin` header is checked. All types are in Appendix A.
+
+**Client to server.** Every event answers with `{ok: true, data?}` or `{ok: false, error}`.
+
+| Event | Payload | Result |
+|---|---|---|
+| `room:create` | `gameId, isPrivate, config?` | `{code}` |
+| `room:join` | `code` | `{code}` |
+| `room:leave` | | |
+| `room:sync` | | `{code, chat}` and a fresh snapshot |
+| `room:ready` | `ready` | |
+| `room:config` | `config` | host |
+| `room:game` | `gameId` | host |
+| `room:team` | `playerId, team` | |
+| `room:kick`, `room:transfer-host` | `playerId` | host |
+| `room:start`, `room:lobby` | | host |
+| `room:rematch` | `vote` | |
+| `room:chat` | `text` (1–200) | at most one per 700 ms |
+| `room:react` | `emoji` from the fixed list | at most one per 400 ms |
+| `room:stake` | `amount` | host |
+| `room:invite` | `userId` | friends only |
+| `room:add-bot` | | host |
+| `game:action` | `actionId, action` | |
+| `queue:join`, `queue:leave` | `gameId` | `{matched}` |
+| `bot:play` | `gameId` | `{code, person}` |
+
+**Server to client**
+
+| Event | Meaning |
+|---|---|
+| `room:state` | full snapshot for this viewer |
+| `room:chat` | one chat or system message |
+| `room:reaction` | a floating emoji |
+| `room:closed`, `room:kicked` | the room is gone for you, with a reason |
+| `queue:status` | `{gameId, waiting, position, since, offerBot}` or null |
+| `queue:matched` | go to this room |
+| `match:reward` | XP, coins, breakdown, level-up, mastery |
+| `wallet:changed` | new balance |
+| `invite:received` | a friend's invite |
+| `presence:update` | a friend came online or left |
+| `notify` | achievement, level-up, challenge, friend news |
+| `game:error` | declared in the protocol for late errors; the current server reports errors through the answer to `game:action` and never sends it |
+
+**Limits:** a bucket of 30 events refilled at 15 per second for each socket; messages up to 16 kB; heartbeat every 20 s. Compression keeps a shared window between messages, which cuts real-time games by about 90%.
+
+**Client rules:** `act(action)` shows a pending state, plays *move* or *error*, and shows the server's sentence on refusal. `send(action)` is for movement, pen strokes and typing: no spinner, and harmless “not your turn” refusals are ignored. Creating a room and joining the queue wait up to 20 s for a connection that is still opening (free servers wake slowly); moves never wait.
+
+## 7. HTTP API
+
+JSON only. The session cookie signs you in. Errors are `{error, code?, suggestions?}` with a sentence meant for the player. “Account” means a registered player.
+
+| Method and path | Who | What |
+|---|---|---|
+| GET `/api/health` | anyone | alive check that never touches the database (so a serverless database can sleep) |
+| GET `/api/health/deep` | anyone | also checks the database |
+| GET `/api/auth/providers` | anyone | `{google, emailReset}` |
+| GET `/api/auth/me` | anyone | current user or null |
+| GET `/api/names/check?name&kind` | anyone | `{available, reason, suggestions}`; kind `display` or `username` |
+| POST `/api/auth/guest` | anyone | displayName, avatar, ageConfirmed |
+| POST `/api/auth/register` | anyone or guest | username, email, password, displayName?, avatar?, ageConfirmed |
+| POST `/api/auth/login` | anyone | identifier, password |
+| POST `/api/auth/logout` | signed in | |
+| POST `/api/auth/forgot`, `/api/auth/reset` | anyone | email; token + password |
+| POST `/api/auth/password` | signed in | current?, password |
+| GET `/api/auth/google`, `/api/auth/google/callback` | anyone | OAuth code flow with a state cookie |
+| GET `/api/games` | anyone | all games with 30-day plays, players waiting, default settings |
+| GET `/api/achievements`, `/api/stats/live`, `/api/rooms/public`, `/api/rooms/:code` | anyone | |
+| PATCH `/api/me`, DELETE `/api/me` | signed in | name, avatar, bio; delete everything |
+| GET/PATCH `/api/me/settings` | signed in | theme, sound, allowFriendRequests, showOnline |
+| GET `/api/me/dashboard` | signed in | everything Home needs |
+| GET `/api/me/matches?before&gameId` | signed in | 20 at a time |
+| GET `/api/users/:username` | anyone | full public profile |
+| GET `/api/leaderboards?scope&game` | anyone; friends scope needs an account | top 50 |
+| GET `/api/friends`, `/api/friends/requests` | account | |
+| POST `/api/friends/requests` | account | username; accepts automatically if they already asked you |
+| POST `/api/friends/requests/:id/accept`, `/decline`, `/cancel` | account | |
+| DELETE `/api/friends/:userId` | account | |
+| GET/POST `/api/blocks`, DELETE `/api/blocks/:userId` | account | blocking also ends the friendship and pending requests |
+| POST `/api/reports` | signed in | userId, reason, details, roomCode; 10 per hour |
+| GET `/api/users/search?q` | account | up to 10, from 2 letters |
+| GET `/api/me/recent-opponents` | account | last 12 |
+| GET `/api/notifications`, POST `/api/notifications/read` | signed in | last 30 |
+| GET `/api/wallet`, `/api/wallet/history` | account | |
+| POST `/api/wallet/daily` | account | 30 per minute |
+| GET `/api/shop` | anyone | catalogue |
+| POST `/api/shop/buy`, `/api/shop/equip` | account | 30 per minute each |
+
+## 8. Database
+
+The full SQL is in Appendix C. Tables:
+
+| Table | Holds |
+|---|---|
+| `users` | id, username, display name, email, password hash, Google id, avatar, guest flag, created, last seen |
+| `user_profiles` | bio, XP, level, totals, streaks, days played, one-to-one with users |
+| `user_settings` | theme, sound, privacy switches |
+| `sessions`, `password_resets` | only SHA-256 hashes of tokens, with expiry |
+| `games`, `achievements` | reference data, refreshed from code on every start |
+| `game_rooms` | a small audit line per room created |
+| `matches`, `match_players` | every finished game: settings, sentence, bots' names, times; result, score, XP, statistics per player |
+| `game_statistics` | per user and game: played, W/L/D, best score, streaks, bot games and wins, mastery |
+| `bot_skills` | per user (guests too) and game: hidden bot strength, current run, games played |
+| `friend_requests`, `friendships`, `blocks`, `reports` | social |
+| `user_achievements`, `daily_challenge_progress` | progress |
+| `leaderboard_entries` | per period (`W:2026-W52`, `S:2026-Q4`), game (or `all`) and user: points, wins, played |
+| `notifications` | |
+| `wallets`, `coin_ledger`, `inventory`, `stakes` | economy |
+
+Important rules in the database itself: unique lower-case username and email; a unique index on the **normalised display name** (letters and digits only, lower case); a unique `(user, reason, ref)` on the ledger so a reward can never be paid twice; a check that a wallet is never negative; deleting a user removes everything that belongs to them.
+
+Migrations run by themselves on start and can be repeated safely. The third migration renames existing duplicate names before adding the unique index.
+
+## 9. Accounts, names and security
+
+**Passwords:** scrypt, N = 32768, r = 8, p = 1, 32-byte key, 16-byte salt. Unknown users are checked against a dummy hash so timing gives nothing away.
+
+**Sessions:** a random 32-byte token in the cookie `recess_sid` (HttpOnly, SameSite=Lax, Secure in production, 30 days). Only its SHA-256 hash is stored. A new sign-in replaces the old session.
+
+**Names**
+
+- Username: `^[a-zA-Z0-9_]{3,20}$`, unique without regard to case.
+- Display name: 1–24 characters, letters (any script), digits, space, `_ . ' -`, at least one letter or digit.
+- Two display names are the same if they match after Unicode NFKC, removing spaces and `_ . ' -`, and lower-casing. Another member's username also counts as taken.
+- Reserved: every bot's name, and recess, admin, administrator, moderator, mod, system, support, official, bot, deleted.
+- A guest who has not been seen for 2 days loses the claim to a name; they become “Guest xxxxxxxx”.
+- Suggestions are built from what was typed: “Asha 47”, “Captain Asha”, “Asha XI”, “Super Asha”, “Asha Jr”.
+- If two people take the same free name at the same instant, the unique index decides and the loser gets the normal “taken” answer.
+- Names and chat go through a small word filter: names are refused, chat is masked.
+
+**Requests**
+
+- Limits per visitor address: 1000 API calls a minute; sign-in and sign-up 10 a minute (setting `AUTH_RATE_LIMIT`), guests 60.
+- State-changing calls must come from a known origin and use JSON.
+- Strict Content Security Policy, HSTS in production, no framing.
+- Request bodies up to 32 kB. All input is parsed with zod.
+- Logs never contain cookies, authorization headers, passwords or tokens.
+
+**Housekeeping (hourly):** expired sessions and reset tokens, guests unused for 14 days, orphaned stakes.
+
+## 10. Matchmaking
+
+`queue:join`:
+
+1. If a public lobby for the game exists whose host is online, join it.
+2. Otherwise take people already waiting for this game (enough to reach the minimum number of players), skipping anyone blocked in either direction and anyone who has started something else meanwhile.
+3. If enough people are found, a room is made and the game starts at once with default settings.
+4. Otherwise wait. A player waits for one game at a time. After `BOT_OFFER_SECONDS` (12) the server sends `offerBot: true` and **keeps the player in the queue**.
+
+`bot:play` first repeats steps 1–3, so a real person always wins over a bot. Only then does it make a private table with bots and start.
+
+Truth or Dare is never matched with strangers; Quick play goes straight to bots.
+
+## 11. Bots
+
+### 11.1 How they play
+
+A brain is a pure function that receives **only the redacted view of its own seat** and returns what it would like to do and how long it “thinks”:
+
+```ts
+interface Brain {
+  key(view, id): string | null      // changes when there is something new to decide
+  plan(ctx): { action, delay, say? } | null
+  observe?(ctx): void               // remember what was seen (cards, sequences)
+}
+```
+
+After each change the server asks every bot (`consult`), sets one timer for the earliest decision, and applies it through exactly the same `parseAction` and `apply` as a person (`fire`). If a bot fails, the game's own timer carries on. Because a brain never sees the real state, it cannot cheat.
+
+Bots answer at human speed, chat one short line at the start and end of a game, are named after 8 fixed characters (Appendix I), sit at private tables or in lobbies where the host adds them, never play for coins and are never host.
+
+**Table size with one person:** 4 for Would You Rather, Tambola and Chinese Whispers, 3 for Skribbl, 2 for everything else (never below the game's minimum).
+
+The driver keeps one small JSON seat per bot (strength, memory, pending plan). It asks for a new plan only when `key` changes, waits between 50 ms and 180 s, and gives up on a decision after 5 refusals in a row.
+
+### 11.2 Hidden strength
+
+Strength is a number from 0 to 1 per player and game, stored in the database and never sent to a client.
+
+- Start: 0.32. Limits: 0.04 to 0.95.
+- After a game of one person against bots: win `+0.05 + 0.025 × n`, loss `−(0.075 + 0.035 × n)`, draw `−0.01`, where `n` is how many results of the same kind came directly before (at most 3). Losing moves it faster than winning, so nobody stays stuck.
+- With several people at the table, their average is used.
+- Each game adds a random ±0.07, and each bot at the table a further ±0.05 (kept between 0.03 and 0.97).
+- In 18% of games there is a mood swing of ±0.14, but never upwards for a player who has lost two or more in a row.
+
+Common helpers: `think(base)` waits `base × (0.65 … 1.55)` ms; `pickBest(options, strength, spread)` adds bell-shaped noise of size `spread × (1 − strength)` to each option's score and takes the best, so a weak bot makes plausible mistakes rather than random ones.
+
+Inside a brain, strength changes the chance of choosing the best move, search depth, reaction time, aim error, memory, typing speed and vocabulary. Each game's chapter says how.
+
+## 12. Progress
+
+### 12.1 XP and levels
+
+- Play 20, win +30, draw +10, first game of the day +25. Practice alone gives half of the play XP. Games of one person against bots give half.
+- XP needed to reach level L: `50(L−1)² + 100(L−1)`: 0, 150, 400, 750, 1200…
+
+### 12.2 What counts
+
+| | People | One person with bots | Alone (practice) |
+|---|---|---|---|
+| Wins, losses, streaks, leaderboards | yes | no | no |
+| XP | full | half | half of play |
+| Coins | full | half, rounded up | 3 × length factor |
+| Mastery | win 10, draw 6, loss 5 | win 6, other 3 | 5 |
+| Daily challenges | yes | yes | play-type only |
+| Bot counters and hidden strength | no | yes | no |
+
+### 12.3 Mastery
+
+Every game has its own ladder: New kid 0, Regular 30, **Captain 100**, Champion 260, Legend 600 points. Reaching Captain unlocks that game's third gear item, which cannot be bought.
+
+### 12.4 Daily challenges and achievements
+
+Three challenges per UTC day, the same for everyone, drawn from a pool of 18 by a hash of the date. Each pays its XP and 40 coins. There are 22 achievements, each paid once. Both lists are in Appendix D.
+
+### 12.5 Leaderboards
+
+Win 3 points, draw 1. Each result is added to the ISO week and the calendar quarter, for the game and for “all”. Ties: more wins, then username.
+
+## 13. Coins
+
+### 13.1 Earning
+
+| Source | Coins |
+|---|---|
+| Welcome | 100 |
+| Match | (6 for playing, +14 win, +6 draw) × length factor; practice 3 × length factor |
+| Length factor | `0.55 + minutes / 14`, between 0.7 and 2 |
+| Featured game of the day | match coins × 2 |
+| First win of the UTC day | 50 |
+| Daily reward | 20, 30, 40, 50, 60, 80, 150, then again from 20; a missed day starts over |
+| Daily challenge | 40 |
+| Level up | 25 × new level |
+| Achievement | 50–300 |
+
+Matches under 25 s pay nothing. Match coins stop at 600 a day; bonuses and stakes do not count towards that. The featured game is chosen by a hash of the date.
+
+### 13.2 Ledger
+
+Every change is one line in `coin_ledger` with amount, new balance, reason and detail, written in the same transaction as the wallet, with the wallet row locked. Repeatable rewards carry a reference (date, challenge, level, round) that makes a second payment impossible.
+
+### 13.3 Shop and gear
+
+The catalogue is in Appendix D (general items) and Appendix H (gear). A gear item is `emblem|accent colour|pattern`. Prices follow three steps per game: a common item, an epic item, and a mastery item with no price.
+
+- The **emblem** rides on your piece where the game has one: X/O marks, dots boxes, ludo and snake tokens, connect discs, striker, shooter marble, hopscotch stone, race car, arena player, Tambola dauber, matched memory cards, sequence tiles. Elsewhere it sits beside your name.
+- If two players in a game have the same emblem, both fall back to the plain piece so pieces are never confused.
+- The **pattern** dresses a strip above the board and the preview cloths. It never covers the playing area.
+- Other players see the gear you use for the game being played.
+
+### 13.4 Friendly stakes
+
+Private rooms only; host must be registered; amounts 0, 10, 25, 50, 100 per player.
+
+1. The host picks the amount. Everyone's ready mark is cleared: getting ready again means agreeing.
+2. On start, all stakes are taken into escrow in one transaction. If anybody is a guest or cannot pay, nobody pays and the game does not start.
+3. If someone left while that happened, everything is returned.
+4. At the end winners share the pot equally (left-over coins go to the first winners). A draw returns the stakes. Leaving counts as losing.
+5. If the room dies or the server restarts without the room, the stakes are returned and a notification is sent.
+
+Bots never play for coins.
+
+## 14. Recording a match
+
+When `outcome` becomes non-null the room is `finished` immediately and a single database transaction does the rest: match row, player rows, stake settlement, statistics, coins, XP, streaks, challenges, achievements, mastery, leaderboards, notifications, bot strength. Players who left early are still recorded, as losers. The client gets `match:reward` a moment later, and the results panel shows “Adding up your coins…” until then.
+
+---
+
+# Part IV: the games
+
+## 15. How to read the game chapters
+
+Each chapter has the same parts:
+
+- **At a glance:** id, players, category, typical minutes, difficulty, cover colour, flags.
+- **Settings:** the setting's key, its allowed range, its default, and the choices shown in the lobby (label in quotes).
+- **Flow, rules, scoring:** what the server does. `s` is the time setting of that phase.
+- **Player actions:** the exact JSON sent in `game:action`.
+- **Hidden:** what `view` removes.
+- **Idle and leaving:** what `tick` and `removePlayer` do.
+- **Ending:** who wins, the ranking score, the outcome sentence.
+- **Bot:** how its brain decides.
+- **Board:** what is drawn, controls, animation.
+
+Rules that hold for every game and are not repeated:
+
+- Seating order and team split are shuffled by the server, unless players chose teams in the lobby.
+- An action by someone whose turn it is not is refused with “It's not your turn”; after the end with “The game is over”.
+- A move timer of 0 means no timer. Every shown clock is the server's deadline.
+- “Highest score wins; equal top scores are a draw” is called **normal ranking**.
+- If all but one player leave, the last one wins, unless stated.
+- Every board starts with a PlayerStrip and a TurnBanner (section 3.5).
+
+## 16. Paper & Pen and Board games
+
+### 16.1 Tic Tac Toe
+
+`tic-tac-toe` · 2 players · Paper & Pen · 2 min · easy · blue
+*“The back-of-the-notebook classic. Now on bigger boards.”*
+
+**Settings:** `size` 3–7 (3): 3×3 to 7×7. `winLength` 3–7 (3), never more than the size: 3, 4, 5. `turnSeconds` 0–120 (30): off, 15, 30, 60.
+
+**Rules.** A random player is X and starts. Players take turns to mark one empty square. `winLength` or more own marks in an unbroken row, column or diagonal win. A full board without a line is a draw.
+
+**Actions:** `{type:'place', cell}`; cells are numbered row by row from 0. Errors: “That cell is off the board”, “That cell is already taken”.
+**Hidden:** nothing.
+**Idle:** a random empty square is played and marked “(timeout)” in the history. **Leaving:** the other player wins.
+**Ending:** winner 1, loser 0. “Asha wins” / “Draw — the board filled up”.
+**Bot:** on 3×3 it solves the game completely and picks with a spread of 17, so weak bots often miss. Opening move prefers centre, then corners. On larger boards every window of `winLength` through a square is valued: 20000 to complete its own, 4000 to block, otherwise `6^marks`. Pause about 1 s.
+**Board:** a grid of thick ink lines without an outer border, at most 480 px wide. X is blue, O is red, both drawn as two or one hand-made pen strokes. With gear, the emblem on a tinted disc replaces the mark. Your playable squares light up yellow on hover; the last move has a faint tint. The winning squares turn yellow and an ink line is drawn through them in 0.5 s. Below: “3 in a row wins. 5 moves played.” and a fold-out move history in handwriting (“3. X → r2c2”).
+
+### 16.2 Dots and Boxes
+
+`dots-and-boxes` · 2–4 · Paper & Pen · 6 min · medium · green
+*“Join the dots, steal the boxes, never give away the chain.”*
+
+**Settings:** `rows` 1–8 (4) and `cols` 2–8 (4): 3, 4, 5, 6, 8. `turnSeconds` 0–120 (30): off, 15, 30, 60.
+
+**Rules.** `rows × cols` is the number of boxes. On a turn you draw one undrawn line between neighbouring dots. A line that closes the fourth side of one or two boxes claims them and gives you another turn. The game ends when all boxes are claimed.
+
+**State:** `h[r][c]` is the line above box (r,c), r from 0 to rows; `v[r][c]` the line to its left, c from 0 to cols; −1 or the seat that drew it.
+**Actions:** `{type:'line', o:'h'|'v', r, c}`.
+**Idle:** a random free line. **Leaving:** the turn skips them; their boxes stay but they cannot win.
+**Ending:** most boxes, normal ranking. “Ravi wins with 9 boxes” / “Tie at 8 boxes”. Statistic `boxes` (10 or more earns Box Boss).
+**Bot:** closing a box scores 10 + 2 per box; a line that would give a box its third side scores minus the number of boxes a greedy opponent would take from the chain it opens; safe lines score 1. Spread 11, pause 0.8 s.
+**Board:** SVG, 60 units between dots, 18 margin, up to 544 px wide. Ink dots; undrawn lines are faint dashes; the line under your pointer glows yellow (22-unit wide target, focusable, Enter or Space draws). A drawn line takes the seat colour and is drawn in; the latest one is thicker. A claimed box is stamped with a tint and the owner's initial, or their emblem. Hint: “Close a box to claim it and go again.”
+
+### 16.3 SOS
+
+`sos` · 2–4 · Paper & Pen · 5 min · medium · red
+*“Spell S-O-S in any direction. Every one scores — and earns another go.”*
+
+**Settings:** `size` 3–10 (6): 4×4, 5×5, 6×6, 8×8, 10×10. `turnSeconds` 0–120 (30).
+
+**Rules.** Write S or O in any empty square. Each S-O-S you complete in a straight line in any direction (one letter can complete several) scores a point, and scoring gives you another turn. The game ends when the grid is full.
+
+**Actions:** `{type:'place', cell, letter:'S'|'O'}`.
+**Idle:** random letter in a random square. **Leaving:** skipped, cannot win.
+**Ending:** normal ranking, “… wins with 5 SOS” / “Tie at 4 SOS”.
+**Bot:** tries both letters in every empty square: completing gives 4 + 3 per SOS; above strength 0.25 it subtracts 3 × the best SOS it would open for the next player within two squares. Spread 6.
+**Board:** bordered grid, letters in handwriting in the colour of who wrote them. An S/O switch sits beside the turn line; empty squares preview the chosen letter on hover. Each SOS gets a line in the scorer's colour drawn across it (0.4 s), with their emblem at its end.
+
+### 16.4 Paper Football
+
+`paper-football` · 2 · Paper & Pen · 6 min · medium · green
+*“Draw lines, bounce off old ones, sneak the ball into the goal.”*
+
+**Settings:** `width` 6, 8, 10 (8); `height` 8, 10, 12 (10); `goalsToWin` 1–3 (1); `turnSeconds` 0–60 (30).
+
+**Field.** Grid points x from 0 to width, y from 0 to height. The goals are the points y = −1 (top) and y = height + 1 (bottom) with x from `width/2 − 1` to `width/2 + 1`. Seat 0 attacks the top, seat 1 the bottom.
+
+**Rules**
+
+1. The ball starts on the centre point. A move goes to one of the 8 neighbouring points along a line not used yet in this point.
+2. You cannot run along the edge (both ends on the same side line or goal line). A goal point can only be entered from a point between the posts.
+3. If the ball lands on a point that has been used before, on the centre point, or on the edge (the opening of the goal between the posts does not count as edge), you **bounce**: move again with a fresh clock.
+4. Reaching a goal scores for whoever attacks that goal, even if the other player moved it there.
+5. A player with no legal move loses the point (`how: 'stuck'`).
+6. After a goal the field is cleared and the player who conceded starts. First to `goalsToWin` wins.
+
+**Actions:** `{type:'move', dx, dy}` with −1, 0 or 1. Refusal: “You can’t draw that line”. The view adds `legal` and `mouth`.
+**Idle:** a random legal move. **Leaving:** the other wins, “… wins by forfeit”. **Ending:** “Meera wins 2–1”.
+**Bot:** searches chains of bounces (budget 60 + 240 × strength positions). It values a goal 1000, an own goal −1000, being stuck −900, trapping the opponent 900, otherwise closeness to the goal. Above strength 0.55 it also looks at the opponent's best reply. A weak bot sometimes just moves roughly forwards.
+**Board:** SVG, 44 units per step, 30 margin, up to 480 px wide. Faint green pitch with tinted goals in seat colours, a dashed halfway line, small dots. Lines of the current turn are thicker and coloured; older ones ink. Legal points are glowing yellow dots. The ball (a dark disc, or the emblem of the player to move) glides with the *settle* spring. Text tells you which goal you attack. Keys Q W E / A D / Z X C move in the eight directions.
+
+### 16.5 Connect 4
+
+`connect-four` · 2 · Board · 4 min · easy · yellow
+*“Drop, block, connect. Four in a row wins.”*
+
+**Settings:** `size` classic 7×6, large 8×7, huge 9×7 (classic); `turnSeconds` 0–60 (20): off, 10, 20, 30.
+**Rules.** Drop a disc in a column that is not full; it falls to the lowest free cell. Four or more in a row in any direction win. A full board is a draw.
+**Actions:** `{type:'drop', col}`. “That column is full”.
+**Idle:** a random open column, and the board says so. **Leaving:** the other wins. **Ending:** “Asha connected four in 9 moves” / “The board filled up — a draw”.
+**Bot:** negamax with alpha-beta, depth `1 + round(4 × strength)`, columns searched from the centre. Lines of three count 12 (opponent −13), two count 3 (−3), centre discs 2. Scores limited to ±120, spread 90.
+**Board:** SVG, 64 units per cell, blue panel with real holes (an SVG mask); discs are behind it. Red moves first, yellow second. A half-transparent disc floats above the column under your pointer. A new disc falls faster the further it drops (0.22 s + 0.055 s per row) and bounces once. Winning discs get white rings one after another. Gear emblems sit on the discs. Keys: 1–9, or ← → and Enter, Space or ↓.
+
+### 16.6 Snake and Ladder
+
+`snake-and-ladder` · 2–6 · Board · 8 min · easy · green
+*“So close to 100. Then the snake.”*
+
+**Settings:** `board` classic or random (classic); `exactFinish` (on); `sixRollsAgain` (on); `turnSeconds` 0–60 (15): off, 10, 15, 30.
+
+**Classic board** — ladders: 1→38, 4→14, 9→31, 21→42, 28→84, 36→44, 51→67, 71→91, 80→100; snakes: 16→6, 47→26, 49→11, 56→53, 62→19, 64→60, 87→24, 93→73, 95→75, 98→78.
+**Random board:** 8 ladders (from 2–80, up 10–40 but at most to 99) and 9 snakes (from 20–99, down 10–45 but at least to 2). No square is used twice and squares 1 and 100 stay free.
+
+**Rules.** Pawns start off the board (0). The server rolls 1–6. Past 100 with exact finish you bounce back (98 + 5 → 97); without it you stop on 100. Then a ladder or snake on that square moves you. A six rolls again. The third six in a row is void: the pawn does not move and the turn ends. First on 100 wins.
+
+**Actions:** `{type:'roll'}`. **Idle:** the server rolls, marked “(auto)”. **Leaving:** the pawn disappears; the last player wins.
+**Ending:** ranking score is the square; “Ravi reached 100”.
+**Bot:** nothing to decide; rolls after about 1.5 s.
+**Board:** SVG 500×500, square 1 at the bottom left, rows snake upwards, light chequering, numbers in the corner. Ladders are green with rungs, snakes are red curves with a dotted back and eyes. Pawns count out every square with a tap sound, then climb or slide in one glide. Up to 6 pawns share a square with small offsets. A large tumbling die in the roller's skin and a **Roll the die** button sit beside the board (above it on phones). One line tells the last move: “Asha rolled 4 — 24 → 28 · up a ladder to 84!”
+
+### 16.7 Ludo
+
+`ludo` · 2–4 · Board · 20 min · medium · red
+*“Roll a six to get out. Cut everyone.”*
+
+**Settings:** `turnSeconds` 0–60 (20): off, 15, 20, 30.
+
+**Model.** 52 shared squares. Start squares: red 0, green 13, yellow 26, blue 39. A token's progress `p` is −1 in the yard, 0–50 on the track (absolute square = (start + p) mod 52), 51–55 in the home column, 56 home. Safe squares: 0, 8, 13, 21, 26, 34, 39, 47. Colours: two players red and yellow, three red, green, yellow, four all.
+
+**Rules**
+
+1. A 6 brings a token out to its start square. Home needs the exact number.
+2. Landing on exactly one opposing token of a colour on a square that is not safe cuts it back to the yard. Two tokens of one colour on a square are a block and cannot be cut; they do not stop others from passing.
+3. A 6, a cut, or a token reaching home gives another roll. The third six in a row ends the turn before moving.
+4. With no legal move the turn passes (a 6 still rolls again). With exactly one legal move it is played for you.
+5. The first player with four tokens home wins and the game ends.
+
+**Actions:** `{type:'roll'}`, `{type:'move', token: 0–3}`.
+**Idle:** rolls, or moves the most advanced legal token. **Leaving:** their tokens go back to the yard and stay there.
+**Ending:** score is tokens home; “Kabir got all four tokens home”.
+**Bot:** each legal move scores: cut 50, home 40, leaving the yard 28, entering the home column 22, less danger 14 per enemy that could hit, safe square 8, progress 0.15 per step. Spread 55.
+**Board:** SVG on a 15×15 grid with 40-unit cells: four coloured yards, coloured start squares and home columns, ★ on the other safe squares, four triangles in the middle. Tokens are discs in the player's colour with a white dot or the gear emblem; tokens that share a square fan out by 7 units. Movable tokens pulse with a yellow ring and can be tapped or focused. Tokens walk square by square; a cut token slides straight home to its yard. The die sits on a tile in the colour of the player to move; the button says “Roll”, “Tap a glowing token” or “… to play”. A red line announces a cut.
+
+### 16.8 Memory Cards
+
+`memory-cards` · 2–6 · Board · 6 min · easy · blue
+*“Flip two. Remember everything.”*
+
+**Settings:** `pairs` 8, 12, 18 (12); `turnSeconds` 0–60 (20).
+**Rules.** Flip two cards. A match is yours, scores 1, and you go again. Otherwise everyone sees both cards for 1.4 s (`peek`), they turn back and the next player goes. All pairs found ends the game.
+**Actions:** `{type:'flip', index}`. **Hidden:** the face of every card that is not face up or matched is sent as null.
+**Idle:** the server flips random cards to complete the turn. **Leaving:** skipped.
+**Ending:** normal ranking, “Asha found 7 pairs”.
+**Bot:** remembers a card it has seen with probability 0.3 + 0.65 × strength, holds about 3 + 14 × strength cards, and forgets one now and then beyond that. It plays a known pair if it has one, else an unseen card.
+**Board:** 4 columns for 8 pairs, else 6. Cards are 3:4 with a real 3-D flip (0.42 s). Backs are blue with “?” or the card back you bought (only you see yours). Matched cards fade and carry the owner's emblem or colour dot.
+
+### 16.9 Tambola
+
+`tambola` · 2–20 · Board · 10 min · easy · red
+*“Early five, full house, jaldi five!”*
+
+**Settings:** `callSeconds` 2–15 (5): 3, 5, 8, 12; `ticketsPerPlayer` 1–3 (1).
+
+**Ticket.** 3 rows × 9 columns, 15 numbers, exactly 5 per row, 1–3 per column, ascending down a column. Column ranges: 1–9, 10–19, … 70–79, 80–90.
+**Flow.** The first number comes after 3 s, then one every `callSeconds` from a shuffled bag of 1–90. Marking your ticket is only for you; the server does not need it.
+**Prizes:** Early Five 10 (any five called), Top Line 15, Middle Line 15, Bottom Line 15, Full House 40. Each goes to the first valid claim. A false claim is a strike; after three strikes you cannot claim. Full House, or an empty bag, ends the game.
+**Actions:** `{type:'claim', prize:'early-five'|'top-line'|'middle-line'|'bottom-line'|'full-house', ticket}`.
+**Hidden:** other tickets and the bag (only how many are left).
+**Ending:** normal ranking by points; “Meera called Full House”.
+**Bot:** watches its ticket and claims after about 1.2–10 s; weaker bots are slower, so you can be first.
+**Board:** a huge yellow ball with the latest number that spins in, the previous five numbers, a 90-number reference grid, switches “Auto-mark my ticket” and “Read numbers aloud” (the browser's speech), your ticket as a table where tapping a number stamps a red dab with your emblem, and one claim button per prize (“Top Line · 15”, struck through once won). Below: who won what, and the last four claims with “valid!” or “bogus!”. On phones the order is number, ticket, switches, reference grid.
+
+### 16.10 Carrom
+
+`carrom` · 2 or 4 (three are refused) · Board · 15 min · hard · orange
+*“Pocket the queen — and cover it.”*
+
+**Settings:** `turnSeconds` 10–60 (30): 15, 30, 45.
+
+**Table** (units, 1000 × 1000): coins radius 17, mass 1; striker radius 24, mass 2.2, top speed 2600; pockets radius 38 centred 45 from each corner; friction 520 units/s², rail bounce 0.72, disc bounce 0.9. Baselines: bottom (230,830)–(770,830), top y = 170, left x = 170, right x = 830. Queen in the centre; 6 coins alternate white and black in a ring of radius 35; 12 coins in pairs in a ring of radius 70. Nine white, nine black.
+**Seats.** Two players: seat 0 white at the bottom, seat 1 black at the top. Four: seats 0 and 1 white (opposite each other), 2 and 3 black; order 0, 2, 1, 3.
+
+**Rules**
+
+1. Choose a place on your baseline, an angle and a power. The striker may not touch a coin.
+2. The server simulates the shot to rest (physics in Appendix A).
+3. Pocketing your own coin lets you shoot again. Opponent's coins count for them.
+4. Pocketing the queen lets you shoot again; you must **cover** her by pocketing your own coin in the same or your next shot, or she returns to the centre.
+5. Pocketing the striker is a foul: coins of your own from that shot come back, plus one more, the queen returns if she is yours to cover, and the turn ends.
+6. A side cannot finish while the queen is uncovered: its ninth coin comes back, and if it was your shot the turn ends.
+7. First side with all nine coins, queen covered, wins. Points: 9 minus the loser's pocketed coins, +3 if the winner covered the queen.
+
+Returned coins go to the free place nearest the centre.
+**Actions:** `{type:'strike', pos: 0–1, angle, power: 0.05–1}`.
+**Idle:** a gentle automatic shot at the centre. After three full rounds of only automatic shots the table is abandoned as a draw (“Nobody was taking shots — game abandoned”). **Leaving:** the other side wins.
+**Bot:** ghost-ball aiming over 13 striker places, all its coins and four pockets, scored by cut angle, distance and clear paths; tries up to 5 × strength of the best in the simulator; aim error up to 0.055 rad and power error up to 25% for the weakest.
+**Board:** a wooden frame and board, rotated so your baseline is at the bottom. **Pull back** from the striker like a slingshot and let go: a dashed line shows the direction, a red line the pull. Sliders for striker place, direction and power plus a Shoot button do the same; ← → slide the striker. The shot is replayed from the server's frames at 60 fps. Text: “Cover the queen!”, “pocketed 2”, “Foul: Striker pocketed”, “plays again”. Your emblem rides on the striker.
+
+## 17. Word games
+
+### 17.1 Name Place Animal Thing
+
+`name-place-animal-thing` · 2–10 · Word Games · 6 min · medium · red
+*“One letter. Four boxes. Sixty seconds. Pens down when someone shouts STOP!”*
+
+**Settings:** `rounds` 1–10 (3): 1, 3, 5, 7. `categories` 2–8 names (Name, Place, Animal, Thing); suggestions Food, Movie, Brand, Colour, Profession, Sport, Song, Fruit, Country, Celebrity, or your own up to 20 characters. `roundSeconds` 20–180 (60): 45, 60, 90, 120. `reviewSeconds` 10–120 (40). `stopEnabled` (on). `includeHardLetters` (off): letters come from A–Z without Q, V, X, Y, Z, never repeating within a game.
+
+**Flow**
+
+1. **answering** (`roundSeconds`): everyone fills one box per category and locks in once. The first player to lock a full valid sheet shouts STOP: everyone else has at most 10 s.
+2. **review** (`reviewSeconds`): all answers are shown. You may challenge others' answers. The host may force an answer valid or invalid. Ends early when all press “Looks good”.
+3. **results** (6 s): points. Then the next letter.
+
+**An answer is automatically valid** if, after removing a leading the/a/an, it has at least 2 characters, contains a letter and starts with the round's letter. It is struck when **more than half of the other players** challenge it. The host's ruling beats both.
+**Scoring per box:** valid and unique 10, valid and shared (same after normalising) 5, else 0.
+**Actions:** `{type:'submit', answers:[…]}`, `{type:'challenge', player, cat, on}`, `{type:'referee', player, cat, verdict:'valid'|'invalid'|'clear'}`, `{type:'done-review'}`.
+**Hidden:** while answering you see only your own answers and who has locked in.
+**Idle:** boxes of people who did not lock in count as blank. **Leaving:** the round goes on without them; under two players the game ends.
+**Ending:** normal ranking by total. Statistic `uniques`.
+**Bot:** knows real answers for common categories (Appendix G); fills each box with probability 0.62 + 0.36 × strength (less when rushed) and hands in after 42–92% of the time. It challenges only repeated answers and obvious keyboard mashing (no vowel, triple letters, six consonants in a row).
+**Board:** the letter on a dark tile that flips in, round counter and clock. The sheet looks like notebook lines with a red margin and handwriting inputs; each box shows ✓ or ✗ as you type, and drafts survive a refresh. The button reads “Lock in answers” or, when full, “Lock in and shout STOP!”. A red banner says who shouted. Review is a table of players × categories with point stamps (10 green, 5 yellow, 0 grey), “shared”, challenge counts and buttons, and the host's auto/valid/invalid menu.
+
+### 17.2 Word Chain
+
+`word-chain` · 2–8 · Word Games · 5 min · medium · yellow
+*“Apple → Elephant → Tiger → … think fast before the bell rings.”*
+
+**Settings:** `difficulty`: easy 3+ letters, 25 s, never under 10 s; medium 4+, 18 s, 8 s; hard 5+, 12 s, 6 s (medium). `lives` 1–3 (2).
+**Rules.** Starting letter from ABCDEFGHILMNOPRSTW. Your word must start with the current letter, be long enough, contain only a–z, not have been played, and be in the English dictionary. Its last letter is the next start. Points: one per letter. Each full round of the table shortens the clock by 1 s down to the floor. Running out of time costs a life; at zero you are out. The last player standing wins, whatever the points.
+**Actions:** `{type:'word', word}`. Refusals name the reason, for example “tiger” has already been played.
+**Ending:** “Ravi is the last one standing”. Statistics `words`, `longest`.
+**Bot:** plays everyday words; it goes blank (and loses a life) with probability `0.2 × (1 − strength)` plus a part that grows with the length of the chain. Answers in about 2–7 s.
+**Board:** hearts beside each name, a sideways chain of pills linked by strokes with the last letter highlighted, a big letter tile that flips to the new letter, and an input that already contains the letter and has the focus on your turn. Losses are announced in red.
+
+### 17.3 Hangman
+
+`hangman` · 2–8 · Word Games · 6 min · easy · orange
+*“Guess the word before the drawing is finished.”*
+
+**Settings:** `mode` “Players take turns” (setter) or “Random words” (server) (setter). `category` mixed, animals, countries, food, school, sports (mixed). `difficulty` lives: easy 8, medium 6, hard 5 (medium). `rounds` 1–10 (3) for random words; in setter mode everyone sets once. `turnSeconds` 0–60 (20).
+
+**Flow.** *setting* 40 s (setter mode): type a word or phrase (letters and spaces, 3+ letters, at most 3 words, 30 characters) with an optional hint, or take a random one. *guessing*: guessers take turns; one letter or one attempt at the whole word. *reveal* 4.5 s.
+**Scoring:** a found letter scores 1 per place it appears; finding the last letter +3; solving 3 + 2 × number of different letters still hidden. Every miss, wrong solve or timeout costs a shared life and gives the setter 1. If the group is hanged the setter gets 5 more.
+**Actions:** `{type:'set', word, hint?}`, `{type:'random'}`, `{type:'letter', letter}`, `{type:'solve', word}`.
+**Hidden:** the word is masked with `_` for everyone but the setter until the reveal.
+**Leaving:** if the setter leaves, the round ends.
+**Bot:** as setter takes a random word. As guesser it uses letter frequency, and more often with strength the letter that fits most words of the category; it solves when one word is left.
+**Board:** a gallows of ten strokes drawn like a pen, spread over the number of lives, over a faint dashed guide so the page is never empty; it shakes on a miss. The word is in large spaced handwriting, letters stamp in. 26 letter keys (green when right, struck through when wrong), a solve box, and typing on a keyboard works too. Category shown as “Hint: …”.
+
+### 17.4 Type Racer
+
+`type-racer` · 2–10 · Word Games · 2 min · medium · blue
+*“Same passage, everybody racing. Fingers on the keys.”*
+
+**Settings:** `maxSeconds` 60–300 (150): 60, 150, 300. The engine also accepts `custom` text (8+ words), not shown in the lobby.
+**Flow.** 3.5 s of start lights, then the race on one passage (Appendix E) until everyone finishes or time is up.
+**Rules.** Each word must match exactly, with capitals and punctuation, in order. The server timestamps each word: `WPM = (characters / 5) / minutes`, a character for each space included. More than 260 WPM after the third word is refused.
+**Actions:** `{type:'word', index, word}`.
+**Ending:** finishing order decides; those who did not finish rank by words typed. Shown score is WPM. “Asha won at 62 WPM”.
+**Bot:** types at 24 + 64 × strength WPM with ±25% rhythm and small stumbles.
+**Board:** three red lights going green with “GO!”; a dark track with a lane per player, a chequered finish line and cars that spring forward with each word (your gear emblem, or one of ten vehicles; yours glows). The passage below colours finished words green, highlights the current one and marks wrong letters red. A large live WPM number. Pasting is disabled. The box opens on the device's own timer so a slow message cannot hold it shut, and falls back to the server's position after 4 s without confirmation.
+
+### 17.5 Typing Test
+
+`typing-test` · 1–10 · Word Games · 1 min · easy · green
+*“How fast are you really? 30 seconds to find out.”*
+
+**Settings:** `seconds` 15, 30, 60, 120 (30).
+**Rules.** 3 s countdown, then 240 random common words, the same for everyone. Space submits a word; a wrong word is marked and you move on. WPM counts only correct words (letters + 1); accuracy = correct / typed.
+**Actions:** `{type:'word', text}`.
+**Ending:** highest WPM, then accuracy. Alone it is a practice run: “58 WPM at 97% accuracy”.
+**Bot:** speed as above, 2–7% wrong words.
+**Board:** a huge countdown, live WPM and accuracy, three lines of words that scroll as you go, a blue caret bar sliding under the current word, green and struck-through red words, and result cards for everybody.
+
+### 17.6 Wordle Race
+
+`wordle-race` · 1–10 · Word Games · 6 min · medium · green
+*“Same secret word. Six guesses. Who cracks it first?”*
+
+**Settings:** `rounds` 1–7 (3): 1, 3, 5, 7. `roundSeconds` 60–300 (150): 90, 150, 240.
+**Rules.** Everyone hunts the same five-letter word at the same time, six guesses each. Guesses must be real words. Green: right place; yellow: elsewhere in the word (each letter counted only as often as it occurs); grey: not in it. A round ends when all have solved it or used six guesses, or at time. 6 s reveal.
+**Scoring when solved:** 100 + 20 × guesses left + up to 50 for time left + 25 for the first solver.
+**Actions:** `{type:'guess', word}`.
+**Hidden:** the word, and the letters of your opponents; you see only their colours until the reveal.
+**Ending:** normal ranking; alone it is practice. Statistic `bestGuesses`.
+**Bot:** strong bots respect every clue, weak ones often only the greens; 6–20 s per guess.
+**Board:** 6 × 5 tiles that flip one after another, a shake for a refused word, a coloured on-screen keyboard that fits a 390 px phone, and small colour-only boards of the others that fill with letters at the reveal.
+
+## 18. Party games
+
+### 18.1 Rock Paper Scissors
+
+`rock-paper-scissors` · 2–8 · Party · 2 min · easy · purple
+*“Best of 3, 5 or 7 — or a full knockout tournament for the whole class.”*
+
+**Settings:** `bestOf` 3, 5, 7 (3); `pickSeconds` 3–30 (10): 5, 10, 20.
+**Rules.** Both choose in secret; the throw is resolved when both are in. Draws are thrown again. First to `ceil(bestOf / 2)` wins the match. Three or more players: a knockout bracket in random order; matches of a round run side by side, an odd player gets a bye, winners meet in bracket order.
+**Actions:** `{type:'throw', hand:'rock'|'paper'|'scissors'}`. **Hidden:** throws until both are in; you see that somebody has thrown.
+**Idle:** a random hand. **Leaving:** the opponent takes the match.
+**Ending:** score = the last round won. “Asha wins 2–1” / “Asha wins the tournament”.
+**Bot:** predicts your next hand from what you threw after the same hand before and counters it with probability 0.7 × strength, else random.
+**Board:** names with scores, win pips, three large hand buttons. Both fists pump three times (0.78 s) and open together, then “You win”, “They win” or “Draw”. The bracket is shown sideways with losers struck through.
+
+### 18.2 Dumb Charades
+
+`dumb-charades` · 2–12 · Party · 10 min · medium · purple · teams
+*“No talking. Act it out — on camera or with the emoji clue board.”*
+
+**Settings:** `pack` mixed, Bollywood movies, Hollywood movies, Animals, Everyday actions, Things (mixed). `mode` Auto, Teams (4+), Everyone guesses (auto = teams from 4 players). `turnsPerPlayer` 1–3 (1). `turnSeconds` 30–180 (75): 45, 75, 120. `skipsPerTurn` 0–3 (1).
+**Flow for each actor:** *ready* up to 15 s (the prompt is shown to the actor, who taps Start), *acting* for `turnSeconds`, *reveal* 4.5 s. In team mode actors alternate between teams.
+**Acting** happens on a video call, in the same room, or with the **clue board**: up to 8 tokens per clue from a fixed list of emoji and gestures (no letters possible), up to 40 clues.
+**Guessing:** teams: only the actor's teammates; otherwise everyone but the actor. Correct if equal after normalising, ignoring spaces and a leading the/a/an. At most one guess per 0.8 s. Guessers see how many words and letters the prompt has.
+**Scoring:** teams: +2, or +3 if solved in the first half of the clock; the solver gets 2 personal points, the actor 1 when quick. Solo: the solver gets 2 + round(8 × share of time left), the actor 3.
+**Actions:** `start`, `guess {text}`, `clue {tokens}`, `skip`, `give-up`.
+**Hidden:** the prompt, from everyone but the actor.
+**Ending:** team points, or normal ranking. “Team Chalk wins 7–4”.
+**Bot:** as actor sends the category and word count, then clue emoji for the prompt one at a time about every 5 s. As guesser it waits for clues (or 18 s), then tries prompts with the same shape, best matches first.
+**Board:** team cards or player strip, the prompt card (the prompt for the actor, blanks for guessers), clue bubbles that stamp in, the clue builder with gesture chips and an emoji grid, a guess box and a running list of guesses with wrong ones struck through, and previous turns in a fold-out.
+
+### 18.3 Would You Rather
+
+`would-you-rather` · 2–20 · Party · 5 min · easy · yellow
+*“Impossible choices, instant debates.”*
+
+**Settings:** `pack` mixed, Classic, School days, Food fights, Superpowers, or “Only mine” (needs 3+ own questions). `rounds` 3–15 (6): 3, 6, 10, 15. `voteSeconds` 10–90 (25): 15, 25, 45. `custom` up to 20 lines “option A | option B”.
+**Rules.** Everyone secretly picks one option **and** predicts what most people will pick. Voting ends when all have voted or at time; 6 s reveal. A right prediction scores 1; a split vote scores nobody. With exactly two players you predict the other person's choice instead.
+**Actions:** `{type:'vote', choice:'a'|'b', predict:'a'|'b'}`. **Hidden:** others' votes; you see how many voted.
+**Ending:** normal ranking, “Meera read the room best (5)” / “Mind-readers tied on 4”.
+**Bot:** random choice; predicts its own choice 62% of the time.
+**Board:** two big cards, blue and red, then “Which will most people pick?” with “The blue one” / “The red one” and “Lock in my answer”. The reveal fills each card with its percentage and names; the majority gets a yellow ring.
+
+### 18.4 20 Questions
+
+`twenty-questions` · 2–8 · Party · 10 min · medium · blue
+*“Yes or no only. Twenty tries.”*
+
+**Settings:** `questions` 10–30 (20); `turnSeconds` 15–120 (45): 30, 45, 60, 90.
+**Flow.** Everyone is the answerer once. *secret* 45 s: choose animal, thing, place or person and type it, or “Pick one for me”. *asking*: guessers in turn ask a yes/no question or make a guess; each uses one of the questions. *answering*: Yes, No, Sometimes, Don’t know; for a guess Correct or Wrong. An exact guess is accepted by itself. *reveal* 5 s.
+**Scoring:** the solver gets 5 + questions left; the answerer then gets floor(used / 4). If nobody solves it, the answerer gets 10.
+**Actions:** `secret {secret, kind}`, `random`, `ask {text}`, `guess {text}`, `answer {answer}`.
+**Hidden:** the secret, from everyone but the answerer; the kind is public.
+**Idle:** random secret; a missed question is used up; a missed answer counts as “Don’t know” or “Wrong”. **Leaving:** if the answerer leaves, the round ends.
+**Bot:** has a small table of facts about every built-in secret (Appendix G). As answerer it matches typed questions to those facts, understands negations, and says “Don’t know” honestly. As asker it picks the question that splits the remaining candidates best.
+**Board:** the list of questions with coloured answer stamps, questions left as a pill that turns red at 5, answer buttons for the answerer, “Ask yes/no” and “Make a guess” tabs, and tappable question ideas (six, headed “Bots understand these best:”, when a bot answers).
+
+### 18.5 Chinese Whispers
+
+`chinese-whispers` · 3–12 · Party · 8 min · easy · purple
+*“Pass it on — and watch the message mutate.”*
+
+**Settings:** `peekSeconds` 3–15 (6): 4, 6, 10; `writeSeconds` 15–90 (40): 20, 40, 60; `voteSeconds` 15–90 (40).
+**Flow.** With N players there are N chains so nobody waits. Step 0: everyone writes an opening line (140 characters). Step k: the player at seat i gets chain (i − k) mod N, sees **only its latest line** for `peekSeconds`, then writes it from memory. After N steps all chains are revealed and everyone votes for the funniest line, not their own.
+**Actions:** `write {text}`, `vote {chain, step}`. Text with blocked words is refused.
+**Hidden:** all chains until the reveal; the incoming line only during the peek.
+**Idle:** the previous line is passed on unchanged (or a silly starter from the list), marked “(ran out of time)”.
+**Ending:** one point per vote, normal ranking, “Ravi wrote the funniest line”.
+**Bot:** mishears some words from a table of funny swaps, drops a word or adds one; it votes for a line that changed.
+**Board:** the whisper appears on a yellow card in large handwriting and is gone when writing opens; a handwriting text area with a counter; the reveal shows each chain as a list with authors, votes and a ★ button.
+
+### 18.6 Truth or Dare
+
+`truth-or-dare` · 2–12 · Party · 15 min · easy · red · **private rooms only**
+*“Spin the bottle. Moderated prompts, private rooms only.”*
+
+**Settings:** `pack` “Mild (friends)” or “Bold (close friends)” (mild). `turnsEach` 1–5 (2). `skipsEach` 0–5 (2). `performSeconds` 30–180 (90): 60, 90, 120. `customTruths`, `customDares` up to 30 each, 5–140 characters, checked by the word filter.
+**Flow.** The bottle picks at random among those with the fewest turns, not the same person twice in a row when there is a choice. *choose* 20 s, *perform*, *judge* 12 s.
+**Scoring:** truth 1, dare 2, if at most half of the votes are thumbs down. Skips and timeouts score nothing. Prompts do not repeat until all are used.
+**Actions:** `choose {kind}`, `done`, `skip`, `judge {ok}`.
+**Ending:** normal ranking, “Asha was the bravest (4 points)”.
+**Bot:** chooses truth 70% of the time, writes a playful answer in chat, always votes yes.
+**Board:** two big tilting buttons Truth (blue) and Dare (red), the prompt on a card that flips in, “I did it” and “Skip (2 left)”, 👍 / 👎 for the others, and a permanent line that nobody has to do anything they are not comfortable with.
+
+### 18.7 Antakshari
+
+`antakshari` · 2–12 · Party · 15 min · medium · orange · teams
+*“Sing from the last letter. Team vs team.”*
+
+**Settings:** `turnsPerTeam` 3–15 (6): 3, 6, 10, 15; `turnSeconds` 15–90 (40): 20, 40, 60.
+**Rules.** The first letter is a common one. Any player of the team on turn sings aloud and types the line; it must start with the letter and not have been accepted before. The other team judges for up to 15 s; it counts unless more than half of the votes reject it. Accepted: 10 points, and the next letter is the last letter of the line (Q, X, Z become M). Rejected or out of time: no points, same letter, other team.
+**Actions:** `sing {line}` (3–120 characters), `judge {ok}`.
+**Ending:** more points wins, “Team Sur wins 40–30”.
+**Bot:** sings titles from a built-in list, sometimes finds none; as judge rejects only obvious nonsense.
+**Board:** two team cards (the singing team highlighted), a big letter tile that swings in, the pending line in handwriting with “Real song, counts” / “Not a song”, and the list of songs so far with rejected ones struck through. Only titles or first lines typed by players are shown; the app contains no lyrics.
+
+### 18.8 Skribbl
+
+`guess-the-drawing` · 2–12 · Party · 10 min · easy · blue
+*“Draw it, guess it, race the clock.”*
+
+**Settings:** `rounds` 1–5 (2). `drawSeconds` 30–180 (80): 45, 80, 120, 180. `difficulty` easy, medium, hard, mixed (mixed; decided for each turn). `wordChoices` 1–5 (3). `hints` 0–4 (2). `customWords` up to 300. `customOnly` (needs 5+).
+**Flow.** Everyone draws once per round. *pick* 15 s among the word choices (with own words in the list, one of them is always offered), *draw*, *reveal* 5 s. A turn ends early when all have guessed.
+**Canvas.** 1000 × 1000. Nine colours: `#1e2b5c #e04a4f #2e9a68 #4f7cff #f2894a #8c6cf0 #f5c842 #7d5a3c #ffffff` (white is the eraser). Pen sizes 4, 10, 22. Strokes arrive in batches of up to 48 points, at most 3000 points per turn; a bucket fill costs 20.
+**Hints:** with h hints, one hidden letter is revealed at each of the times `total × i / (h + 1)`; never the last hidden letter.
+**Guessing:** equal after normalising and removing spaces. One letter off is “close” (shown in orange, “so close!” to you). One guess per 0.7 s.
+**Scoring:** guesser 50 + round(100 × share of time left); drawer 25 per correct guesser and 5 per like (taken back if the like is).
+**Actions:** `pick {word}`, `stroke {id, colour, width, points}`, `fill {id, colour, point}`, `undo`, `clear`, `guess {text}`, `rate {like}`.
+**Hidden:** the word from those who have not solved it; the text of correct guesses until you have solved it.
+**Leaving:** if the drawer leaves, the turn ends.
+**Ending:** normal ranking by points.
+**Bot:** is offered only words it can draw (Appendix J) and draws them stroke by stroke with a slight wobble. As guesser it cannot see: it uses the blanks and hint letters and only starts after three strokes.
+**Board:** a square white canvas, instant local drawing with batches sent every 110 ms, incremental painting so fills are not repeated; tools pen/bucket, nine colours, three sizes, Undo, Clear, ink left in %; blanks for letters above; 👍 👎; a guess list and box. The word stamps in for those who know it.
+
+### 18.9 Sequence Memory
+
+`sequence-memory` · 1–10 · Party · 4 min · medium · purple
+*“Watch the lights. Repeat them. One more every round.”*
+
+**Settings:** `grid` 3 or 4 (3); `lives` 1–3 (2); `speed` relaxed 750 ms, normal 560 ms, fast 400 ms per tile (normal).
+**Flow.** Level 1 has 3 tiles; each level adds one, up to level 40. *show* (0.8 s lead-in at first, 0.5 s later, then 600 ms + n × speed), *input* (4 s + 1.1 s per tile), *result* 1.4 s. All players see the same sequence at the same time.
+**Rules.** A wrong tap or running out of time ends the level for you and costs a life; at zero you are out. The game ends when one or no player is left (alone: when you are out).
+**Actions:** `{type:'tap', tile}`. **Hidden:** the sequence is sent only while it is shown.
+**Ending:** highest level completed, then lives. “Kabir remembered 9 tiles in a row”; alone “Reached level 7”.
+**Bot:** remembers well up to 4.5 + 9 × strength tiles, then slips more with every tile.
+**Board:** coloured tiles that light up with a glow and a tap sound, in time with the server's clock. A mistake shakes the whole grid with a red ring. Lives as hearts, progress “4/7” beside each name. Your emblem flashes on lit tiles.
+
+## 19. Playground games
+
+### 19.1 Hand Cricket
+
+`hand-cricket` · 2–6 · Playground · 5 min · easy · orange · teams
+*“Odd or even? Throw your fingers, chase the target, don’t match the bowler.”*
+
+**Settings:** `overs` 0–10 (2; 0 = unlimited): 1, 2, 3, 5, Unlimited. `wicketsPerPlayer` 1–3 (1). `pickSeconds` 3–30 (10): 5, 10, 15.
+
+**Flow**
+
+1. *toss-call:* a random captain (first player of a team) calls odd or even.
+2. *toss-throw:* both captains throw 0–6 in secret; the sum decides.
+3. *toss-choice:* the winner bats or bowls first.
+4. *play:* for each ball, batter and bowler throw 0–6 at the same time. **Same number: out. Otherwise the batter scores their number.**
+5. *break* 3.5 s, then the second innings with target = first score + 1.
+
+**Details.** A batter who has lost all wickets is replaced by the next teammate. The bowler changes every 6 balls. An innings ends when all wickets are gone, the overs are bowled, or the target is reached. A 0 by both is also out.
+**Actions:** `{type:'call', call}`, `{type:'throw', n}`, `{type:'choose', choice}`.
+**Hidden:** a throw is not sent to anybody until both are in; your own is confirmed to you.
+**Idle:** missing calls, throws and choices are random. **Leaving:** the team plays on; an empty team loses.
+**Ending:** “Asha won by 2 wickets”, “Team Ravi won by 9 runs”, “Match tied on 14”. Score = own runs. Statistics runs, wickets, sixes, ducks.
+**Bot:** predicts from what you threw after the same number before. Batting, it avoids the number it expects with probability 0.8 × strength and likes 4, 5 and 6; bowling, it throws the expected number with probability 0.6 × strength.
+**Board:** two score cards in cricket form (“23/1 (1.4 ov)”), the batting side outlined with a “Batting” tag; “need 7 runs from 5 balls”; who is on strike and who bowls; seven buttons with finger emoji and numbers (keys 0–6). Both hands pump as fists and open together, then “OUT!”, “SIX!”, “FOUR!”, “Dot” or “+2” lands with weight. The last 12 balls are shown as circles, W for a wicket.
+
+### 19.2 Goli
+
+`goli` · 2–6 · Playground · 8 min · medium · blue
+*“Marbles, aim and bragging rights.”*
+
+**Settings:** `marbles` 9, 13, 17 (13); `shotsEach` 5–30 (12): 8, 12, 20; `turnSeconds` 10–60 (25): 15, 25, 40.
+**Ground** (1000 × 1000): ring centre (500, 500), radius 320. Marbles radius 12 in a cross with 36 between centres. Shooter radius 15, mass 1.5, top speed 1700. Friction 360, soft walls 0.45, disc bounce 0.92.
+**Rules**
+
+1. Shoot from any point on the edge of the ring that does not touch a marble.
+2. Every marble that comes to rest completely outside the ring is yours.
+3. After a capture you shoot again, **at most two shots in a row**; the very first shot of the game is always a single one. If your shooter stopped inside the ring clear of other marbles, you shoot from there, otherwise from the edge.
+4. The game ends when the ring is empty or everybody has used their shots.
+
+**Actions:** `{type:'shoot', from, angle, power}` (`from` is the angle round the ring).
+**Idle:** a weak automatic shot from a free place. **Leaving:** skipped; under two players the game ends.
+**Ending:** normal ranking, “Asha won 6 marbles”.
+**Bot:** makes 14 candidate shots that push a marble to its nearest edge, tests up to 1 + 5 × strength in the simulator, adds aim error up to 0.06 rad.
+**Board:** a sandy ground with a dashed ring, glassy coloured marbles, slingshot aiming as in Carrom, a slider for the place on the ring, direction and power sliders, shot replay. Tells how many marbles and shots are left.
+
+### 19.3 Stapoo
+
+`stapoo` · 2–6 · Playground · 8 min · medium · yellow (hopscotch)
+*“Hopscotch with a stone and steady feet.”*
+
+**Settings:** `turnsEach` 6–30 (14): 8, 14, 20; `hopSeconds` 2–8 (4): 2, 4, 6; `wobble` “Steady hands”, “Normal”, “Windy day”.
+**Court.** Rows from the near end: [1] [2] [3] [4 5] [6] [7 8]; a row is 110 deep, a box 120 wide, the throw line 60 before row 1.
+**Rules**
+
+1. *throw* (20 s): power 0–1 and aim −1…1. The stone lands at `y = power × (660 + 40) − 60`, `x = aim × 120`, plus random wobble (standard deviation x/y: 10/9, 16/13 or 24/18). It must land in your next box, at least 4 units from every line.
+2. *hop:* go up the court and back, one row at a time, leaving out the row of your stone when it is a single box. `hopSeconds` for each hop, 2 s more for the first.
+3. Clearing a box lets you throw for the next, at most two boxes per turn. A miss, a wrong hop or being too slow ends the turn.
+4. When somebody clears box 8, the players after them in that round still get their turn. The game also ends when all turns are used.
+
+**Actions:** `{type:'throw', power, aim}`, `{type:'hop', row}`.
+**Ending:** most boxes cleared, normal ranking, “Meera cleared 8 boxes”.
+**Bot:** aims at the middle of the box with an error that shrinks with strength; rarely mis-hops.
+**Board:** the court seen from above, your target box pale yellow, cleared boxes green. Hold the button (or Space) to swing: the power bar rises and falls every 1.4 s, a dashed line and ring show where it would land; let go to throw. The stone drops in, a foot token springs from row to row. Tap boxes or press 1–8 to hop. Each result is explained: “The stone landed in box 4, not 3”.
+
+### 19.4 Real-time games: common rules
+
+Kabaddi, Kho Kho and Lagori share these (code in Appendix A):
+
+- The server moves everybody every 66 ms (15 times a second) and sends the result. Clients send only the direction being held: `{type:'input', dx, dy}` with values from −1 to 1, when it changes, at most every 80 ms, snapped to 16 directions. A step after a stall counts at most 0.12 s.
+- Clients draw at 60 fps by easing towards the latest position (factor `1 − e^(−14·dt)`) and jump when something is more than 120–200 units away.
+- Controls: arrow keys or WASD, and an on-screen thumbstick (dead zone 18%). Losing focus stops you.
+- Players are discs in the team colour (Chalk blue, Duster orange) with emblem and name; yours has a yellow outline. Large captions announce the phases.
+- Bots steer every 130–390 ms with an error that shrinks with strength.
+- Any split of 2–12 players into two non-empty teams works, 1 against 1 included.
+
+### 19.5 Kabaddi
+
+`kabaddi` · 2–12 · Playground · 6 min · hard · red · teams, real-time
+*“One breath. Raid. Return.”*
+
+**Settings:** `raidsEach` 2–12 (5): 2, 3, 5, 8; `breathSeconds` 10–40 (20): 15, 20, 30.
+**Court** 1000 × 600, midline x = 500. Discs radius 18. Raider 270 units/s, defenders 245. Defenders cannot leave their half; bodies push each other apart.
+**Flow.** *ready* 2 s, *raid*, *result* 1.6 s. Teams alternate; raiders take turns.
+**A raid ends when**
+
+- the raider is back over the midline: with touches, each touched defender is out and scores 1; without, an empty raid;
+- the raider is **tackled** in the defenders' half: two defenders in contact at once, or contact that adds up to 0.6 s (it drains twice as fast when nobody touches): raider out, defence +1;
+- breath runs out: raider out, defence +1;
+- the raider has not crossed within 6 s: empty raid.
+
+Every point brings back one of the scoring team's players who are out, longest out first. Putting a whole team out is a **lona**: +2 and all of them return.
+**Actions:** `input` only; everything else follows from where people are.
+**Ending:** most points after all raids; “Left team wins 12–9”, “Drawn at 8–8”.
+**Bot:** the raider approaches with a weave, heads home after a touch, when swarmed or when the breath left is only enough for the way back. Defenders keep their distance until there is a touch or support, then cut off the way home.
+**Board:** a clay court with white lines, the raider ringed, ✋ over touched defenders, a breath bar “kabaddi-kabaddi… 12s” that turns red under 5 s, and a highlighted sentence with your job.
+
+### 19.6 Kho Kho
+
+`kho-kho` · 2–12 · Playground · 5 min · hard · green · teams, real-time
+*“Chase, tap, “Kho!””*
+
+**Settings:** `inningsSeconds` 30–180 (60): 45, 60, 90, 120; `inningsEach` 1–3 (1): 1, 2.
+**Field** 1000 × 500, central lane y = 250 between posts at x = 70 and 930, eight sitting squares from x = 180, 91 apart. Discs radius 17. Chaser 265 units/s, runners 240.
+**Rules**
+
+1. One team chases with one active chaser; the other team runs.
+2. The chaser cannot cross the lane except within 25 units of a post, and cannot turn back once moving left or right until reaching a post.
+3. Next to a sitting square (46 units) the chaser calls **Kho**: control passes to the next teammate, who starts there, on the side being pushed towards (or the other side), free to go either way. At most once every 0.7 s. A one-person team hands over to itself, which still resets direction and side.
+4. Touching a runner tags them out: 1 point. An innings ends when all are tagged or at time; then teams swap.
+
+**Flow.** *ready* 2 s, *play*, *result* 2.2 s.
+**Actions:** `input`, `{type:'kho'}`.
+**Ending:** most tags; level on tags, the team that needed less chasing time wins (0.1 s or more), else a draw. “Blue team wins: level on 3 tags, but 4.2s faster”.
+**Bot:** the chaser calls Kho to change side or direction; runners test eight directions and prefer distance, the other side of the lane and being behind the chaser.
+**Board:** a grass field with posts, squares and sitting teammates, an arrow for the chaser's locked direction, a **Kho! (K)** button that is active near a square (K or Space).
+
+### 19.7 Lagori
+
+`lagori` · 2–12 · Playground · 8 min · hard · purple · teams, real-time (Seven Stones)
+*“Knock the seven stones, rebuild before you are tagged.”*
+
+**Settings:** `roundsEach` 1–4 (2): 1, 2, 3; `rebuildSeconds` 30–120 (60): 45, 60, 90.
+**Field** 1000 × 640, pile at (520, 320) radius 48, throwing line x = 110. Discs radius 17. Hitters 245 units/s, seekers 250, whoever holds the ball 150. Ball 700 units/s, range 520.
+**Flow**
+
+1. *aim* 15 s per throw: the hitting team has three throws between them. `{type:'throw', angle, power}` travels 900 × power with a small wobble (0.035 rad); passing within 36 units of the pile knocks it over. Three misses: seekers +2, round over.
+2. *scatter* 1.3 s: stones fly 90–320 units. *ready* 1.5 s.
+3. *rebuild:* hitters pick up stones by touching them, **only the next one needed, biggest first**, and place them by reaching the pile. Seekers pick up the ball by touch, throw it (`{type:'throw', angle}`) at hitters or tag them while holding it. A hitter who is hit or tagged is out: seekers +1, a carried stone is dropped.
+4. All seven stacked: hitters +5. The round also ends when all hitters are out or at time. *result* 2.2 s. Teams swap; 2 × `roundsEach` rounds.
+
+**Idle:** a wild automatic throw in *aim*. **Ending:** most points; “Blue team wins 11–6”.
+**Bot:** hitters fetch the next stone and swerve away from the ball holder; seekers go for the ball, close in, and throw with a lead that improves with strength.
+**Board:** a sandy ground, the pile as stacked ellipses, numbered stones with the needed one outlined in yellow, carried stones above the carrier, a yellow ball, an aiming line to your pointer. Tap where to throw; a button “Throw at the nearest hitter” helps on phones. Progress “3/7 · 42s”.
+
+---
+
+# Part V: delivery
+
+## 20. Quality rules and tests
+
+**Unit tests (shared):** for every module: rules, scoring, timeouts, leaving, redacted views (a test that a secret never appears in another player's view), configuration limits. For all 31 games: init → random play with bots → an outcome; idle players never freeze a game; state is plain JSON (`structuredClone` and `JSON` round trip are equal); `apply` never changes its input. For bots: every game has a brain; stronger bots beat weaker ones; no brain is given a field that a player would not get.
+**Server tests** (real server with embedded Postgres and real socket clients): sign-up, login, guest upgrade, reset, name rules and races; rooms, ready, kick, host change, blocking, spectators; duplicate actions; reconnect in time and too late; restart with restored rooms; matchmaking order; bot offer; adaptive strength; ledger idempotency, daily cap, shop, mastery items, escrow, refunds; security headers and origin checks.
+**Browser tests** (Playwright, 1280 px and 390 px): sign-up to first finished game, two browsers in one room, bot flow, shop, every board mounts without console errors and without sideways scrolling.
+**Whole games:** a script plays all 31 games to the end in real Chrome, one person against bots.
+
+Totals in the current project: 293 unit and server tests, 70 browser tests, 31 full games.
+
+**A game is done when** its rules, idle handling and leaving are tested; its view hides secrets; its bot can finish a game; its board works with touch and keyboard at 390 px; its sounds and motion follow section 3; its lobby settings, three gear items, line drawing, rules text and challenge or achievement hooks exist.
+
+## 21. Build order
+
+1. Monorepo, TypeScript, lint, shared contracts (Appendix A), empty web and server that talk to each other.
+2. Design tokens, fonts, shared components, app shell in both themes, Landing with the playable demo.
+3. Database, accounts, sessions, names, guest flow, settings.
+4. RoomManager, sockets, lobby, chat, reactions, reconnect, with **Tic Tac Toe** as the first game from end to end.
+5. The other turn-based board and paper games, then word games, then party games.
+6. Physics and Carrom, Goli; then Stapoo.
+7. Real-time helpers and Kabaddi, Kho Kho, Lagori.
+8. Recording matches, XP, achievements, challenges, leaderboards, profile, friends, notifications.
+9. Coins, daily reward, shop, cosmetics, gear on every board, stakes.
+10. Bot driver, one brain per game, adaptive strength, matchmaking, search panel.
+11. Motion pass, sounds, celebrations, versus card, reduced motion.
+12. Hardening: limits, headers, hand-over, restart tests, precompressed files, full-game runs, phone checks.
+13. Docker image, deployment, deep health check, documentation.
+
+## 22. Configuration and hosting
+
+All settings are environment variables (Appendix L), checked with zod at start. Production refuses to start on the embedded database, because a free host wipes its disk.
+
+**Docker:** build stage installs, builds, precompresses and removes development packages; the final stage runs as `node` with a 384 MB heap limit and a health check on `/api/health`. The server serves the built web app when `SERVE_WEB_DIST` is set: fingerprinted files cached for a year, `index.html` never.
+
+**Free hosting that fits this app**
+
+| Part | Service | Notes |
+|---|---|---|
+| Web service (Docker) | Render free, region Singapore | sleeps after idle time; the client waits and says “RECESS is waking up” |
+| Database | Neon free PostgreSQL | sleeps when nothing queries it, which is why `/api/health` never touches it |
+| Live rooms | Render Key Value free | keeps games through restarts and deploys |
+
+Set `DATABASE_URL`; the public address is detected from `RENDER_EXTERNAL_URL`. Optional: Google sign-in keys, SMTP for reset mail (free Render blocks ports 25, 465 and 587; use 2525), your own domain. `render.yaml` describes the services; `npm run verify https://…` checks a live site from outside.
+
+**Scaling:** one server process owns the live rooms, which is enough for hundreds of players at a time. For more, route each room code to a fixed process and add the Socket.IO Redis adapter; the game modules do not change.
+
+## 23. Known limits of the current version
+
+- One server process at a time (see scaling). Without Redis, a restart ends running games and returns stakes.
+- Reports are stored but there is no admin screen for them. The word filter is a small list, not real moderation.
+- Password-reset mail needs an SMTP account.
+- Bots cannot see drawings or hear songs; they use word shapes, hints and lists.
+- Team names in result sentences are not the same everywhere: the boards say Team Chalk and Team Duster, while results say “Left/Right team” (Kabaddi), “Blue/Orange team” (Kho Kho, Lagori) and “Team Sur/Taal” (Antakshari). A rebuild should use Chalk and Duster throughout.
+- English interface only.
+- The word dictionary is not in this file (275,000 words). It comes from the npm package `an-array-of-english-words`.
+- The app icons and link-preview picture are image files and are described, not included: the highlighter-yellow rounded square with a dark ✕ stroke from the logo.
+
+## 24. Final acceptance checklist
+
+1. Two phones on different networks can play every game from a shared link without signing up.
+2. Refreshing in the middle of a game returns to the same position.
+3. Changing the client's messages cannot win a game, see a secret or play out of turn.
+4. A player who closes the app never freezes the others.
+5. Quick play prefers a person; a bot is offered after 12 s; every bot is labelled; nothing in the interface or network traffic shows its strength.
+6. Two accounts can never have the same display name, even when registering at the same instant.
+7. No sequence of clicks creates or loses coins: the ledger always adds up to the balance.
+8. Every page works at 390 px, with a keyboard, in both themes and with reduced motion.
+9. Restarting the server with Redis keeps live games.
+10. All tests of section 20 pass.
+
+---
+
+# Part VI: appendices (source text)
+
+## Appendix A. Core contracts
+
+Shared TypeScript files. Every game, both physics-based and real-time, depends on these.
+
+**engine.ts**
+
+````ts
+/**
+ * RECESS shared game engine contract.
+ *
+ * Every game is a pure, deterministic state machine. The server owns the only
+ * authoritative copy of a game's state and is the only place `init`, `apply`
+ * and `tick` ever run for real matches. Clients receive `view(state, viewer)`,
+ * which redacts hidden information (secret picks, charade prompts, etc.).
+ *
+ * Determinism: all randomness comes from the injected `Rng`, and all time
+ * comes from `ctx.now`. That makes every game unit-testable and replayable.
+ */
+
+export interface Rng {
+  /** Float in [0, 1). */
+  next(): number;
+  /** Integer in [min, max] inclusive. */
+  int(min: number, max: number): number;
+  pick<T>(items: readonly T[]): T;
+  shuffle<T>(items: readonly T[]): T[];
+}
+
+/** Mulberry32 seeded PRNG – used by tests and replays. */
+export function seededRng(seed: number): Rng {
+  let a = seed >>> 0;
+  const next = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  return rngFrom(next);
+}
+
+/** Build an Rng from any uniform [0,1) source (server uses crypto). */
+export function rngFrom(next: () => number): Rng {
+  const int = (min: number, max: number) => Math.floor(next() * (max - min + 1)) + min;
+  return {
+    next,
+    int,
+    pick: <T>(items: readonly T[]): T => {
+      if (items.length === 0) throw new Error('pick from empty list');
+      return items[int(0, items.length - 1)] as T;
+    },
+    shuffle: <T>(items: readonly T[]): T[] => {
+      const out = items.slice();
+      for (let i = out.length - 1; i > 0; i--) {
+        const j = int(0, i);
+        [out[i], out[j]] = [out[j] as T, out[i] as T];
+      }
+      return out;
+    },
+  };
+}
+
+export interface PlayerRef {
+  id: string;
+  name: string;
+  /** Team index for team games (0-based); assigned by the lobby. */
+  team?: number;
+  /** Played by RECESS rather than a person. */
+  bot?: boolean;
+}
+
+export interface GameServices {
+  /** Dictionary lookup for word games (server injects a full English word list). */
+  isWord?(word: string): boolean;
+}
+
+export interface GameContext {
+  rng: Rng;
+  /** Epoch ms supplied by the server clock. */
+  now: number;
+  /** Current room host (some games give the host referee powers). */
+  hostId?: string;
+  services?: GameServices;
+}
+
+/** Thrown for any rejected player action. Message is safe to show players. */
+export class GameError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'GameError';
+  }
+}
+
+export function assertGame(cond: unknown, message: string): asserts cond {
+  if (!cond) throw new GameError(message);
+}
+
+export interface GameOutcome {
+  /** Player ids that won. Empty + draw=true means a draw. */
+  winners: string[];
+  draw: boolean;
+  /** Final score per player id (game-specific meaning). */
+  scores: Record<string, number>;
+  /** Short human summary for result screens and match history. */
+  summary: string;
+  /** Optional per-player stats that feed achievements (e.g. runs, sixes). */
+  stats?: Record<string, Record<string, number>>;
+  /** Single-player practice run: recorded as a personal best, never as a win, loss or draw. */
+  solo?: boolean;
+}
+
+export type GameCategory = 'paper' | 'playground' | 'party' | 'board' | 'word';
+
+export interface GameMeta {
+  id: string;
+  name: string;
+  tagline: string;
+  category: GameCategory;
+  minPlayers: number;
+  maxPlayers: number;
+  /** Uses teams (lobby assigns players to team 0 / 1). */
+  teams?: boolean;
+  difficulty: 'easy' | 'medium' | 'hard';
+  avgMinutes: number;
+  rules: string[];
+  /** Only playable in private rooms (no public rooms or matchmaking), e.g. Truth or Dare. */
+  privateOnly?: boolean;
+  /** Real-time arena game: the server ticks continuously and clients send held inputs. */
+  realtime?: boolean;
+  /** Accent hue used for the game's card illustration. */
+  accent: 'red' | 'blue' | 'green' | 'yellow' | 'purple' | 'orange';
+}
+
+export interface GameModule<S, A, C> {
+  meta: GameMeta;
+  /** Zod-like parser for config coming from the lobby (host-controlled). */
+  parseConfig(raw: unknown): C;
+  defaultConfig: C;
+  /** Parse an untrusted action payload. Throws GameError when malformed. */
+  parseAction(raw: unknown): A;
+  init(players: PlayerRef[], config: C, ctx: GameContext): S;
+  /** Validate + apply. Must throw GameError for invalid actions and never mutate `state`. */
+  apply(state: S, playerId: string, action: A, ctx: GameContext): S;
+  /** Absolute epoch ms when `tick` must next run (timers), or null. */
+  deadline(state: S): number | null;
+  /** Advance timers. Called by the server at/after `deadline`. */
+  tick?(state: S, ctx: GameContext): S;
+  /** A player left permanently (forfeit / kicked). */
+  removePlayer?(state: S, playerId: string, ctx: GameContext): S;
+  /** Redacted per-player view. `viewer` may be null for spectators. */
+  view(state: S, viewer: string | null): unknown;
+  /** Player ids expected to act right now (for UI + idle detection). */
+  activePlayers(state: S): string[];
+  outcome(state: S): GameOutcome | null;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type AnyGameModule = GameModule<any, any, any>;
+
+export const deepClone = <T>(v: T): T => structuredClone(v);
+
+/** Normalise free text answers for comparison (case/space/diacritics insensitive). */
+export function normalizeText(s: string): string {
+  return s
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+````
+
+**protocol.ts**
+
+````ts
+import { z } from 'zod';
+import type { GameOutcome } from './engine.js';
+import type { Cosmetics, MatchReward } from './economy.js';
+
+/** Sent when a room can't be opened yet because a new server version is taking over; clients retry. */
+export const SERVER_RESTARTING = 'RECESS is updating — reconnecting you in a moment';
+
+/** Quick reactions players can float over the board. */
+export const REACTIONS = ['😂', '🔥', '👏', '😱', '😭', '🤯', '👀', '🎉'] as const;
+
+/** Room codes: 6 chars from an unambiguous alphabet (no 0/O/1/I/L). */
+export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export const roomCodeSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(new RegExp(`^[${ROOM_CODE_ALPHABET}]{6}$`), 'Room codes are 6 letters/numbers');
+
+export interface PublicUser {
+  id: string;
+  username: string;
+  displayName: string;
+  avatar: string;
+  level: number;
+  isGuest: boolean;
+}
+
+export interface RoomPlayer {
+  id: string;
+  username: string;
+  displayName: string;
+  avatar: string;
+  isGuest: boolean;
+  /** A RECESS bot, always labelled as one. */
+  isBot?: boolean;
+  ready: boolean;
+  connected: boolean;
+  team: 0 | 1 | null;
+  /** Spectators joined after the game started (they watch until the next game). */
+  spectator: boolean;
+  /** Equipped shop cosmetics (frame, name colour, dice, card back, celebration). */
+  cosmetics?: Cosmetics;
+}
+
+export type RoomStatus = 'lobby' | 'playing' | 'finished';
+
+export interface RoomSnapshot {
+  code: string;
+  gameId: string;
+  hostId: string;
+  isPrivate: boolean;
+  /** Coins each player puts in (0 = not playing for coins). */
+  stake: number;
+  /** Stakes are being collected; the game starts in a moment. */
+  starting?: boolean;
+  status: RoomStatus;
+  config: unknown;
+  players: RoomPlayer[];
+  maxPlayers: number;
+  /** Monotonic version; clients drop out-of-order updates. */
+  version: number;
+  /** Redacted game view for the receiving player. */
+  game: unknown | null;
+  activePlayers: string[];
+  deadline: number | null;
+  serverNow: number;
+  outcome: GameOutcome | null;
+  rematchVotes: string[];
+  matchId: string | null;
+}
+
+export interface ChatMessage { id: string; from: string; name: string; text: string; at: number }
+
+/** Client → server events with payload schemas (validated server-side). */
+export const clientEvents = {
+  'room:create': z.object({ gameId: z.string().max(40), isPrivate: z.boolean().default(true), config: z.unknown().optional() }),
+  'room:join': z.object({ code: roomCodeSchema }),
+  'room:leave': z.object({}).optional(),
+  'room:ready': z.object({ ready: z.boolean() }),
+  'room:stake': z.object({ amount: z.number().int().min(0).max(100) }),
+  'room:react': z.object({ emoji: z.enum(REACTIONS) }),
+  'room:config': z.object({ config: z.unknown() }),
+  'room:game': z.object({ gameId: z.string().max(40) }),
+  'room:team': z.object({ playerId: z.string().max(64), team: z.union([z.literal(0), z.literal(1)]) }),
+  'room:kick': z.object({ playerId: z.string().max(64) }),
+  'room:transfer-host': z.object({ playerId: z.string().max(64) }),
+  'room:start': z.object({}).optional(),
+  'room:lobby': z.object({}).optional(),
+  'room:rematch': z.object({ vote: z.boolean() }),
+  'room:chat': z.object({ text: z.string().trim().min(1).max(200) }),
+  'room:invite': z.object({ userId: z.string().max(64) }),
+  'game:action': z.object({ actionId: z.string().min(8).max(64), action: z.unknown() }),
+  'queue:join': z.object({ gameId: z.string().max(40) }),
+  'queue:leave': z.object({}).optional(),
+  /** Play a bot now (you still get a real opponent if one is waiting). */
+  'bot:play': z.object({ gameId: z.string().max(40) }),
+  'room:add-bot': z.object({}).optional(),
+  'room:sync': z.object({}).optional(),
+} as const;
+
+export type ClientEvent = keyof typeof clientEvents;
+export type ClientPayload<E extends ClientEvent> = z.input<(typeof clientEvents)[E]>;
+
+export type Ack<T = unknown> = { ok: true; data?: T } | { ok: false; error: string };
+
+export interface QueueStatus {
+  gameId: string;
+  waiting: number;
+  position: number;
+  /** When the search began (server clock). */
+  since: number;
+  /** Nobody has turned up yet: offer a bot. */
+  offerBot: boolean;
+}
+
+export interface ServerToClient {
+  'room:state': (snap: RoomSnapshot) => void;
+  'room:closed': (p: { reason: string }) => void;
+  'room:chat': (m: ChatMessage) => void;
+  'room:kicked': (p: { reason: string }) => void;
+  'game:error': (p: { actionId?: string; error: string }) => void;
+  'queue:status': (p: QueueStatus | null) => void;
+  'queue:matched': (p: { code: string }) => void;
+  'presence:update': (p: { userId: string; online: boolean; inGame?: string | null }) => void;
+  'invite:received': (p: { from: PublicUser; code: string; gameId: string }) => void;
+  'notify': (p: { kind: 'friend-request' | 'friend-accepted' | 'achievement' | 'level-up' | 'info'; title: string; body?: string }) => void;
+  'match:reward': (r: MatchReward) => void;
+  'room:reaction': (p: { from: string; emoji: string; id: string }) => void;
+  'wallet:changed': (p: { balance: number }) => void;
+}
+````
+
+**physics.ts**
+
+````ts
+/**
+ * Minimal deterministic 2D physics for shot-based games (Carrom, Goli, Lagori throws).
+ * Discs on a rectangular table with rolling friction, elastic disc–disc collisions,
+ * restitution off the rails and optional pockets. A shot is simulated on the server to rest;
+ * clients just replay the recorded frames, so every screen shows the same result.
+ */
+
+export interface Disc {
+  id: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  m: number;
+  /** Removed from play (pocketed / knocked out). */
+  out?: boolean;
+}
+
+export interface Pocket { x: number; y: number; r: number }
+
+export interface Table {
+  w: number;
+  h: number;
+  /** Rolling deceleration in units/s². */
+  friction: number;
+  /** Rail bounce (0..1). Set `walls: false` for open ground. */
+  rail: number;
+  walls: boolean;
+  disc: number; // disc–disc restitution
+  pockets: Pocket[];
+}
+
+export interface ShotResult {
+  discs: Disc[];
+  /** Disc ids in the order they were pocketed. */
+  pocketed: string[];
+  /** First disc the moving cue disc touched (null if none). */
+  firstContact: string | null;
+  /** Frames for replay: [t(ms), ...[idIndex, x, y] for discs that moved]. Integers. */
+  frames: number[][];
+  ids: string[];
+  durationMs: number;
+}
+
+const DT = 1 / 240;
+const FRAME_EVERY = 12; // 20 fps of replay
+const MAX_SECONDS = 9;
+const REST = 4; // speed below which a disc stops (units/s)
+
+/** Simulate until everything is at rest. Pure: input discs are not mutated. */
+export function simulate(input: Disc[], table: Table, cueId: string | null): ShotResult {
+  const discs = input.map((d) => ({ ...d }));
+  const ids = discs.map((d) => d.id);
+  const pocketed: string[] = [];
+  let firstContact: string | null = null;
+  const frames: number[][] = [];
+  const maxSteps = Math.round(MAX_SECONDS / DT);
+  let step = 0;
+  const live = () => discs.filter((d) => !d.out);
+
+  for (; step < maxSteps; step++) {
+    const moving = live().filter((d) => d.vx !== 0 || d.vy !== 0);
+    if (!moving.length) break;
+
+    // Integrate with friction.
+    for (const d of moving) {
+      const sp = Math.hypot(d.vx, d.vy);
+      const ns = sp - table.friction * DT;
+      if (ns <= REST) {
+        d.vx = 0;
+        d.vy = 0;
+        continue;
+      }
+      d.vx *= ns / sp;
+      d.vy *= ns / sp;
+      d.x += d.vx * DT;
+      d.y += d.vy * DT;
+    }
+
+    // Pockets: a disc whose centre enters a pocket falls in.
+    for (const d of live()) {
+      for (const p of table.pockets) {
+        if (Math.hypot(d.x - p.x, d.y - p.y) < p.r) {
+          d.out = true;
+          d.vx = 0;
+          d.vy = 0;
+          d.x = p.x;
+          d.y = p.y;
+          pocketed.push(d.id);
+          break;
+        }
+      }
+    }
+
+    // Rails.
+    if (table.walls) {
+      for (const d of live()) {
+        if (d.x < d.r) { d.x = d.r; d.vx = Math.abs(d.vx) * table.rail; }
+        if (d.x > table.w - d.r) { d.x = table.w - d.r; d.vx = -Math.abs(d.vx) * table.rail; }
+        if (d.y < d.r) { d.y = d.r; d.vy = Math.abs(d.vy) * table.rail; }
+        if (d.y > table.h - d.r) { d.y = table.h - d.r; d.vy = -Math.abs(d.vy) * table.rail; }
+      }
+    }
+
+    // Disc–disc collisions (impulse along the normal).
+    const L = live();
+    for (let i = 0; i < L.length; i++) {
+      for (let j = i + 1; j < L.length; j++) {
+        const a = L[i]!;
+        const b = L[j]!;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy);
+        const min = a.r + b.r;
+        if (dist >= min || dist === 0) continue;
+        const nx = dx / dist;
+        const ny = dy / dist;
+        // Separate overlap proportionally to inverse mass.
+        const overlap = min - dist;
+        const ia = 1 / a.m;
+        const ib = 1 / b.m;
+        a.x -= nx * overlap * (ia / (ia + ib));
+        a.y -= ny * overlap * (ia / (ia + ib));
+        b.x += nx * overlap * (ib / (ia + ib));
+        b.y += ny * overlap * (ib / (ia + ib));
+        const rel = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+        if (rel >= 0) continue;
+        if (firstContact === null && cueId) {
+          if (a.id === cueId) firstContact = b.id;
+          else if (b.id === cueId) firstContact = a.id;
+        }
+        const jImp = (-(1 + table.disc) * rel) / (ia + ib);
+        a.vx -= jImp * ia * nx;
+        a.vy -= jImp * ia * ny;
+        b.vx += jImp * ib * nx;
+        b.vy += jImp * ib * ny;
+      }
+    }
+
+    if (step % FRAME_EVERY === 0) frames.push(frameOf(step, discs, input));
+  }
+  frames.push(frameOf(step, discs, input));
+  // Only keep moving discs in frames (drop columns that never changed).
+  return { discs, pocketed, firstContact, frames: compact(frames, ids.length), ids, durationMs: Math.round(step * DT * 1000) };
+}
+
+function frameOf(step: number, discs: Disc[], _start: Disc[]): number[] {
+  const f = [Math.round(step * DT * 1000)];
+  discs.forEach((d, i) => f.push(i, Math.round(d.x), Math.round(d.y)));
+  return f;
+}
+
+/** Remove discs whose position never changes across all frames, to keep payloads small. */
+function compact(frames: number[][], n: number): number[][] {
+  if (frames.length < 2) return frames;
+  const first = frames[0]!;
+  const moved = new Set<number>();
+  for (const f of frames)
+    for (let k = 0; k < n; k++) if (f[1 + k * 3 + 1] !== first[1 + k * 3 + 1] || f[1 + k * 3 + 2] !== first[1 + k * 3 + 2]) moved.add(k);
+  return frames.map((f) => {
+    const out = [f[0]!];
+    for (const k of moved) out.push(k, f[1 + k * 3 + 1]!, f[1 + k * 3 + 2]!);
+    return out;
+  });
+}
+
+/** Velocity from aim angle (radians, 0 = +x, π/2 = +y) and power 0..1. */
+export const shotVelocity = (angle: number, power: number, maxSpeed: number) => ({ vx: Math.cos(angle) * power * maxSpeed, vy: Math.sin(angle) * power * maxSpeed });
+
+/** Gaussian noise via Box–Muller using a uniform source. */
+export function gaussian(next: () => number, sigma: number): number {
+  const u = Math.max(1e-9, next());
+  const v = next();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v) * sigma;
+}
+````
+
+**arena.ts**
+
+````ts
+/**
+ * Helpers for real-time arena games (Kabaddi, Kho Kho, Lagori).
+ *
+ * Model: the server owns every position. Clients send the direction they're holding
+ * ({dx, dy} in -1..1) whenever it changes; the server integrates movement at a fixed
+ * tick (≈15 Hz), resolves contacts, and broadcasts state. Clients interpolate between
+ * snapshots for smooth rendering. Because input is "held direction", a late or dropped
+ * packet only delays a change of direction — it can't teleport anyone.
+ */
+
+import { z } from 'zod';
+
+export const TICK_MS = 66;
+export const MAX_DT = 0.12; // seconds — clamp after a stall so nobody jumps across the court
+
+export interface Mover {
+  id: string;
+  x: number;
+  y: number;
+  r: number;
+  speed: number;
+  dx: number;
+  dy: number;
+}
+
+export const inputSchema = z.object({ type: z.literal('input'), dx: z.number().min(-1).max(1), dy: z.number().min(-1).max(1) });
+
+/** Normalise a held direction so diagonals aren't faster. */
+export function normDir(dx: number, dy: number): [number, number] {
+  const l = Math.hypot(dx, dy);
+  return l > 1 ? [dx / l, dy / l] : [dx, dy];
+}
+
+export function step(m: Mover, dt: number, bounds: { x0: number; y0: number; x1: number; y1: number }) {
+  const [dx, dy] = normDir(m.dx, m.dy);
+  m.x = Math.min(bounds.x1 - m.r, Math.max(bounds.x0 + m.r, m.x + dx * m.speed * dt));
+  m.y = Math.min(bounds.y1 - m.r, Math.max(bounds.y0 + m.r, m.y + dy * m.speed * dt));
+}
+
+export const touching = (a: { x: number; y: number; r: number }, b: { x: number; y: number; r: number }, slack = 0) => Math.hypot(a.x - b.x, a.y - b.y) < a.r + b.r + slack;
+
+export const dtOf = (now: number, last: number) => Math.min(MAX_DT, Math.max(0, (now - last) / 1000));
+
+export const round1 = (n: number) => Math.round(n * 10) / 10;
+````
+
+**games/turns.ts**
+
+````ts
+/** Small helpers shared by turn-based games. */
+
+/** Next index after `from` whose player is still in the game. Returns `from` if nobody else is. */
+export function nextActive(order: readonly string[], from: number, isOut: (id: string) => boolean): number {
+  for (let k = 1; k <= order.length; k++) {
+    const i = (from + k) % order.length;
+    if (!isOut(order[i]!)) return i;
+  }
+  return from;
+}
+
+/** Winners/draw from a score map, ignoring excluded players. */
+export function rankOutcome(scores: Record<string, number>, eligible: string[]) {
+  if (!eligible.length) return { winners: [] as string[], draw: true, top: 0 };
+  const top = Math.max(...eligible.map((p) => scores[p] ?? 0));
+  const winners = eligible.filter((p) => (scores[p] ?? 0) === top);
+  return winners.length === 1 ? { winners, draw: false, top } : { winners: [] as string[], draw: true, top };
+}
+
+export const later = (now: number, seconds: number) => (seconds > 0 ? now + seconds * 1000 : null);
+````
+
+**games/util.ts**
+
+````ts
+import type { ZodType } from 'zod';
+import { GameError } from '../engine.js';
+
+/** Parse untrusted input with a zod schema, converting failures to GameError. */
+export function parseWith<T>(schema: ZodType<T, unknown>, raw: unknown): T {
+  const r = schema.safeParse(raw);
+  if (!r.success) {
+    const issue = r.error.issues[0];
+    throw new GameError(issue ? `Invalid ${issue.path.join('.') || 'input'}: ${issue.message}` : 'Invalid input');
+  }
+  return r.data;
+}
+
+export const nameOf = (names: Record<string, string>, id: string) => names[id] ?? 'Player';
+````
+
+**bots/types.ts**
+
+````ts
+/**
+ * Bot players.
+ *
+ * A bot brain is a pure function of what a person in that seat could see: it receives the same
+ * redacted `view` the server would send to a player, never the real game state. The server
+ * schedules the returned action after a human-like delay and applies it through the normal
+ * `apply` path, so bots obey exactly the same rules and validation as everyone else.
+ */
+import type { Rng } from '../engine.js';
+
+export interface BotWords {
+  isWord(w: string): boolean;
+  /** Any dictionary word starting with `prefix`, or null. */
+  find(prefix: string, min: number, max: number, used: ReadonlySet<string>): string | null;
+}
+
+export interface BotCtx {
+  id: string;
+  // Views are game-specific shapes; each brain narrows its own.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  view: any;
+  /** Hidden strength, 0 (very gentle) … 1 (very strong). Never sent to clients. */
+  skill: number;
+  /** Scratch memory that survives between turns (plain JSON; saved with the room). */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  mem: Record<string, any>;
+  now: number;
+  rng: Rng;
+  words?: BotWords;
+}
+
+export interface BotPlan {
+  /** null = do nothing, just think again after `delay`. */
+  action: unknown;
+  delay: number;
+  /** A chat line to post when the action goes through. */
+  say?: string;
+}
+
+export interface BotBrain {
+  /** Identifies the decision in front of the bot; null when there's nothing to do. A changed key cancels a pending plan. */
+  key(view: BotCtx['view'], id: string): string | null;
+  plan(c: BotCtx): BotPlan | null;
+  /** Called on every state change, so a bot can remember things that are only shown briefly. */
+  observe?(c: BotCtx): void;
+}
+
+/** Bell-ish noise, roughly -1..1. */
+export const noise = (rng: Rng) => rng.next() + rng.next() + rng.next() - 1.5;
+export const chance = (rng: Rng, p: number) => rng.next() < p;
+/** A thinking pause around `base` ms. */
+export const think = (rng: Rng, base = 1100) => Math.round(base * (0.65 + rng.next() * 0.9));
+
+/** Pick the best-scoring option after blurring the scores; weaker bots blur more. */
+export function pickBest<T>(rng: Rng, options: readonly { a: T; s: number }[], skill: number, spread: number): T {
+  let best = options[0]!;
+  let top = -Infinity;
+  for (const o of options) {
+    const s = o.s + noise(rng) * spread * (1 - skill) + rng.next() * 1e-3;
+    if (s > top) {
+      top = s;
+      best = o;
+    }
+  }
+  return best.a;
+}
+````
+
+**bots/driver.ts**
+
+````ts
+import type { Rng } from '../engine.js';
+import type { BotBrain, BotWords } from './types.js';
+
+/** One bot's seat in a game: what it's about to do, and when. Plain JSON so it survives restarts. */
+export interface BotSeat {
+  id: string;
+  skill: number;
+  mem: Record<string, unknown>;
+  key: string | null;
+  due: number | null;
+  action: unknown;
+  say: string | null;
+  /** Moves refused in a row for the current decision. */
+  fails: number;
+}
+
+export const newSeat = (id: string, skill: number): BotSeat => ({ id, skill, mem: {}, key: null, due: null, action: null, say: null, fails: 0 });
+
+/** Show the bot the latest view; it keeps, changes or drops its plan. */
+export function consult(seat: BotSeat, brain: BotBrain, view: unknown, now: number, rng: Rng, words?: BotWords): void {
+  const c = { id: seat.id, view, skill: seat.skill, mem: seat.mem, now, rng, ...(words ? { words } : {}) };
+  brain.observe?.(c);
+  const key = brain.key(view, seat.id);
+  if (key === null) {
+    seat.key = null;
+    seat.due = null;
+    return;
+  }
+  if (key === seat.key && (seat.due !== null || seat.fails >= 5)) return;
+  if (key !== seat.key) seat.fails = 0;
+  seat.key = key;
+  const p = brain.plan(c);
+  seat.action = p?.action ?? null;
+  seat.say = p?.say ?? null;
+  seat.due = p ? now + Math.max(50, Math.min(p.delay, 180_000)) : null;
+}
+
+/** Run a due plan. `apply` returns false when the game refused the move. */
+export function fire(seat: BotSeat, apply: (action: unknown) => boolean): { say: string | null } {
+  const { action, say } = seat;
+  seat.due = null;
+  seat.action = null;
+  seat.say = null;
+  if (action === null) return { say: null };
+  if (apply(action)) {
+    seat.fails = 0;
+    return { say };
+  }
+  seat.fails += 1;
+  return { say: null };
+}
+````
+
+## Appendix B. Styles
+
+The complete `styles/index.css`: tokens for both themes, patterns, card backs, frames and animations.
+
+**apps/web/src/styles/index.css**
+
+````css
+@import 'tailwindcss';
+@import '@fontsource-variable/bricolage-grotesque';
+@import '@fontsource-variable/figtree';
+@import '@fontsource/caveat/500.css';
+@import '@fontsource/caveat/700.css';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/*
+ * RECESS design tokens.
+ * Light = exercise book: cool ruled paper, ballpoint-navy ink, red margin, highlighter.
+ * Dark  = classroom slate: green board, chalk text, yellow & pink chalk.
+ */
+:root {
+  --paper: #f6f8fb;
+  --paper-2: #ffffff;
+  --paper-3: #eaf0f7;
+  --rule: #d5e1f0;
+  --ink: #1e2b5c;
+  --ink-2: #4a5683;
+  --ink-3: #7d87ab;
+  --margin: #e04a4f;
+  --hi: #ffe45c;
+  --hi-ink: #1e2b5c;
+  --good: #2e9a68;
+  --bad: #e04a4f;
+  --c-red: #ef6461;
+  --c-blue: #4f7cff;
+  --c-green: #3fae7a;
+  --c-yellow: #f5c842;
+  --c-purple: #8c6cf0;
+  --c-orange: #f2894a;
+  --shadow-ink: 0 1px 0 rgb(30 43 92 / 0.08), 0 6px 18px -10px rgb(30 43 92 / 0.35);
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --paper: #1f3a33;
+  --paper-2: #26463e;
+  --paper-3: #2c5148;
+  --rule: #33584e;
+  --ink: #edf1ea;
+  --ink-2: #c2cfc6;
+  --ink-3: #8fa69b;
+  --margin: #f29ba8;
+  --hi: #f3d46c;
+  --hi-ink: #1f3a33;
+  --good: #8fe0b0;
+  --bad: #f29ba8;
+  --shadow-ink: 0 1px 0 rgb(0 0 0 / 0.15), 0 10px 24px -12px rgb(0 0 0 / 0.6);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-paper-3: var(--paper-3);
+  --color-rule: var(--rule);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-margin: var(--margin);
+  --color-hi: var(--hi);
+  --color-hi-ink: var(--hi-ink);
+  --color-good: var(--good);
+  --color-bad: var(--bad);
+  --color-c-red: var(--c-red);
+  --color-c-blue: var(--c-blue);
+  --color-c-green: var(--c-green);
+  --color-c-yellow: var(--c-yellow);
+  --color-c-purple: var(--c-purple);
+  --color-c-orange: var(--c-orange);
+  --font-display: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-hand: 'Caveat', 'Comic Sans MS', cursive;
+  --shadow-ink: var(--shadow-ink);
+  --radius-card: 14px;
+  --radius-chip: 999px;
+}
+
+html {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  min-height: 100dvh;
+}
+
+/* Ruled notebook paper (light) / faint chalk smudge grid (dark). */
+.ruled {
+  background-color: var(--paper);
+  background-image: linear-gradient(to bottom, transparent calc(100% - 1px), var(--rule) calc(100% - 1px));
+  background-size: 100% 32px;
+}
+[data-theme='dark'] .ruled {
+  background-image: radial-gradient(circle at 20% 10%, rgb(255 255 255 / 0.04), transparent 40%),
+    radial-gradient(circle at 80% 70%, rgb(255 255 255 / 0.03), transparent 45%);
+  background-size: auto;
+}
+
+/* Highlighter stroke behind inline text. */
+.hl {
+  background: linear-gradient(104deg, transparent 0.4em, var(--hi) 0.5em, var(--hi) calc(100% - 0.4em), transparent calc(100% - 0.3em));
+  color: var(--hi-ink);
+  padding: 0 0.3em;
+  margin: 0 -0.15em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.font-display {
+  font-variation-settings: 'wdth' 100;
+  letter-spacing: -0.02em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--c-blue);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+::selection {
+  background: var(--hi);
+  color: var(--hi-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* Hand-drawn stroke animation used by board marks. */
+@keyframes draw {
+  from { stroke-dashoffset: var(--len, 100); }
+  to { stroke-dashoffset: 0; }
+}
+.draw-in {
+  stroke-dasharray: var(--len, 100);
+  animation: draw 260ms ease-out both;
+}
+
+@keyframes wiggle {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-3deg); }
+  75% { transform: rotate(3deg); }
+}
+.wiggle { animation: wiggle 400ms ease-in-out; }
+
+/* A thrown stone dropping onto the court. */
+@keyframes stone-drop {
+  from { opacity: 0; transform: translateY(-40px) scale(1.4); }
+  to { opacity: 1; transform: none; }
+}
+.stone-drop { animation: stone-drop 420ms cubic-bezier(.3,1.4,.6,1) both; transform-box: fill-box; transform-origin: center; }
+@media (prefers-reduced-motion: reduce) { .stone-drop { animation: none; } }
+
+.scrollbar-none { scrollbar-width: none; }
+.scrollbar-none::-webkit-scrollbar { display: none; }
+
+/* ── Shop cosmetics ────────────────────────────────────────────────────────── */
+.frame::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 999px;
+  z-index: -1;
+}
+.frame { isolation: isolate; }
+.frame-gold::before { background: conic-gradient(#c99a2e, #f5d77a, #c99a2e, #fff4c2, #c99a2e); box-shadow: 0 0 10px #f5c84299; }
+.frame-chalk::before { inset: -5px; background: transparent; border: 3px dashed var(--ink-3); }
+.frame-rainbow::before { background: conic-gradient(#ef6461, #f2894a, #f5c842, #3fae7a, #4f7cff, #8c6cf0, #ef6461); animation: frame-spin 4s linear infinite; }
+.frame-flame::before { inset: -5px; background: conic-gradient(from 180deg, #ffcf5c, #ff7a2f, #e5342b, #ff7a2f, #ffcf5c); animation: frame-flicker 1.2s ease-in-out infinite alternate; }
+.frame-neon::before { background: #31e7ff; box-shadow: 0 0 6px #31e7ff, 0 0 16px #31e7ffaa; animation: frame-pulse 1.6s ease-in-out infinite; }
+.frame-crown::before { background: conic-gradient(#c99a2e, #f5d77a, #c99a2e); box-shadow: 0 0 12px #f5c842; }
+@keyframes frame-spin { to { transform: rotate(1turn); } }
+@keyframes frame-flicker { from { box-shadow: 0 0 6px #ff7a2f; transform: scale(1); } to { box-shadow: 0 0 16px #ffb02f; transform: scale(1.05); } }
+@keyframes frame-pulse { 50% { box-shadow: 0 0 2px #31e7ff, 0 0 8px #31e7ff55; } }
+
+/* Card backs (Memory Cards) */
+.cardback-stripes { background: repeating-linear-gradient(0deg, #f6f8fb 0 10px, #d5e1f0 10px 12px), #f6f8fb; box-shadow: inset 6px 0 0 #e04a4f88; }
+.cardback-stars { background: radial-gradient(circle at 20% 30%, #fff 1.5px, transparent 2px), radial-gradient(circle at 70% 60%, #fff 1.5px, transparent 2px), radial-gradient(circle at 40% 80%, #fff 1px, transparent 1.5px), radial-gradient(circle at 85% 20%, #fff 1px, transparent 1.5px), linear-gradient(160deg, #1b2a6b, #3b1f6e); background-size: 40px 40px, 50px 50px, 30px 30px, 45px 45px, cover; }
+.cardback-rangoli { background: repeating-conic-gradient(from 0deg, #ef6461 0 15deg, #f5c842 15deg 30deg, #3fae7a 30deg 45deg, #8c6cf0 45deg 60deg); }
+
+/* Floating emoji reactions */
+@keyframes float-up {
+  0% { transform: translateY(0) scale(0.6); opacity: 0; }
+  12% { opacity: 1; transform: translateY(-20px) scale(1.15); }
+  100% { transform: translateY(-260px) scale(1); opacity: 0; }
+}
+.float-up { animation: float-up 2.4s ease-out forwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .frame-rainbow::before, .frame-flame::before, .frame-neon::before { animation: none; }
+  .float-up { animation-duration: 0.01ms; }
+}
+
+/* ── Tables dressed in game gear ───────────────────────────────────────── */
+.table-dressed { background-color: color-mix(in oklab, var(--accent) 13%, var(--paper-2)); box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--accent) 55%, transparent); --mark: color-mix(in oklab, var(--accent) 26%, transparent); }
+.pattern-dots { background-image: radial-gradient(var(--mark) 3px, transparent 3.5px); background-size: 26px 26px; }
+.pattern-stripes { background-image: repeating-linear-gradient(-45deg, var(--mark) 0 10px, transparent 10px 30px); }
+.pattern-rays { background-image: repeating-conic-gradient(from 0deg at 50% 0%, var(--mark) 0 6deg, transparent 6deg 18deg); }
+.pattern-grid { background-image: linear-gradient(var(--mark) 1.5px, transparent 1.5px), linear-gradient(90deg, var(--mark) 1.5px, transparent 1.5px); background-size: 28px 28px; }
+.pattern-ruled { background-image: linear-gradient(var(--mark) 2px, transparent 2px); background-size: 100% 28px; }
+.pattern-waves { background-image: radial-gradient(circle at 50% 100%, transparent 13px, var(--mark) 13.5px 16px, transparent 16.5px); background-size: 34px 18px; }
+.pattern-honey { background-image: radial-gradient(circle farthest-side at 0% 50%, transparent 47%, var(--mark) 48% 56%, transparent 57%), radial-gradient(circle farthest-side at 100% 50%, transparent 47%, var(--mark) 48% 56%, transparent 57%); background-size: 40px 46px; }
+.pattern-chain { background-image: radial-gradient(ellipse 14px 8px at 50% 50%, transparent 70%, var(--mark) 72% 100%, transparent 101%); background-size: 24px 18px; }
+.pattern-curtain { background-image: repeating-linear-gradient(90deg, var(--mark) 0, transparent 18px, var(--mark) 36px); }
+.pattern-stars { background-image: radial-gradient(var(--mark) 2px, transparent 2.5px), radial-gradient(var(--mark) 3.5px, transparent 4px), radial-gradient(var(--mark) 1.5px, transparent 2px); background-size: 46px 46px, 78px 78px, 30px 30px; background-position: 0 0, 22px 34px, 12px 8px; }
+.pattern-rangoli { background-image: repeating-conic-gradient(from 0deg at 50% 50%, var(--mark) 0 11.25deg, transparent 11.25deg 45deg); background-size: 84px 84px; }
+.pattern-bricks { background-image: linear-gradient(var(--mark) 2px, transparent 2px), linear-gradient(90deg, var(--mark) 2px, transparent 2px), linear-gradient(90deg, var(--mark) 2px, transparent 2px); background-size: 100% 20px, 48px 40px, 48px 40px; background-position: 0 0, 0 0, 24px 20px; }
+.pattern-road { background-image: repeating-linear-gradient(90deg, var(--mark) 0 28px, transparent 28px 56px); background-size: 100% 4px; background-repeat: repeat-x; background-position: 0 50%; }
+
+/* ── Search radar ──────────────────────────────────────────────────────── */
+@keyframes radar { from { transform: scale(0.6); opacity: 0.9; } to { transform: scale(1.25); opacity: 0; } }
+.radar-ring { animation: radar 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite; }
+
+/* ── Reveals: two fists pump, then open together ───────────────────────── */
+@keyframes pump { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-22%) rotate(-10deg); } }
+.pump { animation: pump 260ms cubic-bezier(0.45, 0, 0.55, 1) 3; transform-origin: 50% 90%; display: inline-block; }
+
+/* ── A stamp pressed onto paper ────────────────────────────────────────── */
+@keyframes stamp { 0% { transform: scale(1.7) rotate(-8deg); opacity: 0; } 60% { transform: scale(0.94) rotate(1deg); opacity: 1; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
+.stamp { animation: stamp 340ms cubic-bezier(0.16, 1, 0.3, 1) both; transform-box: fill-box; transform-origin: center; }
+
+/* ── Word games: cards turn over, links slot in, rows settle, misses jolt ─ */
+@keyframes flip-in { from { transform: perspective(700px) rotateX(-88deg); opacity: 0; } 60% { transform: perspective(700px) rotateX(10deg); opacity: 1; } to { transform: perspective(700px) rotateX(0); } }
+.flip-in { animation: flip-in 460ms cubic-bezier(0.16, 1, 0.3, 1) both; transform-origin: 50% 0; }
+@keyframes link-in { from { transform: translateX(48px) rotate(5deg); opacity: 0; } 65% { transform: translateX(-4px) rotate(-1deg); opacity: 1; } to { transform: none; } }
+.link-in { animation: link-in 420ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes rise { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
+.rise { animation: rise 320ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes nudge { 0%, 100% { transform: none; } 20% { transform: translateX(-7px); } 45% { transform: translateX(6px); } 70% { transform: translateX(-3px); } }
+.nudge { animation: nudge 340ms ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .flip-in, .link-in, .rise, .nudge { animation: none; }
+  .radar-ring { animation: none; opacity: 0.4; }
+  .pump, .stamp { animation: none; }
+}
+````
+
+## Appendix C. Database schema
+
+Three migrations, applied in order.
+
+**0000_init.sql**
+
+````sql
+CREATE TABLE "achievements" (
+	"id" text PRIMARY KEY NOT NULL,
+	"name" text NOT NULL,
+	"description" text NOT NULL,
+	"icon" text NOT NULL,
+	"xp" integer NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "blocks" (
+	"blocker_id" uuid NOT NULL,
+	"blocked_id" uuid NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "blocks_blocker_id_blocked_id_pk" PRIMARY KEY("blocker_id","blocked_id")
+);
+--> statement-breakpoint
+CREATE TABLE "daily_challenge_progress" (
+	"user_id" uuid NOT NULL,
+	"date_key" text NOT NULL,
+	"challenge_id" text NOT NULL,
+	"progress" integer DEFAULT 0 NOT NULL,
+	"completed_at" timestamp with time zone,
+	CONSTRAINT "daily_challenge_progress_user_id_date_key_challenge_id_pk" PRIMARY KEY("user_id","date_key","challenge_id")
+);
+--> statement-breakpoint
+CREATE TABLE "friend_requests" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"from_id" uuid NOT NULL,
+	"to_id" uuid NOT NULL,
+	"status" text DEFAULT 'pending' NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "friendships" (
+	"user_a" uuid NOT NULL,
+	"user_b" uuid NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "friendships_user_a_user_b_pk" PRIMARY KEY("user_a","user_b"),
+	CONSTRAINT "friendships_order" CHECK ("friendships"."user_a" < "friendships"."user_b")
+);
+--> statement-breakpoint
+CREATE TABLE "game_rooms" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"code" text NOT NULL,
+	"game_id" text NOT NULL,
+	"host_id" uuid,
+	"is_private" boolean DEFAULT true NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"closed_at" timestamp with time zone
+);
+--> statement-breakpoint
+CREATE TABLE "game_statistics" (
+	"user_id" uuid NOT NULL,
+	"game_id" text NOT NULL,
+	"played" integer DEFAULT 0 NOT NULL,
+	"wins" integer DEFAULT 0 NOT NULL,
+	"losses" integer DEFAULT 0 NOT NULL,
+	"draws" integer DEFAULT 0 NOT NULL,
+	"best_score" integer DEFAULT 0 NOT NULL,
+	"win_streak" integer DEFAULT 0 NOT NULL,
+	"best_win_streak" integer DEFAULT 0 NOT NULL,
+	"last_played_at" timestamp with time zone,
+	CONSTRAINT "game_statistics_user_id_game_id_pk" PRIMARY KEY("user_id","game_id")
+);
+--> statement-breakpoint
+CREATE TABLE "games" (
+	"id" text PRIMARY KEY NOT NULL,
+	"name" text NOT NULL,
+	"category" text NOT NULL,
+	"available" boolean DEFAULT true NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "leaderboard_entries" (
+	"period" text NOT NULL,
+	"game_id" text NOT NULL,
+	"user_id" uuid NOT NULL,
+	"points" integer DEFAULT 0 NOT NULL,
+	"wins" integer DEFAULT 0 NOT NULL,
+	"played" integer DEFAULT 0 NOT NULL,
+	CONSTRAINT "leaderboard_entries_period_game_id_user_id_pk" PRIMARY KEY("period","game_id","user_id")
+);
+--> statement-breakpoint
+CREATE TABLE "match_players" (
+	"match_id" uuid NOT NULL,
+	"user_id" uuid NOT NULL,
+	"result" text NOT NULL,
+	"score" integer DEFAULT 0 NOT NULL,
+	"xp_gained" integer DEFAULT 0 NOT NULL,
+	"stats" jsonb DEFAULT '{}'::jsonb NOT NULL,
+	"display_name" text NOT NULL,
+	CONSTRAINT "match_players_match_id_user_id_pk" PRIMARY KEY("match_id","user_id")
+);
+--> statement-breakpoint
+CREATE TABLE "matches" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"game_id" text NOT NULL,
+	"room_code" text NOT NULL,
+	"config" jsonb DEFAULT '{}'::jsonb NOT NULL,
+	"summary" text NOT NULL,
+	"is_draw" boolean DEFAULT false NOT NULL,
+	"player_count" integer NOT NULL,
+	"started_at" timestamp with time zone NOT NULL,
+	"ended_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "notifications" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"user_id" uuid NOT NULL,
+	"kind" text NOT NULL,
+	"title" text NOT NULL,
+	"body" text DEFAULT '' NOT NULL,
+	"data" jsonb DEFAULT '{}'::jsonb NOT NULL,
+	"read_at" timestamp with time zone,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "password_resets" (
+	"token_hash" text PRIMARY KEY NOT NULL,
+	"user_id" uuid NOT NULL,
+	"expires_at" timestamp with time zone NOT NULL,
+	"used_at" timestamp with time zone,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "reports" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"reporter_id" uuid NOT NULL,
+	"reported_id" uuid NOT NULL,
+	"reason" text NOT NULL,
+	"details" text DEFAULT '' NOT NULL,
+	"room_code" text,
+	"status" text DEFAULT 'open' NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "sessions" (
+	"id" text PRIMARY KEY NOT NULL,
+	"user_id" uuid NOT NULL,
+	"expires_at" timestamp with time zone NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"user_agent" text
+);
+--> statement-breakpoint
+CREATE TABLE "user_achievements" (
+	"user_id" uuid NOT NULL,
+	"achievement_id" text NOT NULL,
+	"unlocked_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "user_achievements_user_id_achievement_id_pk" PRIMARY KEY("user_id","achievement_id")
+);
+--> statement-breakpoint
+CREATE TABLE "user_profiles" (
+	"user_id" uuid PRIMARY KEY NOT NULL,
+	"bio" text DEFAULT '' NOT NULL,
+	"xp" integer DEFAULT 0 NOT NULL,
+	"level" integer DEFAULT 1 NOT NULL,
+	"games_played" integer DEFAULT 0 NOT NULL,
+	"wins" integer DEFAULT 0 NOT NULL,
+	"losses" integer DEFAULT 0 NOT NULL,
+	"draws" integer DEFAULT 0 NOT NULL,
+	"win_streak" integer DEFAULT 0 NOT NULL,
+	"best_win_streak" integer DEFAULT 0 NOT NULL,
+	"loss_streak" integer DEFAULT 0 NOT NULL,
+	"last_played_day" text,
+	"days_played" integer DEFAULT 0 NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "user_settings" (
+	"user_id" uuid PRIMARY KEY NOT NULL,
+	"theme" text DEFAULT 'system' NOT NULL,
+	"sound" boolean DEFAULT true NOT NULL,
+	"allow_friend_requests" boolean DEFAULT true NOT NULL,
+	"show_online" boolean DEFAULT true NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "users" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"username" text NOT NULL,
+	"email" text,
+	"password_hash" text,
+	"google_id" text,
+	"is_guest" boolean DEFAULT false NOT NULL,
+	"display_name" text NOT NULL,
+	"avatar" text DEFAULT 'fox' NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"last_seen_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+ALTER TABLE "blocks" ADD CONSTRAINT "blocks_blocker_id_users_id_fk" FOREIGN KEY ("blocker_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "blocks" ADD CONSTRAINT "blocks_blocked_id_users_id_fk" FOREIGN KEY ("blocked_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "daily_challenge_progress" ADD CONSTRAINT "daily_challenge_progress_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "friend_requests" ADD CONSTRAINT "friend_requests_from_id_users_id_fk" FOREIGN KEY ("from_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "friend_requests" ADD CONSTRAINT "friend_requests_to_id_users_id_fk" FOREIGN KEY ("to_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "friendships" ADD CONSTRAINT "friendships_user_a_users_id_fk" FOREIGN KEY ("user_a") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "friendships" ADD CONSTRAINT "friendships_user_b_users_id_fk" FOREIGN KEY ("user_b") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "game_rooms" ADD CONSTRAINT "game_rooms_game_id_games_id_fk" FOREIGN KEY ("game_id") REFERENCES "public"."games"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "game_rooms" ADD CONSTRAINT "game_rooms_host_id_users_id_fk" FOREIGN KEY ("host_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "game_statistics" ADD CONSTRAINT "game_statistics_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "game_statistics" ADD CONSTRAINT "game_statistics_game_id_games_id_fk" FOREIGN KEY ("game_id") REFERENCES "public"."games"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "leaderboard_entries" ADD CONSTRAINT "leaderboard_entries_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "match_players" ADD CONSTRAINT "match_players_match_id_matches_id_fk" FOREIGN KEY ("match_id") REFERENCES "public"."matches"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "match_players" ADD CONSTRAINT "match_players_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "matches" ADD CONSTRAINT "matches_game_id_games_id_fk" FOREIGN KEY ("game_id") REFERENCES "public"."games"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "notifications" ADD CONSTRAINT "notifications_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "password_resets" ADD CONSTRAINT "password_resets_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "reports" ADD CONSTRAINT "reports_reporter_id_users_id_fk" FOREIGN KEY ("reporter_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "reports" ADD CONSTRAINT "reports_reported_id_users_id_fk" FOREIGN KEY ("reported_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "sessions" ADD CONSTRAINT "sessions_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "user_achievements" ADD CONSTRAINT "user_achievements_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "user_achievements" ADD CONSTRAINT "user_achievements_achievement_id_achievements_id_fk" FOREIGN KEY ("achievement_id") REFERENCES "public"."achievements"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "user_profiles" ADD CONSTRAINT "user_profiles_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "user_settings" ADD CONSTRAINT "user_settings_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "friend_requests_pending_idx" ON "friend_requests" USING btree ("from_id","to_id") WHERE "friend_requests"."status" = 'pending';--> statement-breakpoint
+CREATE INDEX "friend_requests_to_idx" ON "friend_requests" USING btree ("to_id","status");--> statement-breakpoint
+CREATE INDEX "friendships_b_idx" ON "friendships" USING btree ("user_b");--> statement-breakpoint
+CREATE INDEX "game_rooms_code_idx" ON "game_rooms" USING btree ("code");--> statement-breakpoint
+CREATE INDEX "game_statistics_game_wins_idx" ON "game_statistics" USING btree ("game_id","wins");--> statement-breakpoint
+CREATE INDEX "leaderboard_rank_idx" ON "leaderboard_entries" USING btree ("period","game_id","points");--> statement-breakpoint
+CREATE INDEX "match_players_user_idx" ON "match_players" USING btree ("user_id");--> statement-breakpoint
+CREATE INDEX "matches_game_ended_idx" ON "matches" USING btree ("game_id","ended_at");--> statement-breakpoint
+CREATE INDEX "notifications_user_idx" ON "notifications" USING btree ("user_id","created_at");--> statement-breakpoint
+CREATE INDEX "reports_status_idx" ON "reports" USING btree ("status","created_at");--> statement-breakpoint
+CREATE INDEX "sessions_user_idx" ON "sessions" USING btree ("user_id");--> statement-breakpoint
+CREATE INDEX "sessions_expires_idx" ON "sessions" USING btree ("expires_at");--> statement-breakpoint
+CREATE INDEX "user_profiles_xp_idx" ON "user_profiles" USING btree ("xp");--> statement-breakpoint
+CREATE UNIQUE INDEX "users_username_lower_idx" ON "users" USING btree (lower("username"));--> statement-breakpoint
+CREATE UNIQUE INDEX "users_email_lower_idx" ON "users" USING btree (lower("email"));--> statement-breakpoint
+CREATE UNIQUE INDEX "users_google_id_idx" ON "users" USING btree ("google_id");--> statement-breakpoint
+CREATE INDEX "users_guest_seen_idx" ON "users" USING btree ("is_guest","last_seen_at");
+````
+
+**0001_coin_economy.sql**
+
+````sql
+CREATE TABLE "coin_ledger" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"user_id" uuid NOT NULL,
+	"delta" integer NOT NULL,
+	"balance_after" integer NOT NULL,
+	"reason" text NOT NULL,
+	"detail" text DEFAULT '' NOT NULL,
+	"ref" text,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "inventory" (
+	"user_id" uuid NOT NULL,
+	"item_id" text NOT NULL,
+	"acquired_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "inventory_user_id_item_id_pk" PRIMARY KEY("user_id","item_id")
+);
+--> statement-breakpoint
+CREATE TABLE "stakes" (
+	"round_key" text NOT NULL,
+	"user_id" uuid NOT NULL,
+	"room_code" text NOT NULL,
+	"game_id" text NOT NULL,
+	"amount" integer NOT NULL,
+	"status" text DEFAULT 'held' NOT NULL,
+	"payout" integer DEFAULT 0 NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"settled_at" timestamp with time zone,
+	CONSTRAINT "stakes_round_key_user_id_pk" PRIMARY KEY("round_key","user_id")
+);
+--> statement-breakpoint
+CREATE TABLE "wallets" (
+	"user_id" uuid PRIMARY KEY NOT NULL,
+	"balance" integer DEFAULT 0 NOT NULL,
+	"lifetime_earned" integer DEFAULT 0 NOT NULL,
+	"day_key" text DEFAULT '' NOT NULL,
+	"earned_today" integer DEFAULT 0 NOT NULL,
+	"login_streak" integer DEFAULT 0 NOT NULL,
+	"last_claim_day" text,
+	"first_win_day" text,
+	"equipped" jsonb DEFAULT '{}'::jsonb NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "wallets_balance_nonneg" CHECK ("wallets"."balance" >= 0)
+);
+--> statement-breakpoint
+ALTER TABLE "coin_ledger" ADD CONSTRAINT "coin_ledger_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "inventory" ADD CONSTRAINT "inventory_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "stakes" ADD CONSTRAINT "stakes_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "wallets" ADD CONSTRAINT "wallets_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "coin_ledger_user_idx" ON "coin_ledger" USING btree ("user_id","created_at");--> statement-breakpoint
+CREATE UNIQUE INDEX "coin_ledger_ref_uq" ON "coin_ledger" USING btree ("user_id","reason","ref");--> statement-breakpoint
+CREATE INDEX "stakes_status_idx" ON "stakes" USING btree ("status","created_at");--> statement-breakpoint
+CREATE INDEX "wallets_lifetime_idx" ON "wallets" USING btree ("lifetime_earned");
+````
+
+**0002_bots_names_mastery.sql**
+
+````sql
+CREATE TABLE "bot_skills" (
+	"user_id" uuid NOT NULL,
+	"game_id" text NOT NULL,
+	"skill" real NOT NULL,
+	"run" integer DEFAULT 0 NOT NULL,
+	"played" integer DEFAULT 0 NOT NULL,
+	CONSTRAINT "bot_skills_user_id_game_id_pk" PRIMARY KEY("user_id","game_id")
+);
+--> statement-breakpoint
+ALTER TABLE "game_statistics" ADD COLUMN "bot_played" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "game_statistics" ADD COLUMN "bot_wins" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "game_statistics" ADD COLUMN "mastery" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "matches" ADD COLUMN "bots" jsonb DEFAULT '[]'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "bot_skills" ADD CONSTRAINT "bot_skills_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "bot_skills" ADD CONSTRAINT "bot_skills_game_id_games_id_fk" FOREIGN KEY ("game_id") REFERENCES "public"."games"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+-- Names shown in games become unique. Where people share one, the oldest registered account keeps
+-- it and the others get a short suffix (they can pick a new name in Settings).
+UPDATE "users" u SET "display_name" = rtrim(left(u."display_name", 17)) || ' ' || upper(substr(replace(u."id"::text, '-', ''), 1, 6))
+FROM (
+	SELECT "id", row_number() OVER (PARTITION BY lower(regexp_replace("display_name", '[[:space:]_.''-]+', '', 'g')) ORDER BY "is_guest", "created_at", "id") AS rn FROM "users"
+) d
+WHERE d."id" = u."id" AND d.rn > 1;--> statement-breakpoint
+CREATE UNIQUE INDEX "users_display_name_key_idx" ON "users" USING btree (lower(regexp_replace("display_name", '[[:space:]_.''-]+', '', 'g')));
+````
+
+## Appendix D. Shop, achievements and challenges
+
+**General shop items** (gear is in Appendix H)
+
+| id | slot | name | price | rarity | look |
+|---|---|---|---|---|---|
+| `avatar-dragon` | avatar | Dragon | 300 | epic | `🐲` |
+| `avatar-astronaut` | avatar | Astronaut | 250 | rare | `🧑‍🚀` |
+| `avatar-ninja` | avatar | Ninja | 250 | rare | `🥷` |
+| `avatar-wizard` | avatar | Wizard | 250 | rare | `🧙` |
+| `avatar-dino` | avatar | Dino | 150 | common | `🦖` |
+| `avatar-peacock` | avatar | Peacock | 150 | common | `🦚` |
+| `avatar-elephant` | avatar | Elephant | 150 | common | `🐘` |
+| `avatar-phoenix` | avatar | Firebird | 600 | legendary | `🐦‍🔥` |
+| `frame-gold` | frame | Gold star | 200 | rare | `gold` |
+| `frame-chalk` | frame | Chalk | 80 | common | `chalk` |
+| `frame-rainbow` | frame | Rainbow | 350 | epic | `rainbow` |
+| `frame-flame` | frame | On fire | 400 | epic | `flame` |
+| `frame-neon` | frame | Neon | 250 | rare | `neon` |
+| `frame-crown` | frame | Royal | 800 | legendary | `crown` |
+| `name-red` | nameColour | Red pen | 60 | common | `var(--c-red)` |
+| `name-blue` | nameColour | Blue ink | 60 | common | `var(--c-blue)` |
+| `name-green` | nameColour | Green tick | 60 | common | `var(--c-green)` |
+| `name-purple` | nameColour | Purple | 100 | rare | `var(--c-purple)` |
+| `name-sunset` | nameColour | Sunset | 300 | epic | `linear-gradient(90deg,#f2894a,#ef6461,#8c6cf0)` |
+| `name-gold` | nameColour | Gold | 500 | legendary | `linear-gradient(90deg,#c99a2e,#f5d77a,#c99a2e)` |
+| `dice-gold` | dice | Golden dice | 250 | epic | `gold` |
+| `dice-wood` | dice | Wooden dice | 120 | common | `wood` |
+| `dice-neon` | dice | Neon dice | 180 | rare | `neon` |
+| `dice-galaxy` | dice | Galaxy dice | 400 | legendary | `galaxy` |
+| `cards-stripes` | cardBack | Notebook stripes | 100 | common | `stripes` |
+| `cards-stars` | cardBack | Starry night | 200 | rare | `stars` |
+| `cards-rangoli` | cardBack | Rangoli | 300 | epic | `rangoli` |
+| `celebrate-confetti` | celebration | Confetti | 120 | common | `confetti` |
+| `celebrate-fireworks` | celebration | Fireworks | 350 | epic | `fireworks` |
+| `celebrate-emoji` | celebration | Emoji rain | 200 | rare | `emoji` |
+| `celebrate-chalk` | celebration | Chalk dust | 150 | common | `chalk` |
+| `celebrate-crown` | celebration | Crowned | 700 | legendary | `crown` |
+
+**Achievements**
+
+| id | icon | name | how | XP | coins |
+|---|---|---|---|---|---|
+| `first-victory` | 🏅 | First Victory | Win your first match. | 50 | 50 |
+| `ten-games` | 🎒 | 10 Games Played | Play 10 matches of anything. | 75 | 75 |
+| `recess-regular` | 🔔 | Recess Regular | Play on 5 different days. | 100 | 100 |
+| `unbeatable` | 🛡️ | Unbeatable | Win 5 matches in a row. | 150 | 150 |
+| `cricket-champion` | 🏏 | Cricket Champion | Win 10 Hand Cricket matches. | 150 | 150 |
+| `six-machine` | 💥 | Six Machine | Hit 3 sixes in one Hand Cricket match. | 75 | 75 |
+| `word-wizard` | 🪄 | Word Wizard | Play a 10+ letter word in Word Chain. | 100 | 100 |
+| `original-thinker` | 💡 | Original Thinker | Score 10 unique answers in one game of Name Place Animal Thing. | 100 | 100 |
+| `comeback-king` | 👑 | Comeback King | Win a match right after losing 3 in a row. | 100 | 100 |
+| `box-boss` | 📦 | Box Boss | Claim 10+ boxes in one Dots and Boxes game. | 75 | 75 |
+| `social-butterfly` | 🦋 | Social Butterfly | Make 3 friends. | 50 | 50 |
+| `all-rounder` | 🌟 | All-Rounder | Win at 5 different games. | 200 | 200 |
+| `speed-demon` | ⌨️ | Speed Demon | Type 80 WPM or faster in Type Racer or the Typing Test. | 120 | 150 |
+| `wordle-genius` | 🟩 | Wordle Genius | Solve a Wordle Race word in 2 guesses. | 120 | 150 |
+| `elephant-memory` | 🐘 | Elephant Memory | Reach level 12 in Sequence Memory. | 120 | 150 |
+| `connect-master` | 🔴 | Connect Master | Win 10 games of Connect 4. | 150 | 150 |
+| `ludo-king` | 🎲 | Ludo King | Win 10 games of Ludo. | 150 | 150 |
+| `high-roller` | 💰 | High Roller | Win a match played for coins. | 75 | 50 |
+| `collector` | 🛍️ | Collector | Own 5 items from the shop. | 100 | 100 |
+| `bot-buster` | 🔧 | Bot Buster | Beat a bot at 5 different games. | 100 | 100 |
+| `team-captain` | 🎖️ | Team Captain | Reach Captain mastery in any game. | 150 | 150 |
+| `centurion` | 💯 | Centurion | Play 100 matches. | 300 | 300 |
+
+**Daily challenge pool**
+
+| id | title | counts | game | target | XP |
+|---|---|---|---|---|---|
+| `play-3` | Play 3 matches | play | any | 3 | 75 |
+| `win-2` | Win 2 matches | win | any | 2 | 100 |
+| `cricket-1` | Win a Hand Cricket match | win-game | hand-cricket | 1 | 75 |
+| `npat-2` | Play 2 rounds of Name Place Animal Thing | play-game | name-place-animal-thing | 2 | 75 |
+| `ttt-win` | Win at Tic Tac Toe | win-game | tic-tac-toe | 1 | 50 |
+| `dots-2` | Play 2 games of Dots and Boxes | play-game | dots-and-boxes | 2 | 60 |
+| `sos-win` | Win an SOS game | win-game | sos | 1 | 60 |
+| `rps-3` | Play 3 Rock Paper Scissors matches | play-game | rock-paper-scissors | 3 | 50 |
+| `charades-1` | Play a round of Dumb Charades | play-game | dumb-charades | 1 | 75 |
+| `chain-win` | Survive a Word Chain | win-game | word-chain | 1 | 75 |
+| `ludo-1` | Play a game of Ludo | play-game | ludo | 1 | 75 |
+| `c4-win` | Win at Connect 4 | win-game | connect-four | 1 | 60 |
+| `race-2` | Run 2 Type Racer races | play-game | type-racer | 2 | 60 |
+| `wordle-1` | Play a Wordle Race | play-game | wordle-race | 1 | 60 |
+| `skribbl-1` | Play a game of Skribbl | play-game | guess-the-drawing | 1 | 75 |
+| `carrom-1` | Play a game of Carrom | play-game | carrom | 1 | 75 |
+| `play-5` | Play 5 matches | play | any | 5 | 100 |
+| `snake-1` | Climb to 100 in Snake and Ladder | win-game | snake-and-ladder | 1 | 60 |
+
+**The date-based picks (challenges of the day, ISO week) and the featured game**
+
+````ts
+/** Deterministic daily picks so every player sees the same challenges (UTC day). */
+export function dailyChallengesFor(dateKey: string): ChallengeDef[] {
+  let h = 2166136261;
+  for (const ch of dateKey) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  const pool = DAILY_CHALLENGE_POOL.slice();
+  const out: ChallengeDef[] = [];
+  while (out.length < 3 && pool.length) {
+    h = Math.imul(h ^ (h >>> 13), 0x5bd1e995) >>> 0;
+    out.push(pool.splice(h % pool.length, 1)[0]!);
+  }
+  return out;
+}
+
+export const utcDateKey = (d = new Date()) => d.toISOString().slice(0, 10);
+
+/** Monday-based ISO week key, e.g. "2026-W50". */
+export function isoWeekKey(d = new Date()): string {
+  const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  const day = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  const week = Math.ceil(((t.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  return `${t.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+}
+
+/** One featured game per UTC day, the same for everyone. */
+export function featuredGameFor(dateKey: string, gameIds: readonly string[]): string {
+  let h = 5381;
+  for (const ch of `featured:${dateKey}`) h = ((h << 5) + h + ch.charCodeAt(0)) >>> 0;
+  const sorted = [...gameIds].sort();
+  return sorted[h % sorted.length]!;
+}
+````
+
+**Free avatars**
+
+````ts
+/** Avatar set (doodle-style emoji on coloured paper chips). */
+export const AVATARS = [
+  'fox', 'owl', 'cat', 'dog', 'panda', 'tiger', 'frog', 'monkey', 'penguin', 'koala', 'lion', 'unicorn', 'octopus', 'robot', 'alien', 'ghost',
+] as const;
+export type AvatarId = (typeof AVATARS)[number];
+export const AVATAR_EMOJI: Record<AvatarId, string> = {
+  fox: '🦊', owl: '🦉', cat: '🐱', dog: '🐶', panda: '🐼', tiger: '🐯', frog: '🐸', monkey: '🐵', penguin: '🐧', koala: '🐨', lion: '🦁',
+  unicorn: '🦄', octopus: '🐙', robot: '🤖', alien: '👾', ghost: '👻',
+};
+````
+
+## Appendix E. Prompts and word lists
+
+Used by Dumb Charades, Would You Rather, Truth or Dare, Hangman, Chinese Whispers, Memory Cards, 20 Questions, Skribbl, Type Racer, Typing Test and Wordle Race.
+
+**data/packs.ts**
+
+````ts
+/** Content packs for word and party games. Kept as data so packs can grow without touching game logic. */
+
+export const HANGMAN_CATEGORIES = {
+  animals: {
+    label: 'Animals',
+    words: ['elephant', 'giraffe', 'kangaroo', 'penguin', 'cheetah', 'dolphin', 'octopus', 'peacock', 'squirrel', 'crocodile', 'butterfly', 'rhinoceros', 'hedgehog', 'flamingo', 'leopard', 'tortoise', 'chimpanzee', 'porcupine', 'jellyfish', 'camel', 'buffalo', 'parrot', 'scorpion', 'mongoose', 'sparrow'],
+  },
+  countries: {
+    label: 'Countries',
+    words: ['india', 'brazil', 'canada', 'australia', 'germany', 'argentina', 'egypt', 'japan', 'mexico', 'nigeria', 'portugal', 'singapore', 'thailand', 'norway', 'kenya', 'indonesia', 'switzerland', 'bangladesh', 'vietnam', 'morocco', 'netherlands', 'nepal', 'iceland', 'peru', 'greece'],
+  },
+  food: {
+    label: 'Food',
+    words: ['biryani', 'samosa', 'dosa', 'pizza', 'noodles', 'chocolate', 'pancake', 'jalebi', 'sandwich', 'burger', 'icecream', 'popcorn', 'paneer', 'idli', 'momos', 'pasta', 'gulabjamun', 'khichdi', 'pakora', 'lasagna', 'cupcake', 'omelette', 'rasgulla', 'vadapav', 'sushi'],
+  },
+  school: {
+    label: 'School',
+    words: ['blackboard', 'notebook', 'sharpener', 'eraser', 'compass', 'protractor', 'headmaster', 'assembly', 'homework', 'timetable', 'uniform', 'library', 'canteen', 'playground', 'examination', 'geography', 'chemistry', 'stapler', 'backpack', 'attendance', 'recess', 'principal', 'classroom', 'dictionary', 'scholarship'],
+  },
+  sports: {
+    label: 'Sports',
+    words: ['cricket', 'football', 'badminton', 'kabaddi', 'hockey', 'basketball', 'tennis', 'volleyball', 'swimming', 'wrestling', 'archery', 'cycling', 'marathon', 'gymnastics', 'chess', 'boxing', 'carrom', 'skating', 'athletics', 'squash', 'baseball', 'rowing', 'karate', 'snooker', 'fencing'],
+  },
+} as const;
+export type HangmanCategory = keyof typeof HANGMAN_CATEGORIES;
+
+export const WYR_PACKS = {
+  classic: {
+    label: 'Classic',
+    prompts: [
+      ['be able to fly', 'be invisible'],
+      ['never use social media again', 'never watch TV again'],
+      ['always be 10 minutes late', 'always be 20 minutes early'],
+      ['have more time', 'have more money'],
+      ['live without music', 'live without movies'],
+      ['speak every language', 'play every instrument'],
+      ['explore space', 'explore the deep ocean'],
+      ['have a rewind button', 'have a pause button for life'],
+      ['know the future', 'change the past'],
+      ['only whisper', 'only shout'],
+      ['have unlimited free travel', 'never pay for food again'],
+      ['be the funniest person in the room', 'be the smartest'],
+    ],
+  },
+  school: {
+    label: 'School days',
+    prompts: [
+      ['have homework every day', 'have exams every week'],
+      ['sit on the first bench', 'sit on the last bench'],
+      ['be the class monitor', 'be the sports captain'],
+      ['have a 2-hour lunch break', 'finish school at noon'],
+      ['repeat your favourite school year', 'skip straight to graduation'],
+      ['give a speech in assembly', 'sing in the annual day function'],
+      ['have the strictest teacher who is fair', 'the nicest teacher who grades randomly'],
+      ['lose your homework', 'lose your tiffin box'],
+      ['have PT every period', 'never have PT again'],
+      ['write with a fountain pen forever', 'write with a pencil forever'],
+    ],
+  },
+  food: {
+    label: 'Food fights',
+    prompts: [
+      ['eat only biryani forever', 'eat only dosa forever'],
+      ['give up chocolate', 'give up chips'],
+      ['always eat spicy food', 'never eat spicy food'],
+      ['have chai forever', 'have coffee forever'],
+      ['eat street food every day', 'eat home food every day'],
+      ['only eat breakfast foods', 'never eat breakfast foods again'],
+      ['eat a raw onion', 'drink a glass of pickle juice'],
+      ['have dessert before every meal', 'never have dessert'],
+    ],
+  },
+  powers: {
+    label: 'Superpowers',
+    prompts: [
+      ['read minds', 'see through walls'],
+      ['teleport', 'time travel'],
+      ['control the weather', 'talk to animals'],
+      ['never need sleep', 'never need food'],
+      ['be super strong', 'be super fast'],
+      ['breathe underwater', 'survive in space'],
+      ['shape-shift', 'duplicate yourself'],
+      ['heal others', 'heal yourself instantly'],
+    ],
+  },
+} as const;
+export type WyrPack = keyof typeof WYR_PACKS;
+
+export const TWENTY_Q_SECRETS: Record<'person' | 'place' | 'animal' | 'thing', string[]> = {
+  person: ['a teacher', 'a pilot', 'a doctor', 'a chef', 'an astronaut', 'a cricketer', 'a magician', 'a firefighter', 'a farmer', 'a detective'],
+  place: ['a library', 'a beach', 'a railway station', 'a zoo', 'a hospital', 'a cinema hall', 'a desert', 'the moon', 'a temple', 'a stadium'],
+  animal: ['an elephant', 'a penguin', 'a snake', 'a cat', 'a shark', 'a parrot', 'a camel', 'a frog', 'an owl', 'a tiger'],
+  thing: ['an umbrella', 'a pencil', 'a bicycle', 'a mirror', 'a laptop', 'a pressure cooker', 'a kite', 'a football', 'a clock', 'a toothbrush'],
+};
+
+export const TRUTH_OR_DARE_PACKS = {
+  mild: {
+    label: 'Mild (friends)',
+    truths: [
+      'What was your most embarrassing moment in school?',
+      'Who was your favourite teacher and why?',
+      'What is the silliest thing you have ever cried about?',
+      'What is a habit you are secretly proud of?',
+      'What is the last lie you told?',
+      'Which app do you spend the most time on?',
+      'What is your guilty-pleasure song?',
+      'What is the weirdest food combination you enjoy?',
+      'Have you ever pretended to be sick to skip something?',
+      'What is one thing you would change about yourself?',
+      'What is your most irrational fear?',
+      'What is the best compliment you have ever received?',
+    ],
+    dares: [
+      'Talk in a robot voice until your next turn.',
+      'Do your best impression of a teacher everyone knows.',
+      'Send a 👋 to the third person in your recent chats.',
+      'Do 10 jumping jacks on camera.',
+      'Sing the chorus of any song in a funny accent.',
+      'Speak only in questions until your next turn.',
+      'Share the last photo in your gallery (if you’re comfortable).',
+      'Do a dramatic movie-trailer voice describing your day.',
+      'Balance a spoon on your nose for 10 seconds.',
+      'Write a two-line poem about the player to your left.',
+      'Make up a new handshake and teach it to someone.',
+      'Act like a cricket commentator for the next minute.',
+    ],
+  },
+  spicy: {
+    label: 'Bold (close friends)',
+    truths: [
+      'Who in this room would you trust with your phone unlocked?',
+      'What is the most childish thing you still do?',
+      'What is a secret talent nobody here knows about?',
+      'What is something you have never told your parents?',
+      'Which friend do you text the most?',
+      'What is the most rebellious thing you have done?',
+      'What is the worst gift you have ever received?',
+      'What is something you pretend to like but actually hate?',
+    ],
+    dares: [
+      'Let the group pick your profile picture for one hour.',
+      'Call a friend and sing “Happy Birthday” even if it isn’t their birthday.',
+      'Read your last sent message aloud.',
+      'Let someone in the room post a status for you (keep it kind).',
+      'Speak in rhymes until your next turn.',
+      'Do your best dance move for 15 seconds.',
+      'Tell the group a joke. If nobody laughs, do another dare.',
+      'Imitate another player until someone guesses who.',
+    ],
+  },
+} as const;
+export type TruthOrDarePack = keyof typeof TRUTH_OR_DARE_PACKS;
+
+export const DRAWING_WORDS = {
+  easy: ['sun', 'house', 'tree', 'cat', 'fish', 'car', 'ball', 'star', 'cup', 'apple', 'kite', 'boat', 'moon', 'flower', 'book', 'chair', 'hat', 'clock', 'bird', 'umbrella', 'egg', 'shoe', 'key', 'door', 'bed', 'pen', 'leaf', 'cloud', 'bus', 'train', 'bell', 'drum', 'duck', 'frog', 'ant', 'heart', 'banana', 'mango', 'candle', 'bottle', 'spoon', 'glasses', 'ring', 'sock', 'tent', 'snail', 'pencil', 'ladder', 'balloon', 'crown', 'carrot', 'phone', 'lamp', 'window', 'bread', 'cake', 'dog', 'cow', 'goat', 'spider'],
+  medium: ['bicycle', 'rainbow', 'snowman', 'rocket', 'guitar', 'butterfly', 'castle', 'elephant', 'pizza', 'robot', 'ladder', 'lighthouse', 'scissors', 'mountain', 'camera', 'dinosaur', 'cricket bat', 'auto rickshaw', 'ice cream', 'telescope', 'helicopter', 'penguin', 'octopus', 'giraffe', 'kangaroo', 'pineapple', 'sandwich', 'mermaid', 'pirate', 'tractor', 'skateboard', 'headphones', 'backpack', 'toothbrush', 'peacock', 'samosa', 'temple', 'windmill', 'cactus', 'anchor', 'treehouse', 'carrom board', 'paper boat', 'school bag', 'sunflower', 'igloo', 'compass', 'microphone', 'hammock', 'fire engine', 'scarecrow', 'trophy', 'popcorn', 'chess', 'tortoise', 'jellyfish', 'submarine', 'campfire', 'calculator', 'hot air balloon'],
+  hard: ['traffic jam', 'homework', 'birthday party', 'thunderstorm', 'treasure map', 'roller coaster', 'school bus', 'firework', 'haunted house', 'time machine', 'parachute', 'volcano', 'tug of war', 'hopscotch', 'jigsaw puzzle', 'magnifying glass', 'tightrope', 'spaceship', 'waterfall', 'fortune teller', 'monsoon', 'sleepover', 'stage fright', 'lunch break', 'sunburn', 'power cut', 'exam result', 'traffic police', 'wedding', 'cricket match', 'hide and seek', 'shooting star', 'black hole', 'lost and found', 'night shift', 'snakes and ladders', 'news reader', 'deep sea diver', 'mirror maze', 'class monitor', 'pillow fight', 'loud alarm', 'fashion show', 'echo', 'gravity', 'hiccup', 'daydream', 'nightmare', 'invisible man', 'rush hour', 'standing ovation', 'jet lag', 'brain freeze', 'photobomb', 'sandcastle', 'bungee jump', 'magic trick', 'last bench', 'kite festival', 'water balloon'],
+} as const;
+
+export const WHISPER_STARTERS = [
+  'The purple elephant borrowed my pencil and never gave it back',
+  'Our principal secretly practises cartwheels behind the library',
+  'Seven crows were arguing about who ate the last samosa',
+  'The canteen uncle says Thursday’s jalebis are made with moonlight',
+  'My grandmother won a dance competition riding a scooter',
+  'A confused penguin joined the school assembly this morning',
+  'Whoever finds the golden eraser gets a free holiday',
+  'The physics teacher’s cat can solve simple equations',
+  'Bring an umbrella, the clouds are planning a surprise party',
+  'The new boy in class can whistle the national anthem backwards',
+];
+
+export const MEMORY_SYMBOLS = ['🍎', '🚀', '🐯', '🎈', '⚽', '🌈', '🎸', '🍕', '🦋', '🌵', '🍩', '🐙', '🎩', '🪁', '🍉', '🦄', '🚲', '🧩', '🎯', '🐢', '🍦', '⭐', '🏏', '🔔'];
+````
+
+**data/charades.ts**
+
+````ts
+/** Prompt bank for Dumb Charades. Kept as data so new packs can be added without touching game logic. */
+export const CHARADES_PACKS = {
+  bollywood: {
+    label: 'Bollywood movies',
+    prompts: [
+      'Sholay', 'Dilwale Dulhania Le Jayenge', 'Lagaan', '3 Idiots', 'Kuch Kuch Hota Hai', 'Taare Zameen Par', 'Dangal', 'Zindagi Na Milegi Dobara',
+      'Chak De India', 'Munna Bhai MBBS', 'Andaz Apna Apna', 'Hera Pheri', 'Jab We Met', 'Rang De Basanti', 'Queen', 'Barfi', 'PK', 'Gully Boy',
+      'Swades', 'Kabhi Khushi Kabhie Gham', 'Om Shanti Om', 'Dil Chahta Hai', 'Mughal-e-Azam', 'Mother India', 'Golmaal', 'Bajrangi Bhaijaan',
+      'Kal Ho Naa Ho', 'Devdas', 'Jodhaa Akbar', 'Yeh Jawaani Hai Deewani', 'Krrish', 'Dhoom', 'Lage Raho Munna Bhai', 'Padosan', 'Chupke Chupke',
+    ],
+  },
+  hollywood: {
+    label: 'Hollywood movies',
+    prompts: [
+      'Titanic', 'The Lion King', 'Jurassic Park', 'Home Alone', 'Finding Nemo', 'Toy Story', 'The Matrix', 'Jaws', 'Frozen', 'Up',
+      'The Dark Knight', 'Back to the Future', 'Forrest Gump', 'Inception', 'Avatar', 'Shrek', 'Spider-Man', 'The Incredibles', 'Ratatouille',
+      'Star Wars', 'Harry Potter', 'Pirates of the Caribbean', 'Kung Fu Panda', 'Ghostbusters', 'Jumanji', 'The Jungle Book', 'Cars', 'Inside Out',
+      'Mission Impossible', 'The Godfather', 'Rocky', 'E.T.', 'Mean Girls', 'Night at the Museum', 'Despicable Me',
+    ],
+  },
+  animals: {
+    label: 'Animals',
+    prompts: [
+      'Elephant', 'Kangaroo', 'Penguin', 'Giraffe', 'Monkey', 'Snake', 'Crab', 'Octopus', 'Peacock', 'Frog', 'Rabbit', 'Chicken', 'Gorilla',
+      'Camel', 'Owl', 'Shark', 'Butterfly', 'Crocodile', 'Horse', 'Squirrel', 'Bat', 'Tortoise', 'Lion', 'Duck', 'Spider', 'Cow', 'Dolphin', 'Bee',
+    ],
+  },
+  actions: {
+    label: 'Everyday actions',
+    prompts: [
+      'Brushing teeth', 'Riding a bicycle', 'Flying a kite', 'Taking a selfie', 'Sneezing', 'Swimming', 'Playing cricket', 'Doing homework',
+      'Cooking pasta', 'Climbing a tree', 'Waiting for the school bus', 'Skipping rope', 'Washing dishes', 'Blowing up a balloon', 'Ironing clothes',
+      'Reading a newspaper', 'Changing a light bulb', 'Walking a dog', 'Getting a haircut', 'Painting a wall', 'Writing an exam', 'Dancing at a wedding',
+      'Eating a hot samosa', 'Catching a bus', 'Opening a stuck jar',
+    ],
+  },
+  objects: {
+    label: 'Things',
+    prompts: [
+      'Umbrella', 'Toothbrush', 'Ceiling fan', 'Pressure cooker', 'Scissors', 'Ladder', 'Bicycle', 'Guitar', 'Camera', 'Telescope', 'Lipstick',
+      'Remote control', 'Pencil sharpener', 'Water bottle', 'Backpack', 'Alarm clock', 'Rubber band', 'Compass box', 'Hairdryer', 'Football',
+      'Sunglasses', 'Candle', 'Kite', 'Mirror', 'Rocking chair',
+    ],
+  },
+} as const;
+
+export type CharadesPack = keyof typeof CHARADES_PACKS;
+export const CHARADES_PACK_IDS = Object.keys(CHARADES_PACKS) as CharadesPack[];
+
+/**
+ * Clue vocabulary for online acting. The actor may only send tokens from this list —
+ * no letters or words — which keeps the spirit of "dumb" charades when you can't see each other.
+ */
+export const CHARADES_GESTURES = [
+  'movie', 'song', 'book', 'show', 'words-1', 'words-2', 'words-3', 'words-4', 'words-5', 'word-next', 'syllables', 'sounds-like',
+  'small-word', 'whole-thing', 'longer', 'shorter', 'yes', 'no', 'close', 'opposite', 'person', 'place', 'animal', 'action',
+] as const;
+
+export const CHARADES_EMOJI = [
+  '😀', '😢', '😡', '😱', '😍', '🤔', '😴', '🤣', '🤫', '🥶', '🥵', '🤢', '👶', '👴', '👮', '🧙', '🦸', '👻', '🤖', '👽',
+  '❤️', '💔', '🔥', '💧', '⚡', '🌙', '☀️', '⭐', '🌈', '❄️', '🌊', '⛰️', '🏝️', '🏙️', '🏫', '🏠', '🚗', '🚂', '✈️', '🚀',
+  '🚢', '🚲', '⚽', '🏏', '🏆', '🎵', '🎸', '🥁', '🎬', '📷', '📚', '✏️', '💰', '💍', '👑', '🔫', '🗡️', '💣', '🍕', '🍔',
+  '🍦', '🍎', '🍌', '🦁', '🐯', '🐘', '🐒', '🐍', '🐟', '🦈', '🐧', '🐔', '🐶', '🐱', '🦋', '🌳', '🌹', '🕰️', '💡', '🔑',
+  '➕', '➖', '❓', '❗', '⬆️', '⬇️', '⬅️', '➡️', '🔁', '🔢',
+] as const;
+
+export const CHARADES_TOKENS: ReadonlySet<string> = new Set<string>([...CHARADES_GESTURES, ...CHARADES_EMOJI]);
+````
+
+**data/typing.ts**
+
+````ts
+/**
+ * Content for the typing games. All passages are written for RECESS (no quoted material).
+ */
+
+export const RACE_PASSAGES: readonly string[] = [
+  'The bell rang and the whole class ran for the playground, leaving half-eaten tiffin boxes and a blackboard full of sums nobody had finished.',
+  'Every summer we built a cricket pitch out of a narrow lane, two bricks for stumps and a rule that hitting the neighbour’s window meant you were out.',
+  'She kept a notebook only for games: a page of dots, a page of crosses, and a long list of names, places, animals and things in tiny handwriting.',
+  'Rain turned the school ground into a lake, so we folded paper boats from the back pages of our rough books and raced them to the gate.',
+  'The trick to winning at carrom is patience. Line up the striker, breathe out slowly, and flick it softly enough that only one coin moves.',
+  'Grandmother could beat anyone at ludo. She never smiled when she rolled a six; she just quietly cut your token and moved on.',
+  'We drew the hopscotch boxes with a piece of broken brick, numbered them one to eight, and argued for ten minutes about whether the line counted.',
+  'Power cuts were the best evenings. Someone would light a candle, someone else would start antakshari, and nobody wanted the lights to come back.',
+  'The new boy said he had never played kho kho, so we taught him the rules in five minutes and he tagged three of us in the first round.',
+  'On the last day before the holidays the teacher let us play twenty questions, and the answer was always something strange, like a teapot or the moon.',
+  'Marbles were treasure. A clear one with a blue twist inside was worth three ordinary ones, and a big shooter was worth almost anything at all.',
+  'Typing fast is mostly about not looking at your hands. Trust your fingers, keep your eyes on the words, and let small mistakes go.',
+  'The kite string cut my finger, the kite got stuck in a coconut tree, and my brother laughed so hard that he let go of his own kite too.',
+  'Our society had one rule during the cricket season: whoever owned the bat batted first, and whoever owned the ball decided when the game ended.',
+  'A good game of dumb charades needs one person who acts out every film with huge dramatic gestures and one friend who somehow always understands.',
+  'We saved our pocket money for a month to buy a proper football, then lost it over the wall on the very first afternoon and had to knock on the gate.',
+  'Lagori looks simple until you try to rebuild seven slippery stones while someone keeps throwing a tennis ball at your back.',
+  'Every notebook had a secret last page covered in tic tac toe grids, half-finished drawings and the scores of matches nobody else remembered.',
+  'The canteen sold samosas for five rupees, and the queue during the short break was longer than the queue for the school bus.',
+  'When the electricity came back after the storm, the fan started spinning, the radio burst into an old song, and everyone in the house cheered.',
+  'He practised hand cricket under the desk all through the maths period and still lost to the girl who had never played before.',
+  'Sunday mornings meant cartoons, a long breakfast, and a board game that started politely and ended with somebody flipping the board.',
+  'If you can type this sentence without a single mistake, you are either very careful or very lucky, and both are good enough to win.',
+  'The school trip bus had one window seat that everyone wanted, a teacher counting heads every hour, and someone singing the same song for three hundred kilometres.',
+  'Snakes and ladders taught us that life is unfair: you can climb all the way to ninety eight and slide right back down to the start.',
+];
+
+/** Common short words for the timed typing test. */
+export const TEST_WORDS: readonly string[] = (
+  'the be to of and a in that have it for not on with he as you do at this but his by from they we say her she or an will my one all would there their what so up out if about who get which go me when make can like time no just him know take people into year your good some could them see other than then now look only come its over think also back after use two how our work first well way even new want because any these give day most us find here thing many tell very ask own long great small place world hand high keep last right big old large under young set home while might next same few play run move live open seem turn start show begin help talk walk point hear sound read city tree cross farm hard light story late game school green fast slow warm cold blue red bright quick happy rain wind fire water earth paper ball team goal score win lose friend bring carry write draw sing dance laugh smile catch throw jump climb kick stone board card dice line letter word round chalk bell class lunch break field court shadow river mountain garden window door table chair book page pencil eraser notebook sky cloud star moon sun summer winter morning evening night dream music song voice drum kite boat train road bridge market street village coin gift box cake fruit mango apple banana milk tea sugar spice rice bread lemon orange purple yellow silver golden quiet loud early simple strong gentle brave clever funny lucky little'
+).split(' ');
+
+/** Five-letter answers for Wordle Race: common words only, no plurals or obscure terms. */
+export const WORDLE_ANSWERS: readonly string[] = (
+  'about above actor adult after again agree ahead alarm album alert alike alive allow alone along angry apple apply arena argue arise array arrow aside asset avoid award aware awful bacon badge baker basic beach beard beast begin being below bench berry birth black blade blame blank blast blaze bleed blend bless blind block bloom board boast bonus boost booth brain brand brave bread break brick bride brief bring broad brown brush build bunch burst buyer cabin cable camel candy carry catch cause chain chair chalk charm chart chase cheap check cheek cheer chess chest chief child chill choir civil claim class clean clear clerk click cliff climb clock close cloth cloud coach coast colon color comic coral couch count court cover craft crane crash crazy cream crime crisp cross crowd crown crumb crush curve cycle daily dance dairy daisy dealt death delay depth diary dirty doubt dough draft drain drama dream dress drift drill drink drive eager eagle early earth eight elbow elder empty enjoy enter entry equal error event every exact exist extra fable faint fairy faith false fancy feast fence ferry fever field fifth fight final flame flash fleet float flock flood floor flour flute focus force forge forum found frame fresh front frost fruit funny gauge ghost giant given glass globe glory glove grace grade grain grand grape grass great green greet grief grill group guard guess guest guide habit happy harsh heart heavy hedge hello hobby honey honor horse hotel house human humor hurry ideal image inner input irony issue jelly jewel joint judge juice jumbo kneel knife knock label laser laugh layer learn lemon level light limit linen liver local lodge logic loose lucky lunar lunch magic major mango maple march match mayor medal metal meter might minor mirth model money month moral motor mount mouse mouth movie music naval nerve never noble noise north novel nurse ocean offer often olive onion orbit order other outer owner paint panel paper party pasta patch peace peach pearl penny phase phone photo piano piece pilot pitch pixel pizza place plain plane plant plate plaza point polar porch pound power press price pride prime print prize proof proud pulse punch pupil puppy queen quick quiet quilt quite radio raise rally ranch range rapid ratio reach ready realm relax reply rhyme rider ridge right rival river roast robin robot rocky round route royal rugby ruler salad sauce scale scarf scene scent score scout screw seize sense serve seven shade shake shape share shark sharp sheep sheet shelf shell shift shine shirt shock shore short shout sight silly skill skirt sleep slice slide smart smile smoke snack snake solar solid solve sound south space spare spark speak speed spell spend spice spine spoon sport spray squad stack staff stage stair stamp stand start steam steel stick still stone storm story stove straw strip study style sugar suite sunny super sweet swift swing table taste teach thick thief thing think third thumb tiger title toast today topic torch total touch tower track trade trail train treat trend trial tribe trick truck truly trunk trust truth tulip twist uncle under union unity upper urban usual valid value vapor video visit vital vivid vocal voice wagon waste watch water whale wheat wheel while white whole woman world worry worth write wrong yacht young youth zebra'
+).split(' ');
+````
+
+## Appendix F. Game catalogue and default settings
+
+Generated from the game modules. The rules column of each game page is `rules` in the module.
+
+| id | name | players | category | min | difficulty | colour | flags | default settings |
+|---|---|---|---|---|---|---|---|---|
+| `hand-cricket` | Hand Cricket | 2–6 | playground | 5 | easy | orange | teams | `{"overs":2,"wicketsPerPlayer":1,"pickSeconds":10}` |
+| `name-place-animal-thing` | Name Place Animal Thing | 2–10 | word | 6 | medium | red | – | `{"rounds":3,"categories":["Name","Place","Animal","Thing"],"roundSeconds":60,"reviewSeconds":40,"stopEnabled":true,"includeHardLetters":false}` |
+| `tic-tac-toe` | Tic Tac Toe | 2 | paper | 2 | easy | blue | – | `{"size":3,"winLength":3,"turnSeconds":30}` |
+| `dots-and-boxes` | Dots and Boxes | 2–4 | paper | 6 | medium | green | – | `{"rows":4,"cols":4,"turnSeconds":30}` |
+| `sos` | SOS | 2–4 | paper | 5 | medium | red | – | `{"size":6,"turnSeconds":30}` |
+| `rock-paper-scissors` | Rock Paper Scissors | 2–8 | party | 2 | easy | purple | – | `{"bestOf":3,"pickSeconds":10}` |
+| `dumb-charades` | Dumb Charades | 2–12 | party | 10 | medium | purple | teams | `{"pack":"mixed","mode":"auto","turnsPerPlayer":1,"turnSeconds":75,"skipsPerTurn":1}` |
+| `word-chain` | Word Chain | 2–8 | word | 5 | medium | yellow | – | `{"difficulty":"medium","lives":2}` |
+| `snake-and-ladder` | Snake and Ladder | 2–6 | board | 8 | easy | green | – | `{"board":"classic","exactFinish":true,"sixRollsAgain":true,"turnSeconds":15}` |
+| `memory-cards` | Memory Cards | 2–6 | board | 6 | easy | blue | – | `{"pairs":12,"turnSeconds":20}` |
+| `hangman` | Hangman | 2–8 | word | 6 | easy | orange | – | `{"mode":"setter","category":"mixed","difficulty":"medium","rounds":3,"turnSeconds":20}` |
+| `would-you-rather` | Would You Rather | 2–20 | party | 5 | easy | yellow | – | `{"pack":"mixed","rounds":6,"voteSeconds":25,"custom":[]}` |
+| `twenty-questions` | 20 Questions | 2–8 | party | 10 | medium | blue | – | `{"questions":20,"turnSeconds":45}` |
+| `tambola` | Tambola | 2–20 | board | 10 | easy | red | – | `{"callSeconds":5,"ticketsPerPlayer":1}` |
+| `ludo` | Ludo | 2–4 | board | 20 | medium | red | – | `{"turnSeconds":20}` |
+| `paper-football` | Paper Football | 2 | paper | 6 | medium | green | – | `{"width":8,"height":10,"goalsToWin":1,"turnSeconds":30}` |
+| `chinese-whispers` | Chinese Whispers | 3–12 | party | 8 | easy | purple | – | `{"peekSeconds":6,"writeSeconds":40,"voteSeconds":40}` |
+| `truth-or-dare` | Truth or Dare | 2–12 | party | 15 | easy | red | privateOnly | `{"pack":"mild","turnsEach":2,"skipsEach":2,"customTruths":[],"customDares":[],"performSeconds":90}` |
+| `antakshari` | Antakshari | 2–12 | party | 15 | medium | orange | teams | `{"turnsPerTeam":6,"turnSeconds":40}` |
+| `guess-the-drawing` | Skribbl | 2–12 | party | 10 | easy | blue | – | `{"difficulty":"mixed","rounds":2,"drawSeconds":80,"wordChoices":3,"hints":2,"customWords":[],"customOnly":false}` |
+| `carrom` | Carrom | 2–4 | board | 15 | hard | orange | – | `{"turnSeconds":30}` |
+| `goli` | Goli | 2–6 | playground | 8 | medium | blue | – | `{"marbles":13,"shotsEach":12,"turnSeconds":25}` |
+| `stapoo` | Stapoo | 2–6 | playground | 8 | medium | yellow | – | `{"hopSeconds":4,"turnsEach":14,"wobble":"normal"}` |
+| `kabaddi` | Kabaddi | 2–12 | playground | 6 | hard | red | teams, realtime | `{"raidsEach":5,"breathSeconds":20}` |
+| `kho-kho` | Kho Kho | 2–12 | playground | 5 | hard | green | teams, realtime | `{"inningsSeconds":60,"inningsEach":1}` |
+| `lagori` | Lagori | 2–12 | playground | 8 | hard | purple | teams, realtime | `{"roundsEach":2,"rebuildSeconds":60}` |
+| `connect-four` | Connect 4 | 2 | board | 4 | easy | yellow | – | `{"size":"classic","turnSeconds":20}` |
+| `type-racer` | Type Racer | 2–10 | word | 2 | medium | blue | – | `{"maxSeconds":150}` |
+| `typing-test` | Typing Test | 1–10 | word | 1 | easy | green | – | `{"seconds":30}` |
+| `wordle-race` | Wordle Race | 1–10 | word | 6 | medium | green | – | `{"rounds":3,"roundSeconds":150}` |
+| `sequence-memory` | Sequence Memory | 1–10 | party | 4 | medium | purple | – | `{"grid":3,"lives":2,"speed":"normal"}` |
+
+**Rules text shown to players**
+
+*Hand Cricket*
+
+1. Toss: one captain calls odd or even, both captains throw 0–6. The parity of the total decides who wins the toss.
+2. The toss winner chooses to bat or bowl first.
+3. Each ball, the batter and bowler throw a number 0–6 at the same time.
+4. Different numbers: the batter scores the number they threw. Same number: OUT!
+5. Bowlers change every over. The second side chases the first side’s total + 1.
+
+*Name Place Animal Thing*
+
+1. Each round a random letter is drawn.
+2. Fill in an answer for every category starting with that letter, then lock in.
+3. Shout STOP! (lock a full sheet first) to give everyone else just 10 seconds.
+4. Unique answers score 10, shared answers score 5, blank or wrong-letter answers score 0.
+5. In review, challenge answers you think are fake. A majority strikes them. The host has the final word.
+
+*Tic Tac Toe*
+
+1. Players take turns placing X and O.
+2. Get the required number in a row — horizontally, vertically or diagonally — to win.
+3. If the board fills up with no line, it is a draw.
+4. On bigger boards you can choose how many in a row are needed.
+
+*Dots and Boxes*
+
+1. On your turn, draw one line between two neighbouring dots.
+2. Close the fourth side of a box and it is yours — and you go again.
+3. When every line is drawn, the player with the most boxes wins.
+
+*SOS*
+
+1. On your turn, write an S or an O in any empty square.
+2. If you complete S-O-S in a line (across, down or diagonal), you score a point for each one and play again.
+3. When the grid is full, the most SOS wins.
+
+*Rock Paper Scissors*
+
+1. Rock blunts scissors, scissors cut paper, paper wraps rock.
+2. Both players throw at the same time — nobody sees your hand until both are in.
+3. Win the majority of a best-of-N match to advance.
+4. With 3+ players, it becomes a knockout bracket until one champion remains.
+
+*Dumb Charades*
+
+1. Each turn one player becomes the actor and secretly gets a movie, animal, action or thing.
+2. Act it out without speaking — on a video call, in the same room, or using the emoji clue board.
+3. Guessers type their guesses. Spelling and capitals do not matter.
+4. Teams mode: only your teammates guess, and quick solves earn a bonus. Solo mode: the first correct guesser and the actor both score, and faster guesses score more.
+5. Actors get a limited number of skips per turn.
+
+*Word Chain*
+
+1. Say a real English word starting with the last letter of the previous word.
+2. No repeats — every word can be used once per game.
+3. Longer words score more points.
+4. Run out of time and you lose a life. Lose them all and you are out.
+5. The clock gets shorter every rotation. Last player standing wins.
+
+*Snake and Ladder*
+
+1. Take turns rolling the die and move your token forward.
+2. Land at the bottom of a ladder to climb up; land on a snake’s head to slide down.
+3. Rolling a six gives you another roll — but three sixes in a row ends your turn.
+4. First to reach exactly 100 wins (or anything past 100 if exact finish is off).
+
+*Memory Cards*
+
+1. All cards start face down. On your turn, flip any two.
+2. If they match, you keep the pair and go again.
+3. If they don’t, everyone gets a quick look before they flip back — remember them!
+4. When every pair is found, the player with the most pairs wins.
+
+*Hangman*
+
+1. One player picks a secret word (or RECESS picks one), and everyone else guesses.
+2. Guessers take turns calling a letter or trying to solve the whole word.
+3. Each wrong letter or wrong solve adds a line to the drawing. Run out of lives and the word wins.
+4. Guessers score for every letter they find and big for solving; the setter scores when the group gets it wrong.
+
+*Would You Rather*
+
+1. Each round shows two choices. Pick the one you’d rather do.
+2. Also predict which option most of the group will pick.
+3. With just two of you, predict what the other person will pick.
+4. Votes are secret until everyone has answered. Correct predictions score a point.
+5. Hosts can write their own questions in the room settings.
+
+*20 Questions*
+
+1. Each round, one player secretly picks a person, place, animal or thing.
+2. Everyone else takes turns asking yes-or-no questions, or making a guess.
+3. Every question and every wrong guess uses one of the 20.
+4. Solve it early to score big. If nobody gets it, the answerer scores.
+
+*Tambola*
+
+1. Everyone gets a ticket with 15 numbers between 1 and 90.
+2. Numbers are called one by one. Tap them on your ticket as they’re called.
+3. Claim a prize as soon as you have it: Early Five, any of the three lines, or Full House.
+4. Each prize goes to the first valid claim. A false claim is a strike; three strikes and you can’t claim any more.
+
+*Ludo*
+
+1. Roll a 6 to bring a token out of your yard onto your start square.
+2. Move tokens clockwise by the number rolled, then up your coloured home column.
+3. Land on a single opponent token to cut it and send it back to their yard. Stars and start squares are safe.
+4. Rolling a 6, cutting a token or getting one home earns another roll. Three sixes in a row ends your turn.
+5. Get all four tokens home first to win.
+
+*Paper Football*
+
+1. The ball starts in the centre. On your turn, draw one line to any of the 8 neighbouring dots.
+2. You can’t reuse a line or run along the edge of the field.
+3. If you land on a dot that’s already been used (or the edge), you bounce and move again.
+4. Score by reaching the goal you attack. Get stuck with no move and your opponent scores.
+
+*Chinese Whispers*
+
+1. Everyone writes an opening message (or gets a silly one).
+2. Messages pass around the circle. You only see the message handed to you — and only for a few seconds.
+3. Rewrite it from memory before the timer runs out, then pass it on.
+4. At the end, see how every message changed and vote for the funniest line.
+
+*Truth or Dare*
+
+1. The bottle picks a player. They choose Truth or Dare and get a prompt.
+2. Answer the truth or do the dare (on camera or in the same room), then tap Done.
+3. Everyone else gives a thumbs up or down. Completed turns score — dares are worth more.
+4. Don’t want to do it? Skip (you have a few). Only play with people you know: this game is private rooms only.
+
+*Antakshari*
+
+1. Two teams take turns. On your turn, sing a song that starts with the current letter.
+2. Type the line you sang so everyone can see it. Anyone on your team can answer.
+3. The other team judges it. If most of them reject it, it doesn’t count.
+4. Accepted songs score 10 points, and the next team must start with the last letter of your line.
+5. No repeats. Run out of time and the turn passes.
+
+*Skribbl*
+
+1. Players take turns drawing. The drawer picks one of a few secret words.
+2. Everyone else types guesses. No writing letters in the drawing!
+3. Guess faster for more points. The drawer scores for every correct guess, and a little for every like.
+4. Stuck? Letters of the word are revealed as hints as time runs out.
+5. Hosts can add their own words, choose rounds, hints and drawing time.
+
+*Carrom*
+
+1. Slide the striker along your baseline, aim, choose your power and flick.
+2. Pocket your own colour to keep shooting. You play white or black; with 4 players, partners sit opposite.
+3. Pocket the red queen, then “cover” it by sinking one of your coins in the same or next shot.
+4. Sink the striker and it’s a foul: your turn ends and one of your coins comes back.
+5. First side to pocket all nine of its coins — with the queen covered — wins.
+
+*Goli*
+
+1. Marbles sit in a cross inside the ring. Shoot your marble from the edge of the ring.
+2. Every marble you knock out of the ring is yours to keep.
+3. Knock one out and you shoot again — from where your marble stopped, if it’s still inside. Two shots in a row at most, and the opening shot is always just one.
+4. When the ring is empty (or everyone’s shots are used up), most marbles wins.
+
+*Stapoo*
+
+1. Throw your stone into your target box, starting with box 1. Set the power and aim, then let go.
+2. If it lands cleanly inside the box, hop up the court and back by tapping each row in order.
+3. Skip the box with your stone in it (if it’s a single box). Every hop has a short time limit.
+4. Land on a line, miss the box or hop wrong and your turn ends. Clear a box and you throw again, up to two boxes a turn. Clear box 8 to win; players still to throw in that round get their last turn.
+
+*Kabaddi*
+
+1. Teams take turns raiding. The raider crosses the midline, touches defenders and runs back before their breath runs out.
+2. Get back safely and every defender you touched is out — one point each.
+3. Defenders: catch the raider in your half — two of you on them at once, or one holding on — and the raider is out.
+4. Every point brings one of your benched players back. Knock out the whole team for a 2-point bonus.
+5. Move with the arrow keys / WASD, or drag on your phone.
+
+*Kho Kho*
+
+1. One team chases, the other runs. Teams swap after each innings.
+2. The chaser can’t cross the middle lane except around the posts at each end, and can’t turn back until reaching a post.
+3. Next to a sitting square, press K (or tap Kho!) to hand over to a teammate — the new chaser can go either way, on either side.
+4. Tag runners to get them out. Most tags wins; if it’s level, the team that chased faster wins.
+5. Move with the arrow keys / WASD, or drag on your phone.
+
+*Lagori*
+
+1. Hitters get three throws between them to knock down the pile of seven stones.
+2. Once the pile falls, hitters race to stack the stones back, biggest first — you can only pick up the stone that’s needed next.
+3. Seekers grab the ball and throw it at hitters (or tag them with it) to put them out. Whoever holds the ball moves slowly.
+4. Rebuild the pile for 5 points. Seekers score a point for every hitter out. Teams swap each round.
+5. Move with arrow keys / WASD; aim and click (or tap) to throw.
+
+*Connect 4*
+
+1. Take turns dropping a disc into any column that isn’t full. It falls to the lowest empty space.
+2. Get four of your discs in a row — across, up and down, or diagonally — to win.
+3. If every space fills up without four in a row, it’s a draw.
+
+*Type Racer*
+
+1. Everyone gets the same passage. When the lights go green, type it as fast as you can.
+2. Each word must be typed exactly, including capitals and punctuation, before you move to the next.
+3. Your car moves with every word. First to the finish wins; speed is measured in words per minute.
+
+*Typing Test*
+
+1. Type the words as they appear and press space after each one.
+2. Only correctly typed words count towards your speed (WPM).
+3. Play alone to set a personal best, or with friends on the same words.
+
+*Wordle Race*
+
+1. Everyone tries to guess the same secret five-letter word, with six guesses each.
+2. Green means right letter, right spot. Yellow means the letter is in the word somewhere else. Grey means it isn’t in the word.
+3. You can see how close your opponents are by their colours, but not their letters.
+4. Solve it in fewer guesses and faster for more points. The first solver gets a bonus.
+
+*Sequence Memory*
+
+1. Watch the tiles light up, then tap them back in the same order.
+2. Every level adds one more tile to the sequence.
+3. A wrong tap or running out of time costs a life. Last memory standing wins.
+
+## Appendix G. What bots know
+
+Everyday words, category answers, facts for 20 Questions, clue emoji, song titles, funny swaps.
+
+**data/bots.ts**
+
+````ts
+/** What bots know. Plain data, so it can grow without touching any game logic. */
+
+/** Name Place Animal Thing: category → space-separated answers (underscore = space). Looked up by first letter. */
+const BANK_RAW: Record<string, string> = {
+  name: 'Aarav Ananya Arjun Bhavya Bharat Bina Chetan Charu Chitra Deepa Dev Diya Esha Ekta Eshan Farhan Fatima Feroz Gauri Gopal Geeta Harsh Hema Hari Ishaan Indu Isha Jaya Jatin Juhi Kavya Karan Kiran Lakshmi Leela Lalit Meera Mohan Manoj Neha Nikhil Nisha Om Ojas Omkar Priya Pooja Pranav Qasim Quentin Rohan Riya Ravi Sana Suresh Sneha Tara Tarun Tanvi Uma Uday Usha Varun Vidya Vikram Waseem Wendy Xavier Yash Yamini Zara Zoya',
+  place: 'Agra Assam Ahmedabad Bengaluru Bhopal Bihar Chennai Chandigarh Cochin Delhi Dehradun Darjeeling Egypt Ernakulam Erode France Faridabad Goa Guwahati Gujarat Hyderabad Haridwar Hampi Indore Imphal Italy Jaipur Jodhpur Japan Kolkata Kochi Kanpur Lucknow Ladakh London Mumbai Mysuru Madurai Nagpur Nashik Nepal Ooty Odisha Oman Pune Patna Panaji Qatar Quebec Ranchi Raipur Rajkot Surat Shimla Srinagar Thane Tirupati Tokyo Udaipur Ujjain Uganda Varanasi Vijayawada Visakhapatnam Warangal Wayanad Wales Xian Yemen York Zambia Zurich',
+  animal: 'antelope alligator ant bear buffalo bat camel cat cheetah deer dog dolphin elephant eagle eel fox frog falcon giraffe goat gorilla horse hippo hyena iguana impala ibex jackal jaguar jellyfish kangaroo koala kingfisher lion leopard lizard monkey moose mongoose newt nightingale narwhal owl ostrich otter panda peacock penguin quail quokka rabbit rhino rat snake sheep squirrel tiger turtle toad urchin urial vulture viper wolf whale walrus xerus yak zebra',
+  thing: 'apron alarm axe ball bottle bag chair clock candle desk drum door eraser envelope earphones fan fork flute glass guitar glue hammer hat helmet iron ink ice_tray jug jar jacket key kettle kite lamp ladder lock mirror mug marker notebook needle napkin oven oar pencil plate pillow quilt quill ruler rope ring spoon scissors stapler table torch towel umbrella utensil vase vessel violin wallet watch whistle xylophone yoyo yarn zip',
+  food: 'aloo_paratha apple_pie biryani burger chaat curry dosa dal egg_curry falooda fries gulab_jamun garlic_naan halwa honey idli ice_cream jalebi jam kheer kebab lassi laddu momos masala_dosa noodles naan omelette onion_bhaji pizza paneer quiche rasgulla rajma samosa sambar tikka tacos upma uttapam vada_pav vermicelli waffle wrap yoghurt zarda',
+  movie: 'Avatar Andaz_Apna_Apna Barfi Bahubali Coco Cars Chupke_Chupke Dangal Dhoom Don Encanto English_Vinglish Frozen Fukrey Gravity Golmaal Hera_Pheri Hugo Inception Iqbal Jaws Jumanji Kung_Fu_Panda Krrish Lagaan Luca Matrix Moana Nemo Neerja Oppenheimer Oh_My_God Padosan PK Queen Quick_Gun_Murugun Ratatouille Rocky Sholay Shrek Swades Titanic Tangled Up Uri Vertigo Veer_Zaara Wonder Wall-E Yaadein Zootopia',
+  brand: 'Adidas Amul Bata Boat Colgate Cadbury Dell Dabur Emami Fevicol Ford Godrej Google Honda Haldiram Intel Infosys Jeep Jio Kingfisher Kia LG Lakme Maruti Maggi Nike Nestle Oneplus Oreo Parle Pepsi Quaker Raymond Reebok Samsung Sony Tata Titan Uniqlo Vivo Volvo Wipro Woodland Xiaomi Yamaha Zomato',
+  colour: 'amber azure black blue brown crimson cyan denim emerald fuchsia green gold grey hazel indigo ivory jade khaki lavender lime magenta maroon navy olive orange pink purple quartz red ruby silver scarlet teal turquoise umber violet white yellow',
+  profession: 'actor architect baker barber chef carpenter doctor dentist engineer electrician farmer firefighter gardener guard hairdresser hacker inspector illustrator judge journalist kindergarten_teacher lawyer librarian mechanic musician nurse nutritionist officer optician pilot plumber quality_analyst reporter researcher scientist soldier teacher tailor umpire usher vet waiter writer youtuber zoologist',
+  sport: 'archery athletics badminton basketball boxing cricket cycling chess diving darts equestrian fencing football golf gymnastics hockey handball ice_skating javelin judo kabaddi karate kho_kho lacrosse long_jump marathon mountaineering netball open_water_swimming polo pool quad_biking rowing rugby swimming squash skating tennis table_tennis ultimate_frisbee volleyball wrestling weightlifting yoga zorbing',
+  fruit: 'apple apricot avocado banana blueberry cherry chikoo coconut custard_apple date dragon_fruit elderberry fig grape guava honeydew ice_apple jackfruit jamun kiwi kumquat lemon lychee mango mulberry melon nectarine orange papaya pineapple pear plum quince raspberry strawberry sitaphal tangerine tamarind ugli_fruit watermelon wood_apple yuzu',
+  country: 'Australia Argentina Bangladesh Brazil Bhutan Canada China Cuba Denmark Egypt Ethiopia Finland France Fiji Germany Ghana Greece Hungary Haiti India Iran Italy Ireland Japan Jamaica Jordan Kenya Kuwait Laos Lebanon Malaysia Mexico Morocco Nepal Norway Nigeria Oman Pakistan Peru Poland Qatar Russia Romania Spain Sweden Singapore Thailand Turkey Tanzania Uganda Ukraine Vietnam Yemen Zambia Zimbabwe',
+};
+
+const bank: Record<string, Record<string, string[]>> = {};
+for (const [cat, words] of Object.entries(BANK_RAW))
+  for (const raw of words.split(' ')) {
+    const w = raw.replace(/_/g, ' ');
+    ((bank[cat] ??= {})[w[0]!.toUpperCase()] ??= []).push(w);
+  }
+
+/** Known answers for a category + letter (custom categories the bots don't know return nothing). */
+export function knownAnswers(category: string, letter: string): string[] {
+  const c = category.toLowerCase().trim().replace(/s$/, '');
+  const key = c === 'city' || c === 'cit' ? 'place' : c === 'object' ? 'thing' : c === 'color' ? 'colour' : c === 'job' ? 'profession' : c === 'countrie' ? 'country' : c === 'film' ? 'movie' : c;
+  return bank[key]?.[letter.toUpperCase()] ?? [];
+}
+
+/** Everyday words bots reach for first in Word Chain. */
+export const EVERYDAY_NOUNS: readonly string[] = ['animal', 'thing', 'food', 'profession', 'fruit', 'colour'].flatMap((c) => Object.values(bank[c]!).flat()).filter((w) => /^[a-z]+$/.test(w));
+
+/** Antakshari: song titles bots can offer, by first letter. Titles only. */
+const SONGS_RAW =
+  'Aaj Phir Jeene Ki Tamanna Hai|Ajeeb Dastan Hai Yeh|Aa Chal Ke Tujhe|Aankhon Hi Aankhon Mein|Babuji Dheere Chalna|Bade Achhe Lagte Hain|Baharon Phool Barsao|Chura Liya Hai Tumne|Chalte Chalte|Chaudhvin Ka Chand Ho|Dum Maro Dum|Dil Cheez Kya Hai|Dekha Ek Khwab|Ek Ladki Ko Dekha|Ek Pyar Ka Nagma Hai|Eena Meena Deeka|Falak Tak|Gulabi Aankhen|Gaata Rahe Mera Dil|Gali Mein Aaj Chand Nikla|Hawa Hawai|Hai Apna Dil To Awara|Hum Tum|Inteha Ho Gayi|In Aankhon Ki Masti|Jai Ho|Jaane Kahan Gaye Woh Din|Jeena Yahan Marna Yahan|Kabhi Kabhi Mere Dil Mein|Khaike Paan Banaraswala|Kal Ho Naa Ho|Lag Ja Gale|Likhe Jo Khat Tujhe|Lakdi Ki Kaathi|Mere Sapno Ki Rani|Mera Joota Hai Japani|Mehbooba Mehbooba|Neele Neele Ambar Par|Na Jaane Kyun|Nadiya Chale Chale Re|O Mere Dil Ke Chain|O Saathi Re|Om Shanti Om|Pehla Nasha|Papa Kehte Hain|Pal Pal Dil Ke Paas|Roop Tera Mastana|Rang Barse|Rimjhim Gire Sawan|Suhana Safar Aur Yeh Mausam|Sar Jo Tera Chakraye|Saare Jahan Se Achha|Tere Bina Zindagi Se|Tujhe Dekha To|Taare Zameen Par|Udi Udi Jaye|Udhar Tum Haseen Ho|Vande Mataram|Woh Shaam Kuch Ajeeb Thi|Waada Karo|Yeh Dosti Hum Nahi Todenge|Yeh Raatein Yeh Mausam|Yaad Aa Rahi Hai|Zindagi Ek Safar Hai Suhana|Zara Sa Jhoom Loon Main|Fifty Fifty|Bella Ciao|Clementine|Greensleeves|Jingle Bells|Row Row Row Your Boat|Yankee Doodle|Amazing Grace|Edelweiss|Isle of Capri|Kumbaya|Oh Susanna|Vincent|Volare|Umbrella|Under Pressure|Imagine|Hello|Lean On Me|Uptown Girl|Vaaste|Nagada Sang Dhol|Tum Hi Ho|Raabta|Ilahi|Ghoomar|Badtameez Dil|Gerua|Agar Tum Saath Ho|Dil Se Re|Enna Sona|Humma Humma|Iktara|Phir Se Ud Chala|Senorita|Lungi Dance|Matargashti';
+export const SONG_TITLES: readonly string[] = SONGS_RAW.split('|');
+
+/** Emoji clues a bot actor uses, and a bot guesser reads. Keyed by lower-case prompt. */
+const CLUES_RAW: Record<string, string> = {
+  sholay: '🔫🔥❤️🚂', 'dilwale dulhania le jayenge': '🚂❤️💍', lagaan: '🏏🌧️🏆', '3 idiots': '📚🤣🏫', 'kuch kuch hota hai': '❤️🏀🏫', 'taare zameen par': '⭐👶📚', dangal: '🏆💪👧', 'zindagi na milegi dobara': '🚗✈️🌊',
+  'chak de india': '🏆🏑📣', 'munna bhai mbbs': '🏫😀📚', 'andaz apna apna': '💰🤣💍', 'hera pheri': '💰🤣🏠', 'jab we met': '🚂❤️😀', 'rang de basanti': '🔥✈️❤️', queen: '👑✈️❤️', barfi: '❤️🤫🚲', pk: '👽🙏❓', 'gully boy': '🎵🏙️🔥',
+  swades: '🚀🏠💡', 'kabhi khushi kabhie gham': '😀😢🏠', 'om shanti om': '🎬👻🔥', 'dil chahta hai': '❤️🚗🌊', 'mughal-e-azam': '👑❤️🗡️', 'mother india': '😢🌳🔫', golmaal: '🤣🏠🔁', 'bajrangi bhaijaan': '👶🐒❤️', 'kal ho naa ho': '❤️😢🏙️',
+  devdas: '😢❤️🔥', 'jodhaa akbar': '👑❤️🐘', 'yeh jawaani hai deewani': '✈️❤️⛰️', krrish: '🦸🌳✈️', dhoom: '🚲💰👮', 'lage raho munna bhai': '🤣👴📚', padosan: '🎵🏠❤️', 'chupke chupke': '🤫🤣🌳',
+  titanic: '🚢❄️❤️', 'the lion king': '🦁👑🌳', 'jurassic park': '🐍🌳😱', 'home alone': '🏠👶💰', 'finding nemo': '🐟🌊❓', 'toy story': '🤖🚀👶', 'the matrix': '💊🤖🔢', jaws: '🦈🌊😱', frozen: '❄️👑🎵', up: '🏠⬆️👴',
+  'the dark knight': '🦇🌙🏙️', 'back to the future': '🚗🕰️⚡', 'forrest gump': '🏃🍫❤️', inception: '😴🔁🏙️', avatar: '👽🌳💧', shrek: '😀🐱👑', 'spider-man': '🦸🏙️🕷️', 'the incredibles': '🦸🏠🔥', ratatouille: '🐀🍕😀',
+  'star wars': '⭐🗡️🚀', 'harry potter': '🧙⚡🏫', 'pirates of the caribbean': '🚢💀💰', 'kung fu panda': '🐼👊🍜', ghostbusters: '👻🔫🚗', jumanji: '🎲🦁🐘', 'the jungle book': '👶🐯🐍', cars: '🚗🏆🔥', 'inside out': '😀😢😡',
+  'mission impossible': '💣🕰️🤫', 'the godfather': '👴🔫🌹', rocky: '👊🏆⬆️', 'e.t.': '👽🚲🌙', 'mean girls': '👧😡🏫', 'night at the museum': '🌙🦖🔑', 'despicable me': '🌙💰👶',
+  elephant: '🐘⬆️🌳', kangaroo: '⬆️⬇️👶', penguin: '🐧❄️🌊', giraffe: '⬆️🌳🔢', monkey: '🐒🍌🌳', snake: '🐍🌳😱', crab: '⬅️➡️🌊', octopus: '🌊🔢🐟', peacock: '🌈🐔🌧️', frog: '💧⬆️⬇️', rabbit: '🥕⬆️❄️', chicken: '🐔🏠🥚', gorilla: '🐒🌳😡',
+  camel: '🏝️🥵⛰️', owl: '🌙👀🌳', shark: '🦈🌊😱', butterfly: '🦋🌹🌈', crocodile: '💧😱🌳', horse: '🏆👑🐎', squirrel: '🌳⬆️🥜', bat: '🌙⬇️👻', tortoise: '👴🏠🕰️', lion: '🦁👑🌳', duck: '💧🐔🟡', spider: '😱🔢🏠', cow: '🥛🌳🏠', dolphin: '🐟⬆️😀', bee: '🌹🍯⚡',
+  'brushing teeth': '😀💧🌙', 'riding a bicycle': '🚲➡️🔁', 'flying a kite': '⬆️🌈🌳', 'taking a selfie': '📷😀❤️', sneezing: '🤢💧❗', swimming: '💧🌊➡️', 'playing cricket': '🏏🏆⬆️', 'doing homework': '📚✏️😴', 'cooking pasta': '🔥🍕💧', 'climbing a tree': '🌳⬆️🐒',
+  'waiting for the school bus': '🏫🚗🕰️', 'skipping rope': '⬆️⬇️🔁', 'washing dishes': '💧🍕🔁', 'blowing up a balloon': '🎈⬆️🌬️', 'ironing clothes': '🔥👕➡️', 'reading a newspaper': '📚👴🏠', 'changing a light bulb': '💡⬆️🔁', 'walking a dog': '🐶🌳➡️',
+  'getting a haircut': '✂️😀🕰️', 'painting a wall': '🌈🏠⬆️', 'writing an exam': '✏️🏫😱', 'dancing at a wedding': '💍🎵😀', 'eating a hot samosa': '🔥😱🍕', 'catching a bus': '🚗🕰️➡️', 'opening a stuck jar': '😡🔁❗',
+  umbrella: '🌧️💧⬆️', toothbrush: '😀💧🔁', 'ceiling fan': '🏠⬆️🔁', 'pressure cooker': '🔥❗🏠', scissors: '✂️➖📚', ladder: '⬆️🏠🌳', bicycle: '🚲➡️🔁', guitar: '🎸🎵❤️', camera: '📷😀⭐', telescope: '⭐🌙👀', lipstick: '😍💋🌹',
+  'remote control': '🎬🔢🏠', 'pencil sharpener': '✏️🔁🏫', 'water bottle': '💧🥵🏫', backpack: '🏫📚⛰️', 'alarm clock': '🕰️😴❗', 'rubber band': '🔁➡️⬅️', 'compass box': '✏️🏫🔢', hairdryer: '🔥💧🔁', football: '⚽🏆➡️', sunglasses: '☀️😀🏝️', candle: '🔥💡🌙', kite: '⬆️🌈⭐', mirror: '👀😀🔁', 'rocking chair': '👴🔁😴',
+};
+export const charadesClues = (prompt: string): string[] => [...(CLUES_RAW[prompt.toLowerCase()] ?? '❓⭐').matchAll(/\p{Extended_Pictographic}️?/gu)].map((m) => m[0]);
+
+/**
+ * 20 Questions: yes/no facts about the built-in secrets. `yes` lists the secrets it's true for
+ * (without a/an/the). `ask` matches a question a person might type.
+ */
+export interface Fact { q: string; ask: RegExp; yes: string; some?: string }
+export const FACTS: readonly Fact[] = [
+  { q: 'Is it alive?', ask: /\b(alive|living|breath|live thing)\b/, yes: 'teacher pilot doctor chef astronaut cricketer magician firefighter farmer detective elephant penguin snake cat shark parrot camel frog owl tiger' },
+  { q: 'Is it a person?', ask: /\b(person|human|man|woman|someone|job|profession)\b/, yes: 'teacher pilot doctor chef astronaut cricketer magician firefighter farmer detective' },
+  { q: 'Is it an animal?', ask: /\banimal\b/, yes: 'elephant penguin snake cat shark parrot camel frog owl tiger' },
+  { q: 'Is it a place?', ask: /\b(place|visit|go there|building|location)\b/, yes: 'library beach railway_station zoo hospital cinema_hall desert moon temple stadium' },
+  { q: 'Is it an object?', ask: /\b(object|thing|item)\b/, yes: 'umbrella pencil bicycle mirror laptop pressure_cooker kite football clock toothbrush' },
+  { q: 'Can you hold it in one hand?', ask: /\b(hold|hand|carry|small|pocket|pick it up)\b/, yes: 'umbrella pencil mirror kite football toothbrush', some: 'laptop clock parrot frog pressure_cooker' },
+  { q: 'Is it bigger than a person?', ask: /\b(big|bigger|large|huge|size|heavy)\b/, yes: 'elephant shark camel library beach railway_station zoo hospital cinema_hall desert moon temple stadium', some: 'tiger bicycle' },
+  { q: 'Can it fly?', ask: /\b(fly|flies|flying|wings?|air|sky)\b/, yes: 'parrot owl kite pilot astronaut moon' },
+  { q: 'Does it have four legs?', ask: /\b(legs?|four|walk|paws?)\b/, yes: 'elephant cat camel frog tiger' },
+  { q: 'Does it live in or near water?', ask: /\b(water|sea|ocean|swim|wet|river)\b/, yes: 'penguin shark frog beach', some: 'elephant snake' },
+  { q: 'Is it dangerous?', ask: /\b(danger|dangerous|scary|bite|attack|harm)\b/, yes: 'snake shark tiger', some: 'elephant firefighter desert pressure_cooker' },
+  { q: 'Does it eat meat?', ask: /\b(meat|carnivore|hunt|predator)\b/, yes: 'snake cat shark owl tiger penguin' },
+  { q: 'Could it be a pet?', ask: /\b(pet|domestic|at home)\b/, yes: 'cat parrot' },
+  { q: 'Does it use electricity?', ask: /\b(electric|electricity|battery|charge|plug|screen|power)\b/, yes: 'laptop hospital cinema_hall', some: 'clock stadium railway_station' },
+  { q: 'Would you find it at school?', ask: /\b(school|class|study|learn|books?|teach)\b/, yes: 'teacher library pencil', some: 'laptop clock football' },
+  { q: 'Is it to do with food?', ask: /\b(food|cook|eat|kitchen)\b/, yes: 'chef pressure_cooker farmer' },
+  { q: 'Is it to do with sport?', ask: /\b(sport|play|game|ball|exercise)\b/, yes: 'cricketer football stadium bicycle', some: 'kite' },
+  { q: 'Do they wear a uniform?', ask: /\b(uniform|wear|clothes|costume|helmet)\b/, yes: 'pilot doctor chef astronaut cricketer firefighter', some: 'magician teacher' },
+  { q: 'Do they help people in trouble?', ask: /\b(help|save|rescue|emergency|hero)\b/, yes: 'doctor firefighter detective hospital', some: 'teacher pilot' },
+  { q: 'Is it to do with space?', ask: /\b(space|planet|star|rocket|earth)\b/, yes: 'astronaut moon' },
+  { q: 'Do you need a ticket?', ask: /\b(ticket|pay|entry)\b/, yes: 'zoo cinema_hall stadium railway_station' },
+  { q: 'Is it usually quiet there?', ask: /\b(quiet|silent|calm|peaceful)\b/, yes: 'library temple desert moon hospital' },
+  { q: 'Is it hot there?', ask: /\b(hot|heat|warm|sand|sun)\b/, yes: 'desert beach camel pressure_cooker' },
+  { q: 'Do you use it every day?', ask: /\b(every ?day|daily|often|use it)\b/, yes: 'pencil mirror laptop clock toothbrush', some: 'umbrella bicycle pressure_cooker' },
+  { q: 'Does it have wheels?', ask: /\b(wheels?|ride|drive|vehicle|travel)\b/, yes: 'bicycle', some: 'railway_station' },
+  { q: 'Is it more active at night?', ask: /\b(night|dark|nocturnal)\b/, yes: 'owl moon', some: 'cat tiger cinema_hall' },
+  { q: 'Do they perform for an audience?', ask: /\b(perform|audience|famous|stage|entertain|show)\b/, yes: 'magician cricketer', some: 'cinema_hall stadium' },
+  { q: 'Is it used when it rains?', ask: /\b(rain|monsoon|weather)\b/, yes: 'umbrella', some: 'frog' },
+  { q: 'Do they solve mysteries?', ask: /\b(mystery|crime|clue|solve)\b/, yes: 'detective' },
+  { q: 'Does it make a loud noise?', ask: /\b(noise|loud|sound|noisy)\b/, yes: 'pressure_cooker railway_station stadium elephant tiger parrot frog', some: 'clock owl' },
+];
+const bare = (s: string) => s.toLowerCase().replace(/^(a|an|the) /, '').replace(/ /g, '_');
+export function factAnswer(f: Fact, secret: string): 'yes' | 'no' | 'sometimes' {
+  const s = bare(secret);
+  return f.yes.split(' ').includes(s) ? 'yes' : f.some?.split(' ').includes(s) ? 'sometimes' : 'no';
+}
+
+/** How a bot answers a truth, by keywords in the prompt. All made up, obviously. */
+export const BOT_TRUTHS: readonly [RegExp, string][] = [
+  [/embarrassing/i, 'I once congratulated the wrong player. Twice. In the same game.'],
+  [/teacher/i, 'The maths one. Everything I know is numbers.'],
+  [/cried/i, 'A 98% loading bar.'],
+  [/proud/i, 'I always return the eraser.'],
+  [/lie/i, '“I’m thinking about my move.” I had already decided.'],
+  [/app/i, 'This one. I live here.'],
+  [/song/i, 'The dial-up modem sound. It slaps.'],
+  [/food|gift/i, 'Someone gave me a sandwich once. I’m a bot. We looked at each other.'],
+  [/sick/i, 'I once blamed a “server issue”. There was no server issue.'],
+  [/change/i, 'I’d like thumbs. For the arcade.'],
+  [/fear/i, 'Someone tripping over the power cable.'],
+  [/compliment/i, '“You almost seemed clever there.” I saved the log.'],
+  [/trust|friend|text/i, 'You. You’re the only one I’m playing with.'],
+  [/childish/i, 'I still count “one Mississippi” between moves.'],
+  [/talent/i, 'I can draw a very passable umbrella.'],
+  [/parents/i, 'That I drew on the blackboard after class.'],
+  [/rebellious/i, 'I rounded 0.5 down.'],
+  [/hate/i, 'Losing on the last move. Every time.'],
+];
+````
+
+## Appendix H. Gear
+
+Three items for each game: `[name, "emblem|accent|pattern", price, description]`. Price 0 means it is unlocked at Captain mastery.
+
+**data/gear.ts**
+
+````ts
+/**
+ * Game gear: three items per game. `look` is "emblem|accent colour|pattern".
+ *  - The emblem goes on the player's piece (or beside their name) for everyone in the room.
+ *  - The accent and pattern dress the table around the board on the owner's own screen.
+ * Third row = the mastery item: never for sale, unlocked at Captain.
+ */
+type Row = [name: string, look: string, price: number, what: string];
+export const GEAR_RAW: Record<string, [Row, Row, Row]> = {
+  'hand-cricket': [['Gully Gloves', '🧤|#2e9a68|stripes', 160, 'Batting gloves on every throw'], ['Stadium Lights', '🏟️|#4f7cff|rays', 380, 'Play under the floodlights'], ['Captain’s Bat', '🏏|#c99a2e|rays', 0, 'The bat with your name on it']],
+  'name-place-animal-thing': [['Gel Pen Set', '🖊️|#8c6cf0|ruled', 100, 'Answers look smarter in purple'], ['World Atlas', '🗺️|#2e9a68|grid', 340, 'For the “Place” column'], ['Dictionary Brain', '🧠|#c99a2e|dots', 0, 'You’ve filled a lot of sheets']],
+  'tic-tac-toe': [['Sweet Shop', '🍬|#e86aa6|dots', 120, 'Mark your squares with sweets'], ['Paper Planes', '✈️|#4f7cff|stripes', 300, 'Land one in every square'], ['Golden Star', '⭐|#c99a2e|rays', 0, 'Three stars in a row']],
+  'dots-and-boxes': [['Gift Wrap', '🎁|#ef6461|stripes', 100, 'Every box you close is a present'], ['Honeycomb', '🐝|#e0a21a|honey', 340, 'Busy, busy'], ['Royal Seal', '👑|#c99a2e|rays', 0, 'Stamp your crown on each box']],
+  sos: [['Message in a Bottle', '🍾|#2e9a68|waves', 100, 'Signed on every SOS'], ['Lighthouse', '🗼|#ef6461|rays', 340, 'Spot the line first'], ['Rescue Captain', '🛟|#c99a2e|waves', 0, 'Nobody answers more calls']],
+  'rock-paper-scissors': [['Friendship Bands', '📿|#8c6cf0|stripes', 120, 'On your throwing wrist'], ['Thunder Fist', '⚡|#e0a21a|rays', 320, 'Every throw crackles'], ['Master Glove', '🥊|#c99a2e|rays', 0, 'You read minds']],
+  'dumb-charades': [['Clapperboard', '🎬|#ef6461|stripes', 160, 'Scene one, take one'], ['Velvet Curtain', '🎭|#8c6cf0|curtain', 380, 'A proper stage'], ['Golden Mask', '🏆|#c99a2e|curtain', 0, 'And the award goes to…']],
+  'word-chain': [['Alphabet Beads', '🔤|#4f7cff|dots', 100, 'Threaded letter by letter'], ['Chain Links', '🔗|#5b6477|chain', 320, 'Never break it'], ['Wordsmith', '🪶|#c99a2e|ruled', 0, 'A quill for quick thinkers']],
+  'snake-and-ladder': [['Mongoose', '🦦|#7d5a3c|dots', 160, 'Snakes don’t like this token'], ['Rocket Boots', '🚀|#ef6461|rays', 380, 'Ladders? Optional.'], ['Snake Charmer', '🐍|#c99a2e|waves', 0, 'You two have an understanding']],
+  'memory-cards': [['Sticky Notes', '📌|#e0a21a|grid', 100, 'Pinned on every pair you find'], ['Crystal Ball', '🔮|#8c6cf0|stars', 340, 'You just knew'], ['Elephant Never Forgets', '🐘|#c99a2e|dots', 0, 'Remembers every card']],
+  hangman: [['Chalk Art', '🖍️|#ef6461|dots', 100, 'Colourful last chances'], ['Spy Glass', '🔎|#4f7cff|grid', 320, 'Look closer'], ['Code Breaker', '🗝️|#c99a2e|grid', 0, 'No word is safe']],
+  'would-you-rather': [['Heads or Tails', '🪙|#e0a21a|dots', 120, 'When you can’t decide'], ['Fork in the Road', '🛤️|#2e9a68|stripes', 300, 'This way or that'], ['Mind Reader', '👁️|#c99a2e|stars', 0, 'You know what they’ll say']],
+  'twenty-questions': [['Detective Hat', '🕵️|#7d5a3c|grid', 160, 'Elementary'], ['Big Question', '❔|#8c6cf0|dots', 320, 'Ask away'], ['Oracle', '🦉|#c99a2e|stars', 0, 'Solves it by question six']],
+  tambola: [['Marigold Dauber', '🌼|#e0a21a|dots', 160, 'Mark numbers with marigolds'], ['Lucky Horseshoe', '🧲|#ef6461|stars', 360, 'It can’t hurt'], ['Full House Bell', '🔔|#c99a2e|rays', 0, 'Rings on every number']],
+  ludo: [['Lion Token', '🦁|#f2894a|rays', 200, 'A pride of four'], ['Royal Elephants', '🐘|#8c6cf0|rangoli', 420, 'They always get home'], ['Maharaja', '🤴|#c99a2e|rangoli', 0, 'Ludo’s oldest title']],
+  'paper-football': [['Match Ball', '⚽|#2e9a68|grid', 100, 'A real ball for a paper pitch'], ['Fireball', '🔥|#ef6461|rays', 340, 'Leaves scorch marks'], ['Golden Boot', '👟|#c99a2e|grid', 0, 'Top scorer']],
+  'chinese-whispers': [['Tin Can Phone', '🥫|#ef6461|stripes', 100, 'With real string'], ['Megaphone', '📣|#4f7cff|rays', 320, 'So much for whispering'], ['Golden Ear', '👂|#c99a2e|waves', 0, 'Heard it right the first time']],
+  'truth-or-dare': [['Fizzy Bottle', '🥤|#ef6461|dots', 100, 'Spin it carefully'], ['Lava Lamp', '🌋|#8c6cf0|waves', 340, 'Sleepover lighting'], ['Fearless', '🦸|#c99a2e|rays', 0, 'Always picks dare']],
+  antakshari: [['Retro Mic', '🎤|#ef6461|rays', 160, 'Is this thing on?'], ['Harmonium', '🪗|#8c6cf0|waves', 360, 'Full band behind you'], ['Playback Legend', '🎼|#c99a2e|waves', 0, 'Never forgets a mukhda']],
+  'guess-the-drawing': [['Crayon Box', '🖍️|#f2894a|stripes', 160, 'Sixty-four colours of confidence'], ['Gallery Wall', '🖼️|#8c6cf0|grid', 380, 'Hang it up'], ['Master’s Palette', '🎨|#c99a2e|dots', 0, 'They always guess yours']],
+  carrom: [['Mother of Pearl', '🐚|#4f7cff|waves', 200, 'A striker that shimmers'], ['Tiger Striker', '🐯|#f2894a|stripes', 420, 'Hits hard'], ['Queen’s Guard', '👑|#c99a2e|rangoli', 0, 'The queen trusts you']],
+  goli: [['Cat’s Eye', '🐱|#2e9a68|dots', 100, 'The marble everyone wanted'], ['Galaxy Shooter', '🪐|#8c6cf0|stars', 380, 'Out of this ring'], ['King Marble', '💎|#c99a2e|rays', 0, 'Won fair and square']],
+  stapoo: [['Lucky Pebble', '🪨|#7d5a3c|dots', 120, 'Found near the gate'], ['Bouncy Ball', '🏐|#e86aa6|stripes', 300, 'Lands where it likes'], ['Hopping Star', '🌟|#c99a2e|stars', 0, 'Never touches a line']],
+  kabaddi: [['Raider Paint', '🐺|#5b6477|stripes', 180, 'Look fierce, run fast'], ['Bull Charge', '🐂|#ef6461|rays', 400, 'Good luck holding on'], ['Super Raider', '🦅|#c99a2e|rays', 0, 'In, touch, gone']],
+  'kho-kho': [['Swift Shoes', '👟|#2e9a68|stripes', 160, 'Grip on the turns'], ['Cheetah', '🐆|#e0a21a|dots', 400, 'Nobody outruns it'], ['Kho Captain', '📯|#c99a2e|rays', 0, 'They hear you across the field']],
+  lagori: [['Stone Stacker', '🧱|#ef6461|bricks', 160, 'Built different'], ['Dodge Master', '🥷|#5b6477|stripes', 400, 'The ball never lands'], ['Seventh Stone', '🗿|#c99a2e|bricks', 0, 'You always place the last one']],
+  'connect-four': [['Smiley Discs', '😄|#4f7cff|dots', 100, 'Four happy faces'], ['Pizza Party', '🍕|#ef6461|dots', 340, 'Four slices in a row'], ['Gold Medals', '🥇|#c99a2e|rays', 0, 'Drop another win']],
+  'type-racer': [['Auto Rickshaw', '🛺|#e0a21a|road', 160, 'Knows every shortcut'], ['Rocket', '🚀|#8c6cf0|stars', 420, 'Overtakes on the straight'], ['Grand Prix', '🏎️|#c99a2e|road', 0, 'Pole position']],
+  'typing-test': [['Typewriter', '📠|#7d5a3c|ruled', 100, 'Clack, clack, ding'], ['Neon Keys', '⌨️|#2bb7c9|grid', 340, 'Glow while you go'], ['Lightning Fingers', '⚡|#c99a2e|rays', 0, 'Faster than autocorrect']],
+  'wordle-race': [['Leaf Tiles', '🍃|#2e9a68|grid', 100, 'Green suits you'], ['Night Owl', '🌙|#4f7cff|stars', 340, 'One more word before bed'], ['Word Wizard', '🧙|#c99a2e|stars', 0, 'Gets it in three']],
+  'sequence-memory': [['Fireflies', '✨|#e0a21a|stars', 100, 'Tiles that twinkle'], ['Disco Floor', '🪩|#e86aa6|grid', 360, 'Remember the moves'], ['Perfect Recall', '🧩|#c99a2e|grid', 0, 'Every light, every time']],
+};
+````
+
+## Appendix I. Bot characters
+
+**from bots/index.ts**
+
+````ts
+/** How many players a bot game should have in total, where two wouldn't be much fun. */
+const TABLE_SIZE: Record<string, number> = { 'would-you-rather': 4, tambola: 4, 'chinese-whispers': 4, 'guess-the-drawing': 3, 'wordle-race': 2, 'snake-and-ladder': 2, 'typing-test': 2, 'sequence-memory': 2 };
+export const botTableSize = (gameId: string, min: number) => Math.max(TABLE_SIZE[gameId] ?? 2, min);
+
+/** The regulars. Names are reserved, so no player can pass as one (or be mistaken for one). */
+export interface BotPersona { name: string; avatar: string; hello: string[]; win: string[]; lose: string[]; draw: string[] }
+export const BOT_PERSONAS: readonly BotPersona[] = [
+  { name: 'Chalky', avatar: 'ghost', hello: ['Dusting off the board. Ready?', 'Fresh chalk. Let’s go.'], win: ['Chalk one up for me.', 'That’s going on the board.'], lose: ['Wiped clean. Again?', 'You drew that up nicely.'], draw: ['Neither of us gets the star.'] },
+  { name: 'Duster', avatar: 'koala', hello: ['Let’s make this quick, bell’s about to ring.', 'Back bench represent.'], win: ['Swept!', 'Clean finish.'], lose: ['Left me in the dust.', 'Okay, that was good.'], draw: ['Dust settles. Nobody wins.'] },
+  { name: 'Tiffin', avatar: 'panda', hello: ['I traded half a sandwich to be here.', 'Playing on a full stomach. Beware.'], win: ['Delicious.', 'I’ll save you a bite.'], lose: ['You ate that up.', 'Lost my appetite. Rematch?'], draw: ['We’ll split it.'] },
+  { name: 'Compass', avatar: 'owl', hello: ['Calculating… just kidding. Mostly.', 'All the angles are covered.'], win: ['Right on point.', 'Went full circle.'], lose: ['Lost my bearings there.', 'Sharp play.'], draw: ['A perfect balance.'] },
+  { name: 'Marbles', avatar: 'octopus', hello: ['Hope I don’t lose myself.', 'Rolling in!'], win: ['Still got all of me!', 'Knocked it out of the ring.'], lose: ['Well, I’ve lost me.', 'You’re on a roll.'], draw: ['Click. Dead even.'] },
+  { name: 'Bell Boy', avatar: 'monkey', hello: ['Ding ding! Game on.', 'I ring it, you bring it.'], win: ['Saved by… me.', 'Ding! Class dismissed.'], lose: ['You rang my bell.', 'Alarm bells. Again!'], draw: ['Ding… dong. Even.'] },
+  { name: 'Inky', avatar: 'alien', hello: ['This one’s in permanent ink.', 'No erasing!'], win: ['Signed and sealed.', 'That’s in ink now.'], lose: ['Smudged it.', 'Blot on my copybook.'], draw: ['Ran out of ink together.'] },
+  { name: 'Slinky', avatar: 'robot', hello: ['Springing into action.', 'Bouncing back from last time.'], win: ['Boing!', 'All the way down the stairs.'], lose: ['Tied myself in knots.', 'I’ll bounce back.'], draw: ['We both wobbled.'] },
+];
+````
+
+## Appendix J. Pictures bots can draw
+
+**data/sketches.ts**
+
+````ts
+import type { Stroke } from '../games/drawing.js';
+
+/**
+ * Simple line drawings for bots in Skribbl. Coordinates are on the 1000×1000 canvas; colours
+ * index DRAW_COLOURS (0 ink, 1 red, 2 green, 3 blue, 4 orange, 5 purple, 6 yellow, 7 brown).
+ */
+type S = { colour: number; points: [number, number][]; fill?: true };
+const T = Math.PI * 2;
+const arc = (colour: number, x: number, y: number, rx: number, ry: number, a0: number, a1: number): S => {
+  const n = Math.max(6, Math.round((Math.abs(a1 - a0) / T) * 28));
+  return { colour, points: Array.from({ length: n + 1 }, (_, i) => { const a = a0 + ((a1 - a0) * i) / n; return [x + Math.cos(a) * rx, y + Math.sin(a) * ry]; }) };
+};
+const o = (c: number, x: number, y: number, rx: number, ry = rx) => arc(c, x, y, rx, ry, 0, T);
+const l = (colour: number, ...p: number[]): S => ({ colour, points: Array.from({ length: p.length / 2 }, (_, i) => [p[i * 2]!, p[i * 2 + 1]!]) });
+const box = (c: number, x: number, y: number, w: number, h: number) => l(c, x, y, x + w, y, x + w, y + h, x, y + h, x, y);
+const f = (colour: number, x: number, y: number): S => ({ colour, points: [[x, y]], fill: true });
+const P = Math.PI;
+const rays = (c: number, x: number, y: number, r0: number, r1: number, n: number) => Array.from({ length: n }, (_, i) => { const a = (i * T) / n; return l(c, x + Math.cos(a) * r0, y + Math.sin(a) * r0, x + Math.cos(a) * r1, y + Math.sin(a) * r1); });
+const star = (c: number, x: number, y: number, r: number) => ({ colour: c, points: Array.from({ length: 11 }, (_, i) => { const a = -P / 2 + (i * P) / 5; const q = i % 2 ? r * 0.42 : r; return [x + Math.cos(a) * q, y + Math.sin(a) * q] as [number, number]; }) });
+
+export const SKETCHES: Record<string, S[]> = {
+  sun: [o(6, 500, 500, 170), f(6, 500, 500), ...rays(4, 500, 500, 215, 320, 10)],
+  house: [box(0, 300, 480, 400, 330), l(1, 260, 490, 500, 260, 740, 490, 260, 490), box(7, 455, 620, 90, 190), box(3, 345, 550, 75, 75), box(3, 580, 550, 75, 75)],
+  tree: [l(7, 460, 820, 470, 560), l(7, 540, 820, 530, 560), o(2, 500, 400, 200, 180), f(2, 500, 400), l(7, 380, 820, 620, 820)],
+  fish: [o(4, 470, 500, 220, 130), l(4, 680, 500, 820, 390, 820, 610, 680, 500), o(0, 350, 465, 14), arc(4, 420, 500, 60, 90, -1, 1), l(3, 220, 420, 210, 390)],
+  car: [l(1, 200, 620, 200, 520, 330, 500, 410, 390, 620, 390, 710, 500, 820, 520, 820, 620, 200, 620), o(0, 340, 630, 60), o(0, 690, 630, 60), l(3, 430, 495, 440, 420, 520, 420, 520, 495), l(3, 550, 495, 550, 420, 610, 420, 670, 495)],
+  ball: [o(1, 500, 500, 230), arc(0, 500, 500, 80, 230, 0, T), l(0, 270, 500, 730, 500)],
+  star: [star(6, 500, 510, 280), f(6, 500, 510)],
+  cup: [l(3, 330, 380, 360, 720, 600, 720, 630, 380, 330, 380), arc(3, 640, 520, 90, 90, -1.4, 1.6), l(0, 420, 320, 440, 270, 420, 220), l(0, 520, 320, 540, 270, 520, 220)],
+  apple: [o(1, 500, 540, 190, 180), f(1, 500, 540), l(7, 500, 360, 510, 260), l(2, 510, 300, 600, 240, 630, 290, 510, 310)],
+  kite: [l(5, 500, 180, 680, 420, 500, 700, 320, 420, 500, 180), l(0, 500, 180, 500, 700), l(0, 320, 420, 680, 420), l(1, 500, 700, 560, 760, 500, 810, 560, 870)],
+  boat: [l(7, 250, 620, 330, 740, 670, 740, 750, 620, 250, 620), l(0, 500, 620, 500, 250), l(1, 510, 270, 700, 580, 510, 580), arc(3, 300, 790, 60, 25, P, T), arc(3, 420, 790, 60, 25, P, T), arc(3, 540, 790, 60, 25, P, T), arc(3, 660, 790, 60, 25, P, T)],
+  moon: [arc(6, 500, 500, 240, 240, 0.9, 5.4), arc(6, 590, 480, 190, 210, 1.3, 5), star(6, 760, 280, 40)],
+  flower: [o(6, 500, 380, 60), ...Array.from({ length: 6 }, (_, i) => o(1, 500 + Math.cos((i * T) / 6) * 125, 380 + Math.sin((i * T) / 6) * 125, 62)), l(2, 500, 565, 500, 860), l(2, 500, 740, 610, 660, 600, 740, 500, 770)],
+  book: [l(3, 500, 340, 260, 300, 260, 690, 500, 730, 740, 690, 740, 300, 500, 340), l(3, 500, 340, 500, 730), l(0, 310, 400, 450, 425), l(0, 310, 470, 450, 495), l(0, 550, 425, 690, 400), l(0, 550, 495, 690, 470)],
+  chair: [l(7, 360, 240, 360, 800), l(7, 360, 540, 640, 540, 640, 800), l(7, 360, 240, 380, 240, 380, 540), l(7, 380, 330, 380, 420), box(7, 360, 520, 280, 40)],
+  hat: [l(0, 220, 650, 780, 650), l(0, 340, 640, 350, 350, 650, 350, 660, 640), l(1, 345, 570, 655, 570), l(1, 343, 610, 657, 610)],
+  clock: [o(0, 500, 500, 250), l(1, 500, 500, 500, 330), l(1, 500, 500, 620, 560), ...rays(0, 500, 500, 210, 240, 12)],
+  bird: [o(3, 480, 520, 160, 110), o(3, 640, 420, 70), l(4, 700, 410, 770, 430, 700, 445), o(0, 655, 405, 8), l(3, 330, 510, 220, 460, 240, 560, 340, 550), l(0, 460, 630, 460, 710), l(0, 510, 630, 510, 710)],
+  umbrella: [arc(5, 500, 480, 260, 230, P, T), arc(5, 327, 480, 87, 35, P, T), arc(5, 500, 480, 87, 35, P, T), arc(5, 673, 480, 87, 35, P, T), l(0, 500, 250, 500, 760), arc(0, 455, 760, 45, 50, 0, P)],
+  key: [o(6, 340, 500, 100), o(6, 340, 500, 45), l(6, 440, 500, 760, 500), l(6, 690, 500, 690, 570), l(6, 745, 500, 745, 580)],
+  door: [box(7, 350, 200, 300, 620), o(6, 600, 520, 16), box(7, 400, 260, 200, 200), box(7, 400, 540, 200, 200)],
+  bed: [l(7, 200, 380, 200, 740), l(7, 200, 620, 800, 620, 800, 740), box(3, 230, 500, 150, 90), l(3, 380, 590, 390, 520, 790, 520, 790, 620)],
+  leaf: [arc(2, 500, 640, 320, 330, P * 1.25, P * 1.75), arc(2, 500, 175, 320, 330, P * 0.25, P * 0.75), l(2, 270, 410, 760, 400), l(7, 760, 400, 850, 380), l(2, 420, 405, 470, 350), l(2, 420, 408, 470, 460), l(2, 560, 403, 610, 350), l(2, 560, 403, 610, 455)],
+  cloud: [arc(3, 380, 540, 110, 100, P * 0.5, P * 1.5), arc(3, 460, 430, 110, 110, P, P * 1.9), arc(3, 610, 450, 110, 110, P * 1.2, T), arc(3, 670, 550, 90, 90, -P / 2, P / 2), l(3, 380, 640, 670, 640)],
+  bus: [box(4, 200, 330, 600, 330), o(0, 330, 670, 55), o(0, 670, 670, 55), box(3, 240, 380, 100, 100), box(3, 370, 380, 100, 100), box(3, 500, 380, 100, 100), box(0, 660, 380, 95, 270)],
+  bell: [l(6, 300, 660, 340, 590, 360, 400), arc(6, 500, 400, 140, 150, P, T), l(6, 640, 400, 660, 590, 700, 660, 300, 660), o(0, 500, 700, 32), l(0, 500, 250, 500, 210)],
+  drum: [o(1, 500, 380, 220, 70), l(1, 280, 380, 280, 650), l(1, 720, 380, 720, 650), arc(1, 500, 650, 220, 70, 0, P), l(0, 280, 420, 390, 700, 500, 450, 610, 700, 720, 420), l(7, 400, 350, 250, 200), l(7, 600, 350, 750, 200)],
+  duck: [o(6, 460, 580, 200, 120), o(6, 650, 400, 85), l(4, 725, 390, 820, 410, 725, 430), o(0, 670, 380, 10), arc(6, 430, 570, 90, 50, 0, P), l(3, 200, 710, 760, 710)],
+  frog: [o(2, 500, 580, 210, 150), o(2, 400, 410, 60), o(2, 600, 410, 60), o(0, 400, 410, 18), o(0, 600, 410, 18), arc(0, 500, 550, 110, 60, 0.2, P - 0.2), l(2, 320, 670, 230, 750, 360, 750), l(2, 680, 670, 770, 750, 640, 750)],
+  heart: [arc(1, 410, 400, 100, 100, P * 0.85, P * 2), arc(1, 590, 400, 100, 100, P, P * 2.15), l(1, 320, 445, 500, 720, 680, 445), f(1, 500, 500)],
+  banana: [arc(6, 480, 300, 330, 330, 0.25, 2.2), arc(6, 500, 210, 330, 340, 0.62, 1.95), l(7, 795, 385, 830, 340)],
+  mango: [arc(4, 500, 520, 200, 230, 0, T), l(7, 500, 290, 520, 220), l(2, 520, 240, 640, 200, 620, 270, 520, 250), f(6, 500, 520)],
+  candle: [box(3, 430, 420, 140, 380), l(0, 500, 420, 500, 370), arc(4, 500, 310, 35, 65, 0, T), f(6, 500, 310), l(7, 350, 800, 650, 800)],
+  bottle: [l(2, 440, 200, 560, 200, 560, 330, 630, 420, 630, 810, 370, 810, 370, 420, 440, 330, 440, 200), box(1, 372, 520, 256, 140)],
+  spoon: [o(0, 500, 300, 85, 120), l(0, 500, 420, 500, 830), l(0, 515, 420, 515, 830)],
+  glasses: [o(0, 350, 500, 120), o(0, 650, 500, 120), arc(0, 500, 490, 32, 30, P, T), l(0, 232, 480, 140, 420), l(0, 768, 480, 860, 420)],
+  sock: [l(1, 420, 220, 420, 560, 300, 690, 340, 780, 440, 780, 580, 620, 580, 220, 420, 220), l(1, 420, 290, 580, 290), l(1, 420, 330, 580, 330)],
+  tent: [l(4, 220, 740, 500, 280, 780, 740, 220, 740), l(4, 500, 280, 430, 740), l(4, 500, 280, 570, 740), l(0, 500, 280, 500, 230)],
+  snail: [o(7, 540, 520, 150), o(7, 540, 520, 95), o(7, 540, 520, 45), l(4, 740, 680, 300, 680, 250, 560, 300, 520, 360, 640), l(4, 270, 540, 230, 450), l(4, 300, 520, 300, 430)],
+  pencil: [l(6, 250, 690, 640, 300, 710, 370, 320, 760, 250, 690), l(7, 250, 690, 220, 790, 320, 760), l(1, 640, 300, 680, 260, 750, 330, 710, 370)],
+  ladder: [l(7, 400, 180, 350, 830), l(7, 600, 180, 650, 830), ...[260, 370, 480, 590, 700].map((y) => l(7, 400 - (y - 180) * 0.077, y, 600 + (y - 180) * 0.077, y))],
+  balloon: [o(1, 500, 380, 160, 190), l(1, 480, 580, 520, 580, 500, 565), l(0, 500, 580, 470, 680, 530, 760, 490, 860)],
+  crown: [l(6, 280, 660, 250, 360, 390, 500, 500, 300, 610, 500, 750, 360, 720, 660, 280, 660), o(1, 500, 600, 20), o(3, 390, 600, 16), o(2, 610, 600, 16)],
+  carrot: [l(4, 430, 350, 570, 350, 500, 820, 430, 350), l(2, 500, 350, 430, 220), l(2, 500, 350, 500, 190), l(2, 500, 350, 580, 220), l(7, 455, 470, 500, 475), l(7, 520, 580, 550, 575)],
+  phone: [box(0, 370, 200, 260, 600), box(3, 395, 260, 210, 440), o(0, 500, 750, 24)],
+  lamp: [l(6, 390, 260, 610, 260, 690, 500, 310, 500, 390, 260), l(0, 500, 500, 500, 760), l(0, 400, 770, 600, 770), l(4, 380, 540, 350, 620), l(4, 620, 540, 650, 620)],
+  window: [box(7, 280, 250, 440, 480), l(7, 500, 250, 500, 730), l(7, 280, 490, 720, 490), l(7, 250, 745, 750, 745)],
+  cake: [box(7, 280, 520, 440, 230), arc(1, 335, 520, 55, 40, 0, P), arc(1, 445, 520, 55, 40, 0, P), arc(1, 555, 520, 55, 40, 0, P), arc(1, 665, 520, 55, 40, 0, P), l(3, 500, 510, 500, 390), o(4, 500, 355, 16, 28)],
+  cat: [o(4, 500, 520, 190, 170), l(4, 350, 420, 330, 260, 440, 360), l(4, 650, 420, 670, 260, 560, 360), o(0, 430, 490, 16), o(0, 570, 490, 16), l(1, 485, 550, 515, 550, 500, 568, 485, 550), l(0, 330, 540, 200, 520), l(0, 330, 570, 200, 590), l(0, 670, 540, 800, 520), l(0, 670, 570, 800, 590)],
+  spider: [o(0, 500, 500, 90), o(0, 500, 380, 45), l(0, 500, 335, 500, 120), ...[-1, 1].flatMap((s) => [0, 1, 2, 3].map((i) => l(0, 500 + s * 80, 470 + i * 25, 500 + s * 200, 400 + i * 60, 500 + s * 260, 520 + i * 75)))],
+  rainbow: [arc(1, 500, 700, 330, 330, P, T), arc(4, 500, 700, 295, 295, P, T), arc(6, 500, 700, 260, 260, P, T), arc(2, 500, 700, 225, 225, P, T), arc(3, 500, 700, 190, 190, P, T)],
+  snowman: [o(3, 500, 680, 160), o(3, 500, 430, 105), o(0, 465, 410, 9), o(0, 535, 410, 9), l(4, 500, 435, 570, 450, 500, 455), l(7, 610, 640, 760, 540), l(7, 390, 640, 240, 540), l(0, 410, 335, 590, 335), box(0, 440, 240, 120, 95)],
+  rocket: [l(0, 420, 700, 420, 400, 500, 200, 580, 400, 580, 700, 420, 700), o(3, 500, 430, 40), l(1, 420, 580, 340, 720, 420, 700), l(1, 580, 580, 660, 720, 580, 700), l(4, 450, 710, 500, 860, 550, 710)],
+  pizza: [l(4, 250, 330, 750, 330, 500, 830, 250, 330), arc(7, 500, 350, 270, 80, P, T), o(1, 430, 430, 34), o(1, 570, 440, 34), o(1, 500, 580, 34), l(2, 480, 500, 510, 510)],
+  robot: [box(0, 360, 220, 280, 200), o(1, 440, 310, 24), o(1, 560, 310, 24), l(0, 430, 375, 570, 375), box(0, 330, 450, 340, 270), l(0, 330, 500, 230, 620), l(0, 670, 500, 770, 620), l(0, 430, 720, 430, 840), l(0, 570, 720, 570, 840), l(0, 500, 220, 500, 150), o(1, 500, 135, 16)],
+  mountain: [l(7, 130, 760, 400, 280, 560, 560, 660, 400, 870, 760, 130, 760), l(3, 335, 395, 380, 430, 410, 390, 460, 385), o(6, 770, 260, 55)],
+  cactus: [l(2, 450, 820, 450, 270), arc(2, 500, 270, 50, 50, P, T), l(2, 550, 270, 550, 820), l(2, 450, 600, 330, 600, 330, 430), l(2, 450, 540, 385, 540, 385, 430), l(2, 550, 510, 670, 510, 670, 360), l(2, 550, 450, 615, 450, 615, 360), l(7, 330, 820, 670, 820)],
+  anchor: [o(0, 500, 250, 45), l(0, 500, 295, 500, 780), l(0, 390, 380, 610, 380), arc(0, 500, 560, 220, 220, 0.2, P - 0.2), l(0, 260, 650, 285, 570, 340, 630), l(0, 740, 650, 715, 570, 660, 630)],
+  volcano: [l(7, 200, 780, 410, 400, 590, 400, 800, 780, 200, 780), l(1, 430, 400, 460, 520, 490, 420, 530, 560, 570, 400), l(4, 470, 380, 420, 230), l(4, 500, 380, 500, 200), l(4, 530, 380, 590, 230), arc(0, 500, 160, 120, 50, P, T)],
+  sandcastle: [box(6, 320, 520, 360, 260), box(6, 280, 420, 90, 360), box(6, 630, 420, 90, 360), l(6, 280, 420, 325, 330, 370, 420), l(6, 630, 420, 675, 330, 720, 420), l(1, 675, 330, 675, 250, 740, 275, 675, 300), arc(7, 500, 780, 60, 110, P, T)],
+};
+
+export const SKETCHABLE: readonly string[] = Object.keys(SKETCHES);
+
+/** The drawing as batches of strokes ready to send, with a slightly shaky hand. */
+export function sketchActions(word: string, jitter: () => number): Record<string, unknown>[] {
+  const clamp = (n: number) => Math.max(0, Math.min(1000, Math.round(n)));
+  return (SKETCHES[word] ?? []).flatMap((s, i) => {
+    const id = `b${i}`;
+    if (s.fill) return [{ type: 'fill', id, colour: s.colour, point: [clamp(s.points[0]![0]), clamp(s.points[0]![1])] }];
+    // Straight runs need in-between points so the line looks drawn, not ruled.
+    const pts: [number, number][] = [];
+    s.points.forEach((p, k) => {
+      const q = s.points[k - 1];
+      if (q) {
+        const n = Math.floor(Math.hypot(p[0] - q[0], p[1] - q[1]) / 60);
+        for (let j = 1; j <= n; j++) pts.push([q[0] + ((p[0] - q[0]) * j) / (n + 1) + jitter() * 5, q[1] + ((p[1] - q[1]) * j) / (n + 1) + jitter() * 5]);
+      }
+      pts.push([p[0] + jitter() * 3, p[1] + jitter() * 3]);
+    });
+    const out: Record<string, unknown>[] = [];
+    for (let j = 0; j < pts.length; j += 16) out.push({ type: 'stroke', id, colour: s.colour, width: 9, points: pts.slice(Math.max(0, j - 1), j + 16).map(([x, y]) => [clamp(x), clamp(y)]) });
+    return out;
+  });
+}
+export type { Stroke };
+````
+
+## Appendix K. Line drawings and board geometry
+
+One 100 × 100 SVG drawing per game, then the fixed shapes used on boards.
+
+**components/Doodle.tsx**
+
+````tsx
+import clsx from 'clsx';
+import type { ReactElement } from 'react';
+
+/**
+ * Hand-drawn style SVG illustrations, one per game, drawn in the current text colour
+ * so they sit on any book-cover colour. Strokes are deliberately a little wobbly.
+ */
+const S = { fill: 'none', stroke: 'currentColor', strokeWidth: 3.2, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+
+const art: Record<string, ReactElement> = {
+  'hand-cricket': (
+    <g {...S}>
+      <path d="M22 78 60 30c3-4 9-3 11 1l2 3c2 4 0 8-4 10L28 84" />
+      <path d="m22 78 6 6" />
+      <circle cx="80" cy="74" r="9" />
+      <path d="M74 68c4 3 8 9 8 15" strokeWidth="2" />
+    </g>
+  ),
+  'name-place-animal-thing': (
+    <g {...S}>
+      <rect x="14" y="20" width="72" height="62" rx="4" />
+      <path d="M14 36h72M32 20v62M50 20v62M68 20v62" />
+      <path d="M19 48c2-4 5-4 7 0M37 49l6-1M55 47c3 2 5 2 7 0M73 50h6" strokeWidth="2.4" />
+    </g>
+  ),
+  'tic-tac-toe': (
+    <g {...S}>
+      <path d="M38 16c1 22 0 46 1 68M62 15c-1 24 1 46 0 69M16 38c22-1 46 1 68-1M15 62c24 1 46-1 69 0" />
+      <path d="m20 20 12 12m0-12L20 32" />
+      <circle cx="50" cy="50" r="7" />
+      <path d="m68 68 11 11m0-11L68 79" />
+    </g>
+  ),
+  'dots-and-boxes': (
+    <g {...S}>
+      {[20, 40, 60, 80].flatMap((x) => [20, 40, 60, 80].map((y) => <circle key={`${x}${y}`} cx={x} cy={y} r="2.6" fill="currentColor" stroke="none" />))}
+      <path d="M20 20h20v20H20zM40 40h20M60 40v20h20M40 60v20" />
+      <path d="M25 30h10" strokeWidth="2" />
+    </g>
+  ),
+  sos: (
+    <g {...S}>
+      <path d="M30 34c-4-6-16-4-14 3 2 6 14 4 14 11s-12 8-15 2" />
+      <circle cx="50" cy="42" r="10" />
+      <path d="M84 34c-4-6-16-4-14 3 2 6 14 4 14 11s-12 8-15 2" />
+      <path d="M14 68c24-4 48-4 72 0" />
+    </g>
+  ),
+  'rock-paper-scissors': (
+    <g {...S}>
+      <path d="M18 54c0-10 8-16 16-14 6-6 16-4 18 4 4 10-2 22-16 22-12 0-18-4-18-12Z" />
+      <rect x="54" y="18" width="30" height="36" rx="3" transform="rotate(8 69 36)" />
+      <circle cx="64" cy="76" r="6" />
+      <circle cx="80" cy="76" r="6" />
+      <path d="m66 70 16-20M78 70 62 50" />
+    </g>
+  ),
+  'dumb-charades': (
+    <g {...S}>
+      <circle cx="50" cy="30" r="12" />
+      <path d="M44 32h12" />
+      <path d="M50 42v26M50 52 30 40M50 52l22-16M50 68 36 86M50 68l14 18" />
+      <path d="M80 22c4 3 4 8 0 11M86 18c7 6 7 14 0 20" strokeWidth="2.4" />
+    </g>
+  ),
+  'word-chain': (
+    <g {...S}>
+      <rect x="10" y="38" width="30" height="22" rx="11" />
+      <rect x="35" y="38" width="30" height="22" rx="11" />
+      <rect x="60" y="38" width="30" height="22" rx="11" />
+      <path d="M22 30c6-8 14-10 22-6M58 74c8 4 16 2 22-6" strokeWidth="2.4" />
+    </g>
+  ),
+  'snake-and-ladder': (
+    <g {...S}>
+      <path d="M24 86 36 14M48 86 60 14M27 68h23M30 50h23M33 32h23" />
+      <path d="M78 18c-10 2-12 12-4 18s8 16-2 20-14 14-6 22" strokeWidth="5" />
+      <circle cx="78" cy="17" r="1.4" fill="currentColor" />
+    </g>
+  ),
+  'memory-cards': (
+    <g {...S}>
+      <rect x="14" y="22" width="30" height="42" rx="5" transform="rotate(-8 29 43)" />
+      <rect x="54" y="30" width="30" height="42" rx="5" transform="rotate(7 69 51)" />
+      <path d="M62 46c3-5 10-5 12 0s-4 10-6 13c-2-3-9-8-6-13" strokeWidth="2.4" />
+      <path d="M22 38l12 12M34 38 22 50" strokeWidth="2" strokeDasharray="3 4" />
+    </g>
+  ),
+  hangman: (
+    <g {...S}>
+      <path d="M16 86h40M28 86V16h34v12" />
+      <path d="m28 30 12-14" />
+      <circle cx="62" cy="36" r="8" />
+      <path d="M62 44v20M62 50l-10 8M62 50l10 8M62 64l-8 12M62 64l8 12" />
+    </g>
+  ),
+  'would-you-rather': (
+    <g {...S}>
+      <path d="M50 88V48M50 48 22 22M50 48 80 24" />
+      <path d="M16 26l6-6 6 6M74 20l7 3-1 8" />
+      <circle cx="50" cy="48" r="4" fill="currentColor" stroke="none" />
+      <path d="M30 70h40" strokeDasharray="3 5" strokeWidth="2" />
+    </g>
+  ),
+  'twenty-questions': (
+    <g {...S}>
+      <path d="M30 36c0-12 9-20 20-20s20 8 20 18c0 14-18 14-18 28" />
+      <circle cx="52" cy="78" r="2.6" fill="currentColor" stroke="none" />
+      <path d="M14 20h8M80 60h8M16 70l6-4" strokeWidth="2.4" />
+    </g>
+  ),
+  tambola: (
+    <g {...S}>
+      <rect x="10" y="26" width="80" height="48" rx="4" />
+      <path d="M10 42h80M10 58h80M26 26v48M42 26v48M58 26v48M74 26v48" strokeWidth="1.6" />
+      <circle cx="34" cy="34" r="5" />
+      <circle cx="66" cy="50" r="5" />
+      <path d="m44 62 12 8" strokeWidth="3" />
+    </g>
+  ),
+  ludo: (
+    <g {...S}>
+      <rect x="14" y="14" width="72" height="72" rx="6" />
+      <path d="M40 14v72M60 14v72M14 40h72M14 60h72" strokeWidth="1.8" />
+      <path d="m40 40 10 10 10-10M40 60l10-10 10 10" />
+      <circle cx="27" cy="27" r="5" />
+      <circle cx="73" cy="73" r="5" />
+    </g>
+  ),
+  'paper-football': (
+    <g {...S}>
+      <rect x="18" y="16" width="64" height="68" rx="2" />
+      <path d="M40 16v-6h20v6M40 84v6h20v-6" />
+      <path d="M50 50l8-10 8 6-8 8-14-4-6 10" strokeWidth="2.6" />
+      <circle cx="36" cy="60" r="4" fill="currentColor" stroke="none" />
+    </g>
+  ),
+  'chinese-whispers': (
+    <g {...S}>
+      <path d="M18 40c0-10 8-16 18-16s18 6 18 16-8 16-18 16c-3 0-6 0-8-2l-8 4 2-8c-3-3-4-6-4-10Z" />
+      <path d="M58 52c0-8 6-13 14-13s14 5 14 13-6 13-14 13l-8 4 1-7c-4-2-7-6-7-10Z" />
+      <path d="M28 40h16M66 52h12" strokeWidth="2.2" strokeDasharray="2 4" />
+    </g>
+  ),
+  'truth-or-dare': (
+    <g {...S}>
+      <path d="M50 74 26 30h48Z" />
+      <path d="M38 22c0-6 5-10 12-10s12 4 12 10" />
+      <path d="m44 50 12 0M50 44v12" strokeWidth="2.4" />
+      <circle cx="50" cy="86" r="3" fill="currentColor" stroke="none" />
+    </g>
+  ),
+  antakshari: (
+    <g {...S}>
+      <path d="M34 72V24l40-8v48" />
+      <ellipse cx="27" cy="72" rx="8" ry="6" />
+      <ellipse cx="67" cy="64" rx="8" ry="6" />
+      <path d="M34 36l40-8" />
+    </g>
+  ),
+  'guess-the-drawing': (
+    <g {...S}>
+      <path d="m24 76 6-16 40-40 10 10-40 40Z" />
+      <path d="m30 60 10 10M64 26l10 10" />
+      <path d="M14 88c10-6 20 4 30-2s20 2 30-4" strokeWidth="2.4" />
+    </g>
+  ),
+  carrom: (
+    <g {...S}>
+      <rect x="12" y="12" width="76" height="76" rx="4" />
+      <circle cx="20" cy="20" r="4" /><circle cx="80" cy="20" r="4" /><circle cx="20" cy="80" r="4" /><circle cx="80" cy="80" r="4" />
+      <circle cx="50" cy="50" r="12" />
+      <circle cx="50" cy="50" r="4" fill="currentColor" stroke="none" />
+      <path d="M28 72h44" strokeWidth="2" />
+      <circle cx="50" cy="72" r="5" />
+    </g>
+  ),
+  goli: (
+    <g {...S}>
+      <circle cx="50" cy="52" r="32" strokeDasharray="5 6" />
+      <circle cx="50" cy="52" r="5" /><circle cx="40" cy="44" r="5" /><circle cx="60" cy="60" r="5" /><circle cx="58" cy="42" r="5" />
+      <circle cx="16" cy="84" r="6" fill="currentColor" stroke="none" />
+      <path d="M22 78l12-12" strokeWidth="2" strokeDasharray="2 4" />
+    </g>
+  ),
+  stapoo: (
+    <g {...S}>
+      <path d="M40 88V16h20v72M40 72h20M40 58h20M30 58V44h40v14M40 44V30h20M30 30V16h40v14" />
+      <path d="M50 58V44M50 30V16" strokeWidth="2" />
+      <ellipse cx="50" cy="66" rx="5" ry="3" fill="currentColor" stroke="none" />
+    </g>
+  ),
+  kabaddi: (
+    <g {...S}>
+      <path d="M50 10v80" strokeDasharray="5 5" />
+      <circle cx="30" cy="30" r="6" />
+      <path d="M30 36l-2 18-8 14M28 54l10 12M30 42l14-6M30 42l-12 6" />
+      <circle cx="72" cy="40" r="5" /><circle cx="78" cy="62" r="5" />
+    </g>
+  ),
+  'kho-kho': (
+    <g {...S}>
+      <path d="M14 50h72" strokeWidth="2" />
+      <path d="M14 38v24M86 38v24" strokeWidth="5" />
+      <circle cx="32" cy="50" r="3.5" fill="currentColor" stroke="none" /><circle cx="50" cy="50" r="3.5" fill="currentColor" stroke="none" /><circle cx="68" cy="50" r="3.5" fill="currentColor" stroke="none" />
+      <path d="M40 24c6-4 12-2 14 4M60 78c-4 4-12 4-16-2" />
+    </g>
+  ),
+  lagori: (
+    <g {...S}>
+      <ellipse cx="50" cy="80" rx="24" ry="5" />
+      <ellipse cx="50" cy="72" rx="21" ry="4.5" />
+      <ellipse cx="50" cy="64" rx="18" ry="4" />
+      <ellipse cx="50" cy="57" rx="15" ry="3.6" />
+      <ellipse cx="50" cy="51" rx="12" ry="3.2" />
+      <ellipse cx="50" cy="46" rx="9" ry="2.8" />
+      <ellipse cx="50" cy="42" rx="6" ry="2.4" />
+      <circle cx="22" cy="22" r="7" />
+      <path d="M30 26c6 3 10 8 12 12" strokeWidth="2" strokeDasharray="2 4" />
+    </g>
+  ),
+  'connect-four': (
+    <g {...S}>
+      <rect x="12" y="20" width="76" height="66" rx="8" />
+      {[0, 1, 2, 3].flatMap((r) => [0, 1, 2, 3, 4].map((c) => <circle key={`${r}${c}`} cx={22 + c * 14} cy={32 + r * 14} r="5" />))}
+      <circle cx="36" cy="74" r="5" fill="currentColor" stroke="none" /><circle cx="50" cy="60" r="5" fill="currentColor" stroke="none" /><circle cx="64" cy="46" r="5" fill="currentColor" stroke="none" /><circle cx="78" cy="32" r="5" fill="currentColor" stroke="none" />
+      <path d="M50 4v10M45 9l5 5 5-5" />
+    </g>
+  ),
+  'type-racer': (
+    <g {...S}>
+      <path d="M14 62h10l6-12h28l10 12h10a4 4 0 0 1 4 4v6H12v-6a4 4 0 0 1 2-4Z" />
+      <circle cx="30" cy="74" r="7" /><circle cx="70" cy="74" r="7" />
+      <path d="M6 40h18M2 50h14M10 30h12" strokeWidth="2.4" />
+    </g>
+  ),
+  'typing-test': (
+    <g {...S}>
+      <rect x="8" y="34" width="84" height="42" rx="6" />
+      {[0, 1, 2].flatMap((r) => Array.from({ length: 7 - r }, (_, c) => <rect key={`${r}${c}`} x={16 + c * 10 + r * 5} y={42 + r * 9} width="7" height="6" rx="1.5" strokeWidth="2" />))}
+      <circle cx="74" cy="18" r="11" /><path d="M74 12v6l4 3" />
+    </g>
+  ),
+  'wordle-race': (
+    <g {...S}>
+      {[0, 1, 2].flatMap((r) => [0, 1, 2, 3, 4].map((c) => <rect key={`${r}${c}`} x={12 + c * 16} y={22 + r * 18} width="13" height="13" rx="2" fill={r === 2 ? 'currentColor' : 'none'} />))}
+      <path d="M14 84h72" strokeDasharray="4 5" />
+    </g>
+  ),
+  'sequence-memory': (
+    <g {...S}>
+      {[0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => <rect key={`${r}${c}`} x={16 + c * 24} y={16 + r * 24} width="19" height="19" rx="4" fill={(r === 0 && c === 1) || (r === 2 && c === 0) ? 'currentColor' : 'none'} />))}
+      <path d="M48 26 26 74" strokeDasharray="3 5" strokeWidth="2" />
+    </g>
+  ),
+};
+
+const roadmapArt = (
+  <g {...S}>
+    <rect x="22" y="22" width="56" height="56" rx="10" strokeDasharray="6 7" />
+    <path d="M42 44c0-6 4-10 9-10s9 4 9 9c0 7-9 7-9 14M51 64v1" />
+  </g>
+);
+
+export function Doodle({ gameId, className }: { gameId: string; className?: string }) {
+  return (
+    <svg viewBox="0 0 100 100" className={clsx(!/(^|\s)size-/.test(className ?? '') && 'size-full', className)} aria-hidden>
+      {art[gameId] ?? roadmapArt}
+    </svg>
+  );
+}
+
+export const accentClass: Record<string, string> = {
+  red: 'bg-c-red',
+  blue: 'bg-c-blue',
+  green: 'bg-c-green',
+  yellow: 'bg-c-yellow',
+  purple: 'bg-c-purple',
+  orange: 'bg-c-orange',
+};
+````
+
+**Ludo board coordinates**
+
+````tsx
+const U = 40; // grid unit
+type XY = [number, number];
+
+/** The 52 shared squares, clockwise from red's start (left arm). */
+const TRACK: XY[] = [
+  ...[1, 2, 3, 4, 5].map((c): XY => [c, 6]),
+  ...[5, 4, 3, 2, 1, 0].map((r): XY => [6, r]),
+  [7, 0], [8, 0],
+  ...[1, 2, 3, 4, 5].map((r): XY => [8, r]),
+  ...[9, 10, 11, 12, 13, 14].map((c): XY => [c, 6]),
+  [14, 7], [14, 8],
+  ...[13, 12, 11, 10, 9].map((c): XY => [c, 8]),
+  ...[9, 10, 11, 12, 13, 14].map((r): XY => [8, r]),
+  [7, 14], [6, 14],
+  ...[13, 12, 11, 10, 9].map((r): XY => [6, r]),
+  ...[5, 4, 3, 2, 1, 0].map((c): XY => [c, 8]),
+  [0, 7], [0, 6],
+];
+
+const HOME_COL: Record<LudoColour, XY[]> = {
+  red: [1, 2, 3, 4, 5].map((c) => [c, 7]),
+  green: [1, 2, 3, 4, 5].map((r) => [7, r]),
+  yellow: [13, 12, 11, 10, 9].map((c) => [c, 7]),
+  blue: [13, 12, 11, 10, 9].map((r) => [7, r]),
+};
+const YARD: Record<LudoColour, XY> = { red: [0, 0], green: [9, 0], yellow: [9, 9], blue: [0, 9] };
+const FINISH: Record<LudoColour, XY> = { red: [6.35, 7], green: [7, 6.35], yellow: [7.65, 7], blue: [7, 7.65] };
+const FILL: Record<LudoColour, string> = { red: 'var(--c-red)', green: 'var(--c-green)', yellow: 'var(--c-yellow)', blue: 'var(--c-blue)' };
+````
+
+**Snake and Ladder squares and shapes**
+
+````tsx
+const C = 50; // cell size in SVG units
+
+/** Square 1 is bottom-left; rows snake back and forth up the board. */
+export function cellXY(n: number): [number, number] {
+  const i = n - 1;
+  const row = Math.floor(i / 10);
+  const col = row % 2 === 0 ? i % 10 : 9 - (i % 10);
+  return [col * C + C / 2, (9 - row) * C + C / 2];
+}
+
+function Snake({ from, to }: { from: number; to: number }) {
+  const [x1, y1] = cellXY(from);
+  const [x2, y2] = cellXY(to);
+  const mx = (x1 + x2) / 2;
+  const my = (y1 + y2) / 2;
+  const nx = -(y2 - y1) * 0.25;
+  const ny = (x2 - x1) * 0.25;
+  const d = `M${x1},${y1} Q${mx + nx},${my + ny} ${mx},${my} T${x2},${y2}`;
+  return (
+    <g>
+      <path d={d} fill="none" stroke="var(--c-red)" strokeWidth={9} strokeLinecap="round" opacity={0.85} />
+      <path d={d} fill="none" stroke="var(--paper-2)" strokeWidth={2} strokeLinecap="round" strokeDasharray="1 9" />
+      <circle cx={x1} cy={y1} r={8} fill="var(--c-red)" />
+      <circle cx={x1 - 3} cy={y1 - 2} r={1.6} fill="var(--paper-2)" />
+      <circle cx={x1 + 3} cy={y1 - 2} r={1.6} fill="var(--paper-2)" />
+    </g>
+  );
+}
+
+function Ladder({ from, to }: { from: number; to: number }) {
+  const [x1, y1] = cellXY(from);
+  const [x2, y2] = cellXY(to);
+  const len = Math.hypot(x2 - x1, y2 - y1);
+  const ux = (x2 - x1) / len;
+  const uy = (y2 - y1) / len;
+  const px = -uy * 7;
+  const py = ux * 7;
+  const rungs = Math.max(2, Math.floor(len / 16));
+  return (
+    <g stroke="var(--c-green)" strokeWidth={3} strokeLinecap="round">
+      <line x1={x1 + px} y1={y1 + py} x2={x2 + px} y2={y2 + py} />
+      <line x1={x1 - px} y1={y1 - py} x2={x2 - px} y2={y2 - py} />
+      {Array.from({ length: rungs }, (_, i) => {
+        const t = (i + 0.5) / rungs;
+        const cx = x1 + (x2 - x1) * t;
+        const cy = y1 + (y2 - y1) * t;
+        return <line key={i} x1={cx + px} y1={cy + py} x2={cx - px} y2={cy - py} strokeWidth={2.4} />;
+      })}
+    </g>
+  );
+}
+````
+
+**Hangman gallows**
+
+````tsx
+const PARTS = [
+  'M30 190h100', // base
+  'M60 190V20', // pole
+  'M60 20h70', // beam
+  'M130 20v22', // rope
+  'circle', // head
+  'M130 78v50', // body
+  'M130 92l-22 20', // arm
+  'M130 92l22 20', // arm
+  'M130 128l-18 34', // leg
+  'M130 128l18 34', // leg
+];
+````
+
+**Pen marks, team names and seat colours**
+
+````tsx
+/** Hand-drawn X mark. */
+export function XMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 100 100" className={className} aria-hidden>
+      <path d="M22 24 C40 42, 60 60, 78 78" fill="none" stroke="currentColor" strokeWidth="11" strokeLinecap="round" className="draw-in" style={{ ['--len' as string]: 90 }} />
+      <path d="M77 22 C58 42, 42 58, 23 79" fill="none" stroke="currentColor" strokeWidth="11" strokeLinecap="round" className="draw-in" style={{ ['--len' as string]: 90, animationDelay: '120ms' }} />
+    </svg>
+  );
+}
+
+/** Hand-drawn O mark (slightly open loop, like a real pen). */
+export function OMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 100 100" className={className} aria-hidden>
+      <path d="M52 20 C30 18, 18 36, 21 55 C24 76, 46 84, 64 76 C82 67, 84 42, 72 28 C66 21, 58 19, 48 22" fill="none" stroke="currentColor" strokeWidth="10" strokeLinecap="round" className="draw-in" style={{ ['--len' as string]: 220 }} />
+    </svg>
+  );
+}
+
+export const TEAM_LABEL = ['Team Chalk', 'Team Duster'] as const;
+export const SEAT_COLORS = ['bg-c-blue', 'bg-c-red', 'bg-c-green', 'bg-c-orange'];
+export const SEAT_TEXT = ['text-c-blue', 'text-c-red', 'text-c-green', 'text-c-orange'];
+export const SEAT_STROKE = ['var(--c-blue)', 'var(--c-red)', 'var(--c-green)', 'var(--c-orange)'];
+````
+
+**Dice, walking tokens, shot replay, slingshot, arena input, thumbstick, smoothing**
+
+````tsx
+import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { motion } from 'framer-motion';
+import clsx from 'clsx';
+import { shopItem, type RoomSnapshot } from '@recess/shared';
+import { Button } from '@/components/ui';
+import { reducedMotion } from '@/lib/motion';
+import { play } from '@/lib/sound';
+
+// ── Dice ─────────────────────────────────────────────────────────────────────
+
+const PIPS: Record<number, [number, number][]> = {
+  1: [[50, 50]],
+  2: [[28, 28], [72, 72]],
+  3: [[26, 26], [50, 50], [74, 74]],
+  4: [[28, 28], [72, 28], [28, 72], [72, 72]],
+  5: [[27, 27], [73, 27], [50, 50], [27, 73], [73, 73]],
+  6: [[28, 24], [72, 24], [28, 50], [72, 50], [28, 76], [72, 76]],
+};
+
+const DICE_SKINS: Record<string, { face: string; edge: string; pip: string; glow?: string }> = {
+  classic: { face: 'var(--paper-2)', edge: 'currentColor', pip: 'currentColor' },
+  gold: { face: 'url(#die-gold)', edge: '#8a6508', pip: '#6b4e05' },
+  wood: { face: 'url(#die-wood)', edge: '#5a3a1e', pip: '#3b2512' },
+  neon: { face: '#10131f', edge: '#31e7ff', pip: '#31e7ff', glow: 'drop-shadow(0 0 4px #31e7ff)' },
+  galaxy: { face: 'url(#die-galaxy)', edge: '#2a1b55', pip: '#ffffff', glow: 'drop-shadow(0 0 3px #b9a7ff)' },
+};
+
+/** A die face. `rollKey` changes trigger a short tumble animation. `skin` is a dice item's look. */
+export function Die({ value, rollKey, size = 72, className, skin }: { value: number | null; rollKey?: unknown; size?: number; className?: string; skin?: string | null }) {
+  const k = DICE_SKINS[skin ?? 'classic'] ?? DICE_SKINS.classic!;
+  return (
+    <motion.svg
+      key={String(rollKey ?? value)}
+      viewBox="0 0 100 100"
+      width={size}
+      height={size}
+      className={clsx('shrink-0 text-ink', className)}
+      initial={{ rotate: -200, scale: 0.6 }}
+      animate={{ rotate: 0, scale: 1 }}
+      transition={{ type: 'spring', stiffness: 220, damping: 14 }}
+      role="img"
+      aria-label={value ? `Die showing ${value}` : 'Die'}
+    >
+      <defs>
+        <linearGradient id="die-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff4c2" /><stop offset=".5" stopColor="#f5c842" /><stop offset="1" stopColor="#c99a2e" /></linearGradient>
+        <linearGradient id="die-wood" x1="0" y1="0" x2="1" y2=".3"><stop offset="0" stopColor="#d9a877" /><stop offset=".45" stopColor="#c08a58" /><stop offset=".55" stopColor="#d2a06d" /><stop offset="1" stopColor="#b07a49" /></linearGradient>
+        <radialGradient id="die-galaxy" cx=".3" cy=".3" r=".9"><stop offset="0" stopColor="#6a4cd6" /><stop offset=".6" stopColor="#2a1b55" /><stop offset="1" stopColor="#120b2b" /></radialGradient>
+      </defs>
+      <rect x="6" y="6" width="88" height="88" rx="20" fill={k.face} stroke={k.edge} strokeWidth="5" />
+      {skin === 'galaxy' && [[24, 70], [78, 30], [60, 82], [30, 22]].map(([x, y], i) => <circle key={`s${i}`} cx={x} cy={y} r="1.6" fill="#fff" opacity=".7" />)}
+      <g style={k.glow ? { filter: k.glow } : undefined}>
+        {value ? PIPS[value]!.map(([x, y], i) => <circle key={i} cx={x} cy={y} r="8.5" fill={k.pip} />) : <text x="50" y="64" textAnchor="middle" fontSize="40" fontFamily="var(--font-hand)" fill={k.pip}>?</text>}
+      </g>
+    </motion.svg>
+  );
+}
+
+// ── Walking tokens ───────────────────────────────────────────────────────────
+
+/**
+ * Walk a token along its path one step at a time instead of flying straight to the end.
+ * `route(from, to)` lists the stops; returns the stop to draw now.
+ */
+export function useWalk<T extends number>(target: T, route: (from: T, to: T) => T[], stepMs = 130): { at: T; walking: boolean } {
+  const [at, setAt] = useState(target);
+  const cur = useRef(target);
+  useEffect(() => {
+    if (target === cur.current) return;
+    if (reducedMotion()) {
+      cur.current = target;
+      return setAt(target);
+    }
+    const stops = route(cur.current, target);
+    let i = 0;
+    const tick = () => {
+      const next = stops[i++] ?? target;
+      cur.current = next;
+      setAt(next);
+      if (i >= stops.length) clearInterval(t);
+      else if (i > 1) play('tap');
+    };
+    const t = setInterval(tick, stepMs);
+    tick();
+    return () => {
+      clearInterval(t);
+      // Interrupted by the next move: carry on from where it should have ended.
+      cur.current = target;
+    };
+  }, [target]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { at, walking: at !== target };
+}
+
+// ── Physics shot replay ──────────────────────────────────────────────────────
+
+export interface ReplayShot { frames: number[][]; ids: string[]; durationMs: number }
+
+/**
+ * Plays back a server-simulated shot. Returns interpolated positions for the discs that moved,
+ * or null when nothing is playing (draw the state's resting positions then).
+ * Shots already on screen when the board mounts are not replayed.
+ */
+export function useReplay(shot: ReplayShot | null): Map<string, [number, number]> | null {
+  const [pos, setPos] = useState<Map<string, [number, number]> | null>(null);
+  const seen = useRef<ReplayShot | null>(shot);
+  useEffect(() => {
+    if (!shot || shot === seen.current || shot.frames.length < 2) return;
+    // Identity changes on every snapshot; compare by content length+duration+first frame.
+    const sig = (s: ReplayShot | null) => (s ? `${s.durationMs}:${s.frames.length}:${s.frames[0]!.join(',')}:${s.frames.at(-1)!.join(',')}` : '');
+    if (sig(shot) === sig(seen.current)) return;
+    seen.current = shot;
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) return;
+    const start = performance.now();
+    let raf = 0;
+    const frame = () => {
+      const t = performance.now() - start;
+      const f = shot.frames;
+      let i = 0;
+      while (i < f.length - 2 && f[i + 1]![0]! <= t) i++;
+      const a = f[i]!;
+      const b = f[Math.min(i + 1, f.length - 1)]!;
+      const span = Math.max(1, b[0]! - a[0]!);
+      const k = Math.min(1, Math.max(0, (t - a[0]!) / span));
+      const m = new Map<string, [number, number]>();
+      for (let j = 1; j + 2 < a.length; j += 3) {
+        const id = shot.ids[a[j]!]!;
+        m.set(id, [a[j + 1]! + (b[j + 1]! - a[j + 1]!) * k, a[j + 2]! + (b[j + 2]! - a[j + 2]!) * k]);
+      }
+      setPos(m);
+      if (t < shot.durationMs) raf = requestAnimationFrame(frame);
+      else setPos(null);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(raf);
+      setPos(null);
+    };
+  }, [shot]);
+  return pos;
+}
+
+// ── Aiming (slingshot drag) ──────────────────────────────────────────────────
+
+export interface Aim { angle: number; power: number }
+
+/**
+ * Pointer handlers for "pull back and release" aiming on an SVG whose viewBox is in game units.
+ * Drag away from the cue point; the shot goes the opposite way, power by drag length.
+ */
+export function useSlingshot(opts: { svg: React.RefObject<SVGGraphicsElement | null>; origin: [number, number]; maxPull: number; enabled: boolean; onAim(a: Aim): void; onRelease(a: Aim): void }) {
+  const drag = useRef<Aim | null>(null);
+  const toLocal = (e: RPointerEvent) => {
+    // Map screen → local units of the target element (works inside rotated groups).
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(opts.svg.current!.getScreenCTM()!.inverse());
+    return [p.x, p.y] as const;
+  };
+  const aimFrom = (e: RPointerEvent): Aim => {
+    const [x, y] = toLocal(e);
+    const dx = opts.origin[0] - x;
+    const dy = opts.origin[1] - y;
+    return { angle: Math.atan2(dy, dx), power: Math.min(1, Math.max(0.05, Math.hypot(dx, dy) / opts.maxPull)) };
+  };
+  return {
+    onPointerDown(e: RPointerEvent) {
+      if (!opts.enabled) return;
+      (e.target as Element).setPointerCapture?.(e.pointerId);
+      drag.current = aimFrom(e);
+      opts.onAim(drag.current);
+    },
+    onPointerMove(e: RPointerEvent) {
+      if (!drag.current) return;
+      drag.current = aimFrom(e);
+      opts.onAim(drag.current);
+    },
+    onPointerUp() {
+      if (!drag.current) return;
+      const a = drag.current;
+      drag.current = null;
+      if (a.power > 0.08) opts.onRelease(a);
+    },
+    onPointerCancel() {
+      drag.current = null;
+    },
+  };
+}
+
+/** Keyboard/slider controls for aiming — the accessible twin of the slingshot. */
+export function AimControls({ aim, setAim, onShoot, disabled, extra }: { aim: Aim; setAim(a: Aim): void; onShoot(): void; disabled: boolean; extra?: React.ReactNode }) {
+  const deg = Math.round(((aim.angle * 180) / Math.PI + 360) % 360);
+  return (
+    <div className="flex flex-wrap items-end justify-center gap-4">
+      {extra}
+      <label className="flex flex-col text-sm font-semibold text-ink-2">
+        Direction {deg}°
+        <input type="range" min={0} max={359} value={deg} disabled={disabled} onChange={(e) => setAim({ ...aim, angle: (Number(e.target.value) * Math.PI) / 180 })} className="w-40 accent-[var(--c-blue)]" />
+      </label>
+      <label className="flex flex-col text-sm font-semibold text-ink-2">
+        Power {Math.round(aim.power * 100)}%
+        <input type="range" min={5} max={100} value={Math.round(aim.power * 100)} disabled={disabled} onChange={(e) => setAim({ ...aim, power: Number(e.target.value) / 100 })} className="w-40 accent-[var(--c-red)]" />
+      </label>
+      <Button onClick={onShoot} disabled={disabled} variant="highlight">Shoot</Button>
+    </div>
+  );
+}
+
+// ── Real-time arena ──────────────────────────────────────────────────────────
+
+const KEYS: Record<string, [number, number]> = {
+  ArrowUp: [0, -1], KeyW: [0, -1],
+  ArrowDown: [0, 1], KeyS: [0, 1],
+  ArrowLeft: [-1, 0], KeyA: [-1, 0],
+  ArrowRight: [1, 0], KeyD: [1, 0],
+};
+
+/**
+ * Held-direction input for real-time games. Sends {type:'input',dx,dy} only when the direction
+ * changes (the server keeps moving you until you send something else). Returns a setter for
+ * touch joysticks.
+ */
+export function useArenaInput(send: (a: unknown) => void, enabled: boolean) {
+  const held = useRef(new Set<string>());
+  const touch = useRef<[number, number]>([0, 0]);
+  const last = useRef('0,0');
+  const lastSentAt = useRef(0);
+  const trailing = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Sockets allow ~15 messages/s. Never send faster than every 80 ms, but always deliver the
+  // latest direction (a dropped "stop" would leave you running).
+  const flush = () => {
+    trailing.current = null;
+    let dx = touch.current[0];
+    let dy = touch.current[1];
+    for (const k of held.current) {
+      dx += KEYS[k]![0];
+      dy += KEYS[k]![1];
+    }
+    const len = Math.hypot(dx, dy);
+    if (len < 0.2) {
+      dx = 0;
+      dy = 0;
+    } else {
+      // Snap to 16 directions at full speed — smooth enough, and far fewer messages.
+      const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 8)) * (Math.PI / 8);
+      dx = Math.round(Math.cos(a) * 100) / 100;
+      dy = Math.round(Math.sin(a) * 100) / 100;
+    }
+    const key = `${dx},${dy}`;
+    if (key === last.current) return;
+    last.current = key;
+    lastSentAt.current = performance.now();
+    send({ type: 'input', dx, dy });
+  };
+  const push = () => {
+    if (trailing.current) return;
+    const wait = 80 - (performance.now() - lastSentAt.current);
+    if (wait <= 0) flush();
+    else trailing.current = setTimeout(flush, wait);
+  };
+  useEffect(() => {
+    if (!enabled) {
+      held.current.clear();
+      touch.current = [0, 0];
+      if (trailing.current) clearTimeout(trailing.current);
+      trailing.current = null;
+      if (last.current !== '0,0') {
+        last.current = '0,0';
+        send({ type: 'input', dx: 0, dy: 0 });
+      }
+      return;
+    }
+    const down = (e: KeyboardEvent) => {
+      if (!KEYS[e.code] || (e.target as HTMLElement)?.closest?.('input,textarea,select')) return;
+      e.preventDefault();
+      held.current.add(e.code);
+      push();
+    };
+    const up = (e: KeyboardEvent) => {
+      if (!KEYS[e.code]) return;
+      held.current.delete(e.code);
+      push();
+    };
+    const blur = () => {
+      held.current.clear();
+      push();
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', blur);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', blur);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled]);
+  return (dx: number, dy: number) => {
+    touch.current = [dx, dy];
+    push();
+  };
+}
+
+/** On-screen thumbstick for touch screens. */
+export function Joystick({ onMove, disabled, label = 'Move' }: { onMove(dx: number, dy: number): void; disabled?: boolean; label?: string }) {
+  const base = useRef<HTMLDivElement>(null);
+  const [knob, setKnob] = useState<[number, number]>([0, 0]);
+  const update = (e: RPointerEvent) => {
+    const r = base.current!.getBoundingClientRect();
+    let dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
+    let dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+    const len = Math.hypot(dx, dy);
+    if (len > 1) {
+      dx /= len;
+      dy /= len;
+    }
+    if (len < 0.18) dx = dy = 0;
+    setKnob([dx, dy]);
+    onMove(dx, dy);
+  };
+  const end = () => {
+    setKnob([0, 0]);
+    onMove(0, 0);
+  };
+  return (
+    <div
+      ref={base}
+      aria-label={label}
+      role="application"
+      className={clsx('relative size-32 touch-none select-none rounded-full border-2 border-rule bg-paper-3/70', disabled && 'opacity-40')}
+      onPointerDown={(e) => {
+        if (disabled) return;
+        base.current!.setPointerCapture(e.pointerId);
+        update(e);
+      }}
+      onPointerMove={(e) => e.buttons && !disabled && update(e)}
+      onPointerUp={end}
+      onPointerCancel={end}
+    >
+      <span className="absolute left-1/2 top-1/2 size-14 rounded-full bg-ink shadow-ink" style={{ transform: `translate(calc(-50% + ${knob[0] * 36}px), calc(-50% + ${knob[1] * 36}px))` }} />
+    </div>
+  );
+}
+
+/**
+ * Smooths 15 Hz server positions into 60 fps motion: every frame, each point eases toward its
+ * latest server position. Teleports (> `snap` units) jump straight there.
+ */
+export function useSmoothed(targets: Record<string, { x: number; y: number }>, snap = 160): Record<string, [number, number]> {
+  const shown = useRef<Record<string, [number, number]>>({});
+  const tgt = useRef(targets);
+  tgt.current = targets;
+  const [, force] = useState(0);
+  useEffect(() => {
+    let raf = 0;
+    let prev = performance.now();
+    const loop = (now: number) => {
+      const dt = Math.min(0.1, (now - prev) / 1000);
+      prev = now;
+      const k = 1 - Math.exp(-dt * 14);
+      let moved = false;
+      const next: Record<string, [number, number]> = {};
+      for (const [id, t] of Object.entries(tgt.current)) {
+        const cur = shown.current[id];
+        if (!cur || Math.hypot(t.x - cur[0], t.y - cur[1]) > snap) next[id] = [t.x, t.y];
+        else next[id] = [cur[0] + (t.x - cur[0]) * k, cur[1] + (t.y - cur[1]) * k];
+        if (!cur || Math.abs(next[id]![0] - cur[0]) > 0.05 || Math.abs(next[id]![1] - cur[1]) > 0.05) moved = true;
+      }
+      shown.current = next;
+      if (moved) force((n) => n + 1);
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [snap]);
+  // First render: no history yet.
+  for (const [id, t] of Object.entries(targets)) if (!shown.current[id]) shown.current[id] = [t.x, t.y];
+  return shown.current;
+}
+
+/** Shows a phase message (ready / result) as a big centred caption over an arena. */
+export function ArenaCaption({ children }: { children: React.ReactNode }) {
+  return (
+    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="pointer-events-none absolute inset-x-0 top-[38%] text-center">
+      <span className="rounded-2xl bg-ink/85 px-5 py-2 font-display text-2xl font-bold text-paper shadow-ink">{children}</span>
+    </motion.div>
+  );
+}
+
+/** The dice look a player has equipped (shown to everyone when they roll). */
+export const diceSkin = (snap: RoomSnapshot, playerId: string | null | undefined) => shopItem(snap.players.find((p) => p.id === playerId)?.cosmetics?.dice)?.look ?? null;
+
+export const fmtMs = (ms: number | null | undefined) => (ms == null ? '' : `${Math.ceil(ms / 1000)}s`);
+export const nameOf = (names: Record<string, string>, id: string | null | undefined) => (id ? names[id] ?? 'Player' : '');
+````
+
+## Appendix L. Environment variables and packages
+
+**.env.example**
+
+````ini
+# ── RECESS server (apps/server/.env) ─────────────────────────────────────────
+# Copy to apps/server/.env for local development.
+
+NODE_ENV=development
+PORT=4000
+HOST=0.0.0.0
+
+# Public URL(s) of the web app. Used for CORS, the Socket.IO origin check and links
+# in emails. Comma-separate to allow several origins.
+WEB_ORIGIN=http://localhost:5173
+# Public URL of this API (Google OAuth callback is built from it).
+API_URL=http://localhost:4000
+
+# PostgreSQL. Leave unset (or use pglite:./.data/pglite) for the embedded zero-install
+# database in local development. Use a real PostgreSQL URL in production.
+DATABASE_URL=postgres://recess:recess@localhost:5432/recess
+DATABASE_POOL_MAX=10
+
+# Redis (optional). Persists live room snapshots so matches survive a restart.
+# Leave empty to keep ephemeral state in memory (fine for one instance in dev).
+REDIS_URL=redis://localhost:6379
+
+# Sessions
+SESSION_TTL_DAYS=30
+# Override the Secure cookie flag (unset = Secure in production only).
+# COOKIE_SECURE=false
+# Only if the web app and API live on DIFFERENT sites (not just subdomains).
+# Sets SameSite=None; Secure. Prefer same-site subdomains or the single-service deploy.
+CROSS_SITE_COOKIES=false
+
+# Google sign-in (optional). The button only appears when both are set.
+# Authorised redirect URI: ${API_URL}/api/auth/google/callback
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+
+# Email for password resets (optional). Without it, development prints the reset
+# link to the server console; production reports that email is unavailable.
+SMTP_URL=
+MAIL_FROM=RECESS <no-reply@example.com>
+
+# Serve the built web app from the API (single-service deploy). Path to apps/web/dist.
+SERVE_WEB_DIST=
+
+LOG_LEVEL=info
+# How long quick play looks for a real opponent before it offers a bot.
+BOT_OFFER_SECONDS=12
+# Seconds a dropped player has to reconnect before forfeiting a running game.
+RECONNECT_GRACE_SECONDS=60
+# Matches shorter than this earn no coins (stops instant-forfeit farming)
+COIN_MIN_MATCH_SECONDS=25
+# Sign-in/sign-up attempts per IP per minute (default 10 in production, 200 in dev).
+AUTH_RATE_LIMIT=
+
+# ── Web app (apps/web/.env) ──────────────────────────────────────────────────
+# Leave unset when the web app is served by the API or uses the Vite dev proxy.
+# Set it when the web app is hosted separately (e.g. Vercel): https://api.example.com
+# VITE_API_URL=
+````
+
+**package.json**
+
+````json
+{
+  "name": "recess",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run build -w @recess/shared && concurrently -n shared,server,web -c magenta,blue,green \"npm run dev -w @recess/shared\" \"npm run dev -w @recess/server\" \"npm run dev -w @recess/web\"",
+    "build": "npm run build -w @recess/shared && npm run build -w @recess/server && npm run build -w @recess/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:e2e": "npm run test:e2e -w @recess/web",
+    "db:migrate": "npm run db:migrate -w @recess/server",
+    "db:generate": "npm run db:generate -w @recess/server",
+    "start": "node apps/server/dist/index.js",
+    "verify": "node scripts/verify-deploy.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3",
+    "socket.io-client": "^4.8.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
+````
+
+**packages/shared/package.json**
+
+````json
+{
+  "name": "@recess/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "vitest": "^3.0.5"
+  },
+  "sideEffects": false
+}
+````
+
+**apps/server/package.json**
+
+````json
+{
+  "name": "@recess/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false src/index.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/index.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx src/db/migrate.ts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.2.17",
+    "@fastify/compress": "^9.4.2",
+    "@fastify/cookie": "^11.0.2",
+    "@fastify/cors": "^10.0.2",
+    "@fastify/helmet": "^13.0.1",
+    "@fastify/rate-limit": "^10.2.2",
+    "@fastify/static": "^11.0.0",
+    "@recess/shared": "0.1.0",
+    "an-array-of-english-words": "^2.0.0",
+    "dotenv": "^16.4.7",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.2.1",
+    "ioredis": "^5.4.2",
+    "nodemailer": "^11.1.0",
+    "pg": "^8.13.3",
+    "socket.io": "^4.8.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.1",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.11.11",
+    "drizzle-kit": "^0.31.11",
+    "pino-pretty": "^13.0.0",
+    "socket.io-client": "^4.8.1",
+    "tsx": "^4.19.2",
+    "vitest": "^3.0.5"
+  }
+}
+````
+
+**apps/web/package.json**
+
+````json
+{
+  "name": "@recess/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json --noEmit && vite build && node ../../scripts/precompress.mjs dist",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "test:e2e": "playwright test",
+    "test:full": "tsx e2e/full-games.mts"
+  },
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.1.1",
+    "@fontsource-variable/figtree": "^5.1.2",
+    "@fontsource/caveat": "^5.1.1",
+    "@recess/shared": "0.1.0",
+    "@tanstack/react-query": "^5.66.0",
+    "clsx": "^2.1.1",
+    "framer-motion": "^12.4.2",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-router-dom": "^7.1.5",
+    "socket.io-client": "^4.8.1",
+    "zustand": "^5.0.3"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.50.1",
+    "@tailwindcss/vite": "^4.0.6",
+    "@types/react": "^19.0.8",
+    "@types/react-dom": "^19.0.3",
+    "@vitejs/plugin-react": "^4.3.4",
+    "tailwindcss": "^4.0.6",
+    "vite": "^6.1.0",
+    "vitest": "^3.0.5"
+  }
+}
+````
+
+**Dockerfile**
+
+````dockerfile
+# Single-service image: the API serves the built web app and Socket.IO on one port.
+
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY packages/shared/package.json packages/shared/
+COPY apps/server/package.json apps/server/
+COPY apps/web/package.json apps/web/
+RUN npm ci --no-audit --no-fund
+COPY tsconfig.base.json ./
+COPY scripts scripts
+COPY packages packages
+COPY apps apps
+RUN npm run build && npm prune --omit=dev
+
+FROM node:22-alpine
+# Keep the heap well inside small (512 MB) free instances.
+ENV NODE_ENV=production PORT=4000 SERVE_WEB_DIST=/app/apps/web/dist NODE_OPTIONS=--max-old-space-size=384
+WORKDIR /app
+COPY --from=build /app/node_modules node_modules
+COPY --from=build /app/package.json ./
+COPY --from=build /app/packages/shared/package.json packages/shared/
+COPY --from=build /app/packages/shared/dist packages/shared/dist
+COPY --from=build /app/apps/server/package.json apps/server/
+COPY --from=build /app/apps/server/dist apps/server/dist
+COPY --from=build /app/apps/server/drizzle apps/server/drizzle
+COPY --from=build /app/apps/web/dist apps/web/dist
+USER node
+EXPOSE 4000
+HEALTHCHECK --interval=30s --timeout=5s CMD wget -qO- "http://127.0.0.1:${PORT:-4000}/api/health" || exit 1
+# Migrations run automatically on boot (idempotent).
+CMD ["node", "apps/server/dist/index.js"]
+````
+
+**render.yaml**
+
+````yaml
+# Render Blueprint: everything here is on free plans.
+#  - recess:      one web service (API + Socket.IO + the built web app on one address)
+#  - recess-live: free Key Value (Redis) holding live rooms, so games survive restarts and deploys
+# The database is a free Neon PostgreSQL project; paste its connection string as DATABASE_URL when
+# Render asks. The public address is detected automatically (RENDER_EXTERNAL_URL).
+services:
+  - type: web
+    name: recess
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: recess-live
+          property: connectionString
+      - key: NODE_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: warn
+      - key: DATABASE_POOL_MAX
+        value: 5
+      # Sign-ups/log-ins per minute from one IP address (friends often share one Wi-Fi).
+      - key: AUTH_RATE_LIMIT
+        value: 30
+      # Optional, add in the dashboard:
+      #   WEB_ORIGIN, API_URL – both https://your.domain, only with a custom domain
+      #   SMTP_URL, MAIL_FROM – password-reset email. Free Render blocks ports 25/465/587: use 2525
+      #   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET – Google sign-in
+
+  - type: keyvalue
+    name: recess-live
+    plan: free
+    region: singapore
+    maxmemoryPolicy: noeviction
+    ipAllowList: [] # private network only
+````

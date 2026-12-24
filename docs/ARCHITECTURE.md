@@ -57,7 +57,7 @@ Every game is a `GameModule<State, Action, Config>` in `packages/shared`:
 
 **Would You Rather / Chinese Whispers / Truth or Dare / Antakshari**: votes and chain contents are hidden until reveal. Whispers runs every chain in parallel; during the peek phase each player's view holds only the line handed to them. Truth or Dare is `privateOnly`: the RoomManager forces its rooms private and matchmaking refuses it. Antakshari lines are judged by the other team (majority), since singing happens out loud.
 
-**Guess the Drawing**: the drawer sends stroke batches (≤48 points, coordinates 0–1000, palette colours only, ink capped per turn) about every 110 ms; batches with the same stroke id are appended. The word is hidden from guessers until they solve it; correct guesses are blanked for people still guessing; hints reveal letters at 50% and 75% of the time (driven by `deadline`).
+**Guess the Drawing**: the drawer sends stroke batches (≤48 points, coordinates 0–1000, palette colours only, ink capped per turn) about every 110 ms; batches with the same stroke id are appended. The word is hidden from guessers until they solve it; correct guesses are blanked for people still guessing; hints reveal letters at evenly spaced times, `i / (hints + 1)` of the clock, so two hints come at one third and two thirds (driven by `deadline`).
 
 ### Physics shots (Carrom, Goli, Stapoo)
 

@@ -11,7 +11,7 @@ import { rankOutcome } from './turns.js';
  * Strokes are sent as small batches of points on a 1000×1000 canvas and validated on the
  * server (bounded coordinates, colours from a fixed palette, a cap on total ink per turn).
  * Faster correct guesses score more; the drawer scores for every correct guess.
- * Letters of the word are revealed as hints at 50% and 75% of the clock.
+ * Letters of the word are revealed as hints, spread evenly over the clock.
  */
 
 export const DRAW_COLOURS = ['#1e2b5c', '#e04a4f', '#2e9a68', '#4f7cff', '#f2894a', '#8c6cf0', '#f5c842', '#7d5a3c', '#ffffff'] as const;
