@@ -15,3 +15,27 @@ export function loadDictionary(): Set<string> {
 }
 
 export const isWord = (w: string) => loadDictionary().has(w.toLowerCase());
+
+let byPrefix: Map<string, string[]> | null = null;
+
+/** Word lookups for bots: the shared dictionary, bucketed by first letter on first use. */
+export const botWords = {
+  isWord,
+  find(prefix: string, min: number, max: number, used: ReadonlySet<string>): string | null {
+    if (!byPrefix) {
+      byPrefix = new Map();
+      for (const w of loadDictionary()) {
+        const l = byPrefix.get(w[0]!);
+        if (l) l.push(w);
+        else byPrefix.set(w[0]!, [w]);
+      }
+    }
+    const pool = byPrefix.get(prefix[0]!) ?? [];
+    const from = Math.floor(Math.random() * pool.length);
+    for (let i = 0; i < pool.length; i++) {
+      const w = pool[(from + i) % pool.length]!;
+      if (w.startsWith(prefix) && w.length >= min && w.length <= max && !used.has(w)) return w;
+    }
+    return null;
+  },
+};

@@ -15,7 +15,7 @@ import {
   type WalletInfo,
 } from '@recess/shared';
 import type { Db } from '../db/client.js';
-import { coinLedger, inventory, notifications, stakes, users, wallets } from '../db/schema.js';
+import { coinLedger, gameStatistics, inventory, notifications, stakes, users, wallets } from '../db/schema.js';
 import { HttpError } from '../lib/errors.js';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -86,6 +86,7 @@ export async function walletInfo(db: Db, userId: string, now = new Date()): Prom
   return db.transaction(async (tx) => {
     const w = await lockWallet(tx, userId);
     const owned = await tx.select({ id: inventory.itemId }).from(inventory).where(eq(inventory.userId, userId)).orderBy(asc(inventory.acquiredAt));
+    const mastery = await tx.select({ gameId: gameStatistics.gameId, points: gameStatistics.mastery }).from(gameStatistics).where(eq(gameStatistics.userId, userId));
     const streak = currentStreak(w.loginStreak, w.lastClaimDay, today);
     return {
       balance: w.balance,
@@ -98,6 +99,7 @@ export async function walletInfo(db: Db, userId: string, now = new Date()): Prom
       equipped: cleanCosmetics(w.equipped),
       featuredGame: featuredGame(now),
       firstWinAvailable: w.firstWinDay !== today,
+      mastery: Object.fromEntries(mastery.map((m) => [m.gameId, m.points])),
     };
   });
 }
@@ -124,9 +126,16 @@ export async function claimDaily(db: Db, userId: string, now = new Date()) {
   });
 }
 
+/** Give an item for free (mastery rewards). False if they already had it. */
+export async function grantItem(tx: Tx, userId: string, itemId: string): Promise<boolean> {
+  const rows = await tx.insert(inventory).values({ userId, itemId }).onConflictDoNothing().returning({ id: inventory.itemId });
+  return rows.length > 0;
+}
+
 export async function buyItem(db: Db, userId: string, itemId: string) {
   const item = shopItem(itemId);
   if (!item) throw new HttpError(404, 'That item isn’t in the shop');
+  if (item.mastery) throw new HttpError(403, 'This one can’t be bought. Reach Captain in the game to unlock it.');
   if (await isGuest(db, userId)) throw new HttpError(403, 'Create a free account to use the shop');
   return db.transaction(async (tx) => {
     await lockWallet(tx, userId);
@@ -146,21 +155,30 @@ export async function buyItem(db: Db, userId: string, itemId: string) {
 }
 
 /** Equip an owned item (or null to unequip). Avatars write to the user record. */
-export async function equipItem(db: Db, userId: string, slot: ItemSlot, itemId: string | null): Promise<{ equipped: Cosmetics; avatar?: string }> {
+export async function equipItem(db: Db, userId: string, slot: ItemSlot, itemId: string | null, game?: string): Promise<{ equipped: Cosmetics; avatar?: string }> {
   return db.transaction(async (tx) => {
     const w = await lockWallet(tx, userId);
     if (itemId !== null) {
       const item = shopItem(itemId);
       if (!item || item.slot !== slot) throw new HttpError(400, 'That item doesn’t go there');
       const [have] = await tx.select().from(inventory).where(and(eq(inventory.userId, userId), eq(inventory.itemId, itemId)));
-      if (!have) throw new HttpError(403, 'Buy it in the shop first');
+      if (!have) throw new HttpError(403, item.mastery ? 'Reach Captain in the game to unlock it' : 'Buy it in the shop first');
     }
     if (slot === 'avatar') {
       if (!itemId) throw new HttpError(400, 'Pick a free avatar in your settings instead');
       await tx.update(users).set({ avatar: itemId }).where(eq(users.id, userId));
       return { equipped: cleanCosmetics(w.equipped), avatar: itemId };
     }
-    const next = { ...cleanCosmetics(w.equipped), [slot]: itemId ?? undefined };
+    const cur = cleanCosmetics(w.equipped);
+    let next: unknown;
+    if (slot === 'gear') {
+      const g = shopItem(itemId)?.game ?? game;
+      if (!g) throw new HttpError(400, 'Which game?');
+      const gear: Record<string, string> = { ...cur.gear };
+      if (itemId) gear[g] = itemId;
+      else delete gear[g];
+      next = { ...cur, gear };
+    } else next = { ...cur, [slot]: itemId ?? undefined };
     const equipped = cleanCosmetics(next);
     await tx.update(wallets).set({ equipped }).where(eq(wallets.userId, userId));
     return { equipped };

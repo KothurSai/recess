@@ -1,7 +1,8 @@
 import clsx from 'clsx';
 import type { ReactNode } from 'react';
 import type { RoomPlayer, RoomSnapshot } from '@recess/shared';
-import { Avatar, Countdown, PlayerName } from '@/components/ui';
+import { Avatar, BotBadge, Countdown, PlayerName } from '@/components/ui';
+import { Emblem, gearOf } from '@/components/Gear';
 import { motion } from 'framer-motion';
 
 export interface BoardProps<G = unknown> {
@@ -53,6 +54,8 @@ export function PlayerStrip({
               <PlayerName name={p?.displayName ?? 'Left'} colour={active ? null : p?.cosmetics?.nameColour} />
               {id === me && <span className="font-normal opacity-70"> (you)</span>}
             </span>
+            {p?.isBot && <BotBadge />}
+            <Emblem look={gearOf(snap, id)} size={22} />
             {colors?.[id] && <span className={clsx('size-3 rounded-full', colors[id])} aria-hidden />}
             {scores?.[id] !== undefined && (
               // Scores pop when they change.

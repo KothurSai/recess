@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { emblems } from '@/components/Gear';
 import clsx from 'clsx';
 import { LAGORI, type LagoriState } from '@recess/shared';
 import { Button } from '@/components/ui';
@@ -39,6 +40,7 @@ export default function LagoriBoard({ game: g, snap, me, isPlayer, send, act, pe
   const stacked = g.stones.filter((s) => s.placed).length;
   const need = g.stones[g.stacked];
   const thrower = g.movers[g.thrower];
+  const marks = emblems(snap, snap.players.map((p) => p.id));
 
   return (
     <div className="space-y-4">
@@ -46,7 +48,7 @@ export default function LagoriBoard({ game: g, snap, me, isPlayer, send, act, pe
         {([0, 1] as const).map((t) => (
           <div key={t} className={clsx('rounded-2xl border-2 p-2 sm:p-3', hitting === t ? 'border-ink' : 'border-rule')}>
             <p className="flex items-center justify-between gap-1 font-display text-base font-bold sm:mb-2 sm:text-lg">
-              <span className="flex items-center gap-2"><span className="size-3 rounded-full" style={{ background: TEAM_FILL[t] }} />{TEAM_LABEL[t]} <span className="text-xs font-semibold text-ink-3">{hitting === t ? 'hitting' : 'seeking'}</span></span>
+              <span className="flex min-w-0 flex-wrap items-center gap-x-2 max-sm:text-sm"><span className="size-3 shrink-0 rounded-full" style={{ background: TEAM_FILL[t] }} />{TEAM_LABEL[t]} <span className="text-xs font-semibold text-ink-3">{hitting === t ? 'hitting' : 'seeking'}</span></span>
               <span>{g.points[t]}</span>
             </p>
             <div className="hidden sm:block"><PlayerStrip snap={snap} me={me} ids={g.teams[t]} extra={(id) => (g.movers[id]?.out ? <span className="text-xs font-semibold text-bad">out</span> : g.ball.holder === id ? <span aria-label="has the ball">🎾</span> : null)} /></div>
@@ -101,6 +103,7 @@ export default function LagoriBoard({ game: g, snap, me, isPlayer, send, act, pe
             return (
               <g key={m.id} transform={`translate(${x} ${y})`}>
                 <circle r={LAGORI.r} fill={TEAM_FILL[m.team]} stroke={m.id === me ? '#ffe45c' : '#1e2b5c'} strokeWidth={m.id === me ? 6 : 3} />
+                {marks[m.id] && <text y="7" textAnchor="middle" fontSize="20">{marks[m.id]}</text>}
                 <text y="38" textAnchor="middle" fontSize="17" fontWeight="700" fill="#1e2b5c">{nameOf(g.names, m.id).slice(0, 8)}</text>
               </g>
             );

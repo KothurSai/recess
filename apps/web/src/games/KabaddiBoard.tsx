@@ -1,4 +1,5 @@
 import clsx from 'clsx';
+import { emblems } from '@/components/Gear';
 import { KABADDI, type KabaddiState } from '@recess/shared';
 import { PlayerStrip, TEAM_LABEL, type BoardProps } from './common';
 import { ArenaCaption, Joystick, fmtMs, nameOf, useArenaInput, useSmoothed } from './kit';
@@ -17,13 +18,15 @@ export default function KabaddiBoard({ game: g, snap, me, isPlayer, send }: Boar
   // Between raids, keep showing the team that just raided until the next raider steps up.
   const raidingTeam = g.raider ? g.players[g.raider]?.team ?? g.attacking : g.attacking;
 
+  const marks = emblems(snap, snap.players.map((p) => p.id));
+  const alone = Object.values(live).filter((p) => p.team !== raidingTeam).length === 1;
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-2 sm:gap-3">
         {([0, 1] as const).map((t) => (
           <div key={t} className={clsx('rounded-2xl border-2 p-2 sm:p-3', raidingTeam === t ? 'border-ink' : 'border-rule')}>
             <p className="flex items-center justify-between gap-1 font-display text-base font-bold sm:mb-2 sm:text-lg">
-              <span className="flex items-center gap-2"><span className="size-3 rounded-full" style={{ background: TEAM_FILL[t] }} />{TEAM_LABEL[t]}{raidingTeam === t && <span className="text-xs font-semibold text-ink-3">raiding</span>}</span>
+              <span className="flex min-w-0 flex-wrap items-center gap-x-2 max-sm:text-sm"><span className="size-3 shrink-0 rounded-full" style={{ background: TEAM_FILL[t] }} />{TEAM_LABEL[t]}{raidingTeam === t && <span className="text-xs font-semibold text-ink-3">raiding</span>}</span>
               <span>{g.points[t]}</span>
             </p>
             <div className="hidden sm:block"><PlayerStrip snap={snap} me={me} ids={g.teams[t]} extra={(id) => (g.players[id]?.out ? <span className="text-xs font-semibold text-bad">out</span> : null)} /></div>
@@ -32,7 +35,7 @@ export default function KabaddiBoard({ game: g, snap, me, isPlayer, send }: Boar
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3" aria-live="polite">
         <p className="font-display text-lg font-bold sm:text-xl">
-          {myRole === 'raid' ? <span className="hl">You’re raiding! Cross the line, tag someone, get back before your breath runs out</span> : myRole === 'defend' ? <span className="hl">Defend — surround the raider, two of you to tackle</span> : g.raider ? `${nameOf(g.names, g.raider)} is raiding` : ''}
+          {myRole === 'raid' ? <span className="hl">You’re raiding! Cross the line, tag someone, get back before your breath runs out</span> : myRole === 'defend' ? <span className="hl">{alone ? 'Defend — grab the raider and stay on them until they drop' : 'Defend — surround the raider, two of you to tackle'}</span> : g.raider ? `${nameOf(g.names, g.raider)} is raiding` : ''}
         </p>
         <span className="text-sm font-semibold text-ink-2">Raid {Math.min(g.raidNo[0] + g.raidNo[1] + 1, g.cfg.raidsEach * 2)} of {g.cfg.raidsEach * 2}</span>
       </div>
@@ -52,6 +55,7 @@ export default function KabaddiBoard({ game: g, snap, me, isPlayer, send }: Boar
               <g key={id} transform={`translate(${x} ${y})`}>
                 {isRaider && <circle r={KABADDI.r + 10} fill="none" stroke="#fff" strokeWidth="4" strokeDasharray="6 6" />}
                 <circle r={KABADDI.r} fill={TEAM_FILL[p.team]} stroke={id === me ? '#ffe45c' : '#1e2b5c'} strokeWidth={id === me ? 6 : 3} />
+                {marks[id] && <text y="7" textAnchor="middle" fontSize="21">{marks[id]}</text>}
                 {touched && <text y="-26" textAnchor="middle" fontSize="22">✋</text>}
                 <text y="44" textAnchor="middle" fontSize="20" fontWeight="700" fill="#1e2b5c">{nameOf(g.names, id).slice(0, 8)}</text>
               </g>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { gearOf } from '@/components/Gear';
 import clsx from 'clsx';
 import { BASELINES, CARROM_TABLE, strikerSpot, type CarromState } from '@recess/shared';
 import { PlayerStrip, TurnBanner, type BoardProps } from './common';
@@ -47,6 +48,7 @@ export default function CarromBoard({ game: g, snap, me, isPlayer, act, pending 
     return () => window.removeEventListener('keydown', onKey);
   }, [myTurn, flip]);
 
+  const strikerMark = gearOf(snap, (playing && g.last ? g.seats[g.last.seat] : turnSeat)?.player)?.emblem;
   const coins = g.discs.filter((d) => !d.out || replay?.has(d.id));
   const colourName = (c: string) => (c === 'white' ? 'White' : 'Black');
   const [[bx0, by0], [bx1, by1]] = BASELINES[g.turn]!;
@@ -95,6 +97,9 @@ export default function CarromBoard({ game: g, snap, me, isPlayer, act, pending 
             })}
             {(replay?.get('S') || !playing) && (
               <circle cx={replay?.get('S')?.[0] ?? striker[0]} cy={replay?.get('S')?.[1] ?? striker[1]} r={24} fill={COIN_FILL.S} stroke="#1e2b5c" strokeWidth="3" className={clsx(myTurn && !playing && 'cursor-grab')} />
+            )}
+            {strikerMark && (replay?.get('S') || !playing) && (
+              <text transform={`translate(${replay?.get('S')?.[0] ?? striker[0]} ${replay?.get('S')?.[1] ?? striker[1]}) rotate(${-rot})`} y={11} textAnchor="middle" fontSize={32} pointerEvents="none">{strikerMark}</text>
             )}
             {myTurn && !playing && (
               <g pointerEvents="none">

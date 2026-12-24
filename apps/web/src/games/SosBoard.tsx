@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import { emblems } from '@/components/Gear';
+import { motion } from 'framer-motion';
+import { ease } from '@/lib/motion';
 import clsx from 'clsx';
 import type { SosState } from '@recess/shared';
 import { Segmented } from '@/components/ui';
@@ -7,6 +10,7 @@ import { PlayerStrip, SEAT_COLORS, SEAT_STROKE, SEAT_TEXT, TurnBanner, type Boar
 export default function SosBoard({ game: g, snap, me, isPlayer, act, pending }: BoardProps<SosState>) {
   const [letter, setLetter] = useState<'S' | 'O'>('S');
   const myTurn = isPlayer && g.players[g.turn] === me && !g.finished;
+  const marks = emblems(snap, g.players);
   const cell = 100 / g.size;
   const center = (i: number) => [((i % g.size) + 0.5) * cell, (Math.floor(i / g.size) + 0.5) * cell] as const;
   return (
@@ -46,7 +50,13 @@ export default function SosBoard({ game: g, snap, me, isPlayer, act, pending }: 
             {g.lines.map((l, k) => {
               const [x1, y1] = center(l.cells[0]);
               const [x2, y2] = center(l.cells[2]);
-              return <line key={k} x1={x1} y1={y1} x2={x2} y2={y2} stroke={SEAT_STROKE[l.player]} strokeOpacity={0.55} strokeWidth={1.6} strokeLinecap="round" />;
+              const mark = marks[g.players[l.player]!];
+              return (
+                <g key={k}>
+                  <motion.line x1={x1} y1={y1} x2={x2} y2={y2} stroke={SEAT_STROKE[l.player]} strokeOpacity={0.55} strokeWidth={1.6} strokeLinecap="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.4, ease }} />
+                  {mark && <text className="stamp" x={x2} y={y2 + 1.4} textAnchor="middle" fontSize={cell * 0.34}>{mark}</text>}
+                </g>
+              );
             })}
           </svg>
         </div>

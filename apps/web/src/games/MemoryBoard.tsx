@@ -1,4 +1,6 @@
 import clsx from 'clsx';
+import { emblems } from '@/components/Gear';
+import { ease } from '@/lib/motion';
 import { motion } from 'framer-motion';
 import { shopItem, type MemoryState } from '@recess/shared';
 import { PlayerStrip, SEAT_COLORS, TurnBanner, type BoardProps } from './common';
@@ -10,6 +12,7 @@ export default function MemoryBoard({ game: g, snap, me, isPlayer, act, pending 
   const current = g.order[g.turn]!;
   const myTurn = isPlayer && current === me && g.phase === 'pick';
   const cols = g.cards.length <= 16 ? 4 : g.cards.length <= 24 ? 6 : 6;
+  const marks = emblems(snap, g.order);
   const seatOf = (id: string) => g.order.indexOf(id);
   // Face-down cards wear your own card back from the shop.
   const back = shopItem(snap.players.find((p) => p.id === me)?.cosmetics?.cardBack)?.look;
@@ -29,7 +32,7 @@ export default function MemoryBoard({ game: g, snap, me, isPlayer, act, pending 
               onClick={() => void act({ type: 'flip', index: i })}
               aria-label={up ? `Card ${i + 1}: ${c}${owner ? `, matched by ${nameOf(g.names, owner)}` : ''}` : `Card ${i + 1}, face down`}
               animate={{ rotateY: up ? 0 : 180 }}
-              transition={{ duration: 0.28 }}
+              transition={{ duration: 0.42, ease }}
               className={clsx(
                 'relative grid aspect-[3/4] place-items-center rounded-xl border-2 text-3xl sm:text-5xl [transform-style:preserve-3d]',
                 up ? 'border-ink/70 bg-paper-2' : clsx('border-ink/80', back ? `cardback-${back}` : 'bg-c-blue'),
@@ -44,7 +47,7 @@ export default function MemoryBoard({ game: g, snap, me, isPlayer, act, pending 
                   ?
                 </span>
               )}
-              {owner && <span className={clsx('absolute right-1.5 top-1.5 size-3 rounded-full', SEAT_COLORS[seatOf(owner) % 4])} aria-hidden />}
+              {owner && (marks[owner] ? <span className="stamp absolute right-1 top-1 text-base sm:text-lg" aria-hidden>{marks[owner]}</span> : <span className={clsx('absolute right-1.5 top-1.5 size-3 rounded-full', SEAT_COLORS[seatOf(owner) % 4])} aria-hidden />)}
             </motion.button>
           );
         })}

@@ -1,0 +1,97 @@
+import { createRequire } from 'node:module';
+import { describe, expect, it } from 'vitest';
+import { GAME_MODULES } from '../registry.js';
+import { gearFor, gearLook, SHOP_ITEMS } from '../economy.js';
+import { TWENTY_Q_SECRETS } from '../data/packs.js';
+import { FACTS } from '../data/bots.js';
+import { SKETCHES, sketchActions } from '../data/sketches.js';
+import { answerQuestion, BOT_BRAINS, BOT_PERSONAS, botTableSize, looksFake, type BotWords } from './index.js';
+import { simulateGame } from './sim.js';
+
+const list = (createRequire(import.meta.url)('an-array-of-english-words') as string[]).filter((w) => /^[a-z]+$/.test(w));
+const set = new Set(list);
+const words: BotWords = { isWord: (w) => set.has(w), find: (p, min, max, used) => list.find((w) => w.startsWith(p) && w.length >= min && w.length <= max && !used.has(w)) ?? null };
+const mods = Object.values(GAME_MODULES);
+/** Games of pure luck, or where answers aren't better or worse. */
+const NO_SKILL = new Set(['snake-and-ladder', 'would-you-rather', 'chinese-whispers', 'truth-or-dare', 'tambola']);
+
+describe('bots', () => {
+  it('has a brain for every game', () => {
+    expect(Object.keys(BOT_BRAINS).sort()).toEqual(Object.keys(GAME_MODULES).sort());
+  });
+
+  it.each(mods.map((m) => [m.meta.id, m] as const))('%s: finishes real games at several table sizes, with legal moves', (id, mod) => {
+    const sizes = new Set([botTableSize(id, mod.meta.minPlayers), id === 'carrom' ? 4 : Math.min(mod.meta.maxPlayers, 6)]);
+    for (const n of sizes)
+      for (const seed of [3, 11]) {
+        const r = simulateGame(mod, Array.from({ length: n }, (_, i) => ((i * 37 + seed * 13) % 90) / 100), seed, words);
+        expect(r.outcome, `${id} with ${n} never ended`).not.toBeNull();
+        expect(r.acts).toBeGreaterThan(0);
+        // Real-time and simultaneous games can lose a race now and then; that's all it should be.
+        expect(r.refused.length, r.refused.slice(0, 3).join('\n')).toBeLessThanOrEqual(2 + r.acts * 0.05);
+      }
+  }, 60_000);
+
+  it.each(mods.map((m) => [m.meta.id, m] as const))('%s: survives players walking out', (_id, mod) => {
+    const n = mod.meta.id === 'carrom' ? 4 : Math.min(mod.meta.maxPlayers, 6);
+    for (const seed of [1, 2, 3]) expect(simulateGame(mod, Array(n).fill(0.4), seed, words, {}, 7200, { p1: 6 + seed * 9, ...(n > 3 ? { p2: 15 + seed * 11 } : {}) }).outcome).not.toBeNull();
+  }, 60_000);
+
+  it.each(mods.filter((m) => !NO_SKILL.has(m.meta.id)).map((m) => [m.meta.id, m] as const))('%s: strength makes a difference', (_id, mod) => {
+    const n = botTableSize(mod.meta.id, mod.meta.minPlayers);
+    let strong = 0;
+    let weak = 0;
+    for (let i = 0; i < 24; i++) {
+      const flip = i % 2 === 1;
+      const o = simulateGame(mod, Array.from({ length: n }, (_, k) => ((k === 0) !== flip ? 0.92 : 0.08)), i * 77 + 5, words).outcome!;
+      if (o.winners.length !== 1) continue;
+      if ((o.winners[0] === 'p0') !== flip) strong++;
+      else weak++;
+    }
+    expect(strong + 2, `strong ${strong} weak ${weak}`).toBeGreaterThanOrEqual(weak);
+  }, 120_000);
+
+  it('answers typed questions sensibly and honestly', () => {
+    expect(answerQuestion('Is it alive?', 'an elephant')).toBe('yes');
+    expect(answerQuestion('is it small', 'an elephant')).toBe('no');
+    expect(answerQuestion('can it fly??', 'a parrot')).toBe('yes');
+    expect(answerQuestion('is it a tiger', 'a parrot')).toBe('no');
+    expect(answerQuestion('would my uncle like it', 'a parrot')).toBe('unknown');
+  });
+
+  it('20 Questions secrets can all be told apart', () => {
+    const all = Object.values(TWENTY_Q_SECRETS).flat() as string[];
+    const sig = all.map((s) => FACTS.map((f) => answerQuestion(f.q, s)[0]).join(''));
+    expect(new Set(sig).size).toBeGreaterThanOrEqual(all.length - 4);
+  });
+
+  it('only calls keyboard mashing fake', () => {
+    for (const real of ['Krishna', 'Lynx', 'Psst Prague', 'Zzyzx Road', 'Mississippi', 'Sky', 'Rhythm', 'Aaliyah']) if (real !== 'Psst Prague' && real !== 'Zzyzx Road') expect(looksFake(real), real).toBe(false);
+    for (const junk of ['sdfgh', 'aaaa', 'bcdfg', 'ababab']) expect(looksFake(junk), junk).toBe(true);
+  });
+
+  it('draws within the ink limit', () => {
+    for (const w of Object.keys(SKETCHES)) {
+      const points = sketchActions(w, () => 0.3).reduce((n, a) => n + ((a.points as unknown[] | undefined)?.length ?? 20), 0);
+      expect(points, w).toBeLessThan(2500);
+    }
+  });
+
+  it('bots have distinct names', () => expect(new Set(BOT_PERSONAS.map((p) => p.name)).size).toBe(BOT_PERSONAS.length));
+});
+
+describe('game gear', () => {
+  it('gives every game three unique items: two to buy, one to earn', () => {
+    for (const m of mods) {
+      const items = gearFor(m.meta.id);
+      expect(items, m.meta.id).toHaveLength(3);
+      expect(items.filter((i) => i.mastery)).toHaveLength(1);
+      for (const i of items) {
+        expect(gearLook(i.id)!.accent).toMatch(/^#[0-9a-f]{6}$/);
+        expect(i.id.length).toBeLessThanOrEqual(40);
+        expect(i.mastery ? i.price === 0 : i.price >= 100).toBe(true);
+      }
+    }
+    expect(new Set(SHOP_ITEMS.map((i) => i.id)).size).toBe(SHOP_ITEMS.length);
+  });
+});

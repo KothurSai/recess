@@ -3,7 +3,10 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import clsx from 'clsx';
 import { REACTIONS, SERVER_RESTARTING, STAKE_OPTIONS, getGame, listGameMeta, roomCodeSchema, shopItem, type RoomPlayer, type RoomSnapshot } from '@recess/shared';
-import { Avatar, Button, Empty, Input, Modal, PlayerName, Spinner } from '@/components/ui';
+import { BotBadge, Avatar, Button, Empty, Input, Modal, PlayerName, Spinner } from '@/components/ui';
+import { Table, gearOf } from '@/components/Gear';
+import { VersusIntro } from '@/components/VersusIntro';
+import { spring } from '@/lib/motion';
 import { CoinIcon, CountUp } from '@/components/Coins';
 import { Celebration, type CelebrationStyle } from '@/components/Celebration';
 import { useWallet } from '@/lib/economy';
@@ -121,24 +124,24 @@ function RoomView({ snap, me }: { snap: RoomSnapshot; me: string }) {
   };
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className={clsx('size-12 shrink-0 rounded-xl p-1.5 text-ink', accentClass[mod.meta.accent])}>
+    <div className="flex flex-col gap-3 sm:gap-6">
+      <header className="flex items-center justify-between gap-2 sm:gap-3">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          <div className={clsx('size-10 sm:size-12 shrink-0 rounded-xl p-1.5 text-ink', accentClass[mod.meta.accent])}>
             <Doodle gameId={mod.meta.id} className="text-[#1e2b5c]" />
           </div>
-          <div>
-            <h1 className="font-display text-2xl font-extrabold leading-tight sm:text-3xl">{mod.meta.name}</h1>
+          <div className="min-w-0">
+            <h1 className="line-clamp-2 font-display text-base font-extrabold leading-tight sm:text-3xl">{mod.meta.name}</h1>
             <p className="flex items-center gap-2 text-sm text-ink-2">
-              Room <span className="font-bold tracking-widest text-ink">{snap.code}</span>
+              <span className="hidden sm:inline">Room</span> <span className="font-bold tracking-widest text-ink">{snap.code}</span>
               <span className={clsx('inline-flex items-center gap-1', connected ? 'text-good' : 'text-bad')}>
                 <span className={clsx('size-2 rounded-full', connected ? 'bg-good' : 'animate-pulse bg-bad')} />
-                {connected ? 'Connected' : 'Reconnecting…'}
+                <span className={clsx(connected && 'sr-only sm:not-sr-only')}>{connected ? 'Connected' : 'Reconnecting…'}</span>
               </span>
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center sm:gap-1">
           <IconBtn label="How to play" onClick={() => setRulesOpen(true)}>?</IconBtn>
           <IconBtn label={sound ? 'Mute sounds' : 'Unmute sounds'} onClick={() => setSound(!sound)}>{sound ? '🔊' : '🔇'}</IconBtn>
           <IconBtn label="Open chat" onClick={() => setChatOpen(true)} className="xl:hidden">💬</IconBtn>
@@ -149,6 +152,8 @@ function RoomView({ snap, me }: { snap: RoomSnapshot; me: string }) {
       <ReactionBar snap={snap} me={me} />
       <div className="grid gap-6 xl:grid-cols-[1fr_20rem]">
         <section className="relative min-w-0 rounded-3xl border-2 border-ink/15 bg-paper/80 p-4 sm:p-6" aria-label="Game">
+          {/* Your gear dresses the edge of the table; the play area itself stays plain and readable. */}
+          {snap.status !== 'lobby' && <Table look={gearOf(snap, me)} className="-mx-4 -mt-4 mb-4 h-3 rounded-t-[22px] sm:-mx-6 sm:-mt-6 sm:mb-6 sm:h-4" />}
           {snap.stake > 0 && snap.status !== 'lobby' && (
             <p className="mb-4 inline-flex items-center gap-2 rounded-full bg-[#fff4c2] px-3 py-1 text-sm font-bold text-[#6b4e05] ring-2 ring-[#e8c15a]">
               <CoinIcon size={16} /> Playing for {snap.stake * snap.players.filter((p) => !p.spectator).length} coins
@@ -157,7 +162,7 @@ function RoomView({ snap, me }: { snap: RoomSnapshot; me: string }) {
           {snap.status === 'lobby' && <Lobby snap={snap} me={me} isHost={isHost} />}
           {snap.status !== 'lobby' && snap.game !== null && <Game snap={snap} me={me} />}
           {snap.status === 'finished' && <Results snap={snap} me={me} isHost={isHost} />}
-          <StartCountdown snap={snap} />
+          <VersusIntro snap={snap} me={me} />
           <FloatingReactions snap={snap} />
           {snap.starting && (
             <div className="absolute inset-0 z-20 grid place-items-center rounded-3xl bg-paper/80 backdrop-blur-sm">
@@ -282,6 +287,11 @@ function Lobby({ snap, me, isHost }: { snap: RoomSnapshot; me: string; isHost: b
           ) : (
             <PlayerList players={players} snap={snap} me={me} isHost={isHost} />
           )}
+          {isHost && players.length < mod.meta.maxPlayers && snap.stake === 0 && (
+            <button onClick={() => void run('room:add-bot')} className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-rule px-3 py-2.5 text-sm font-semibold text-ink-2 transition hover:border-ink hover:text-ink">
+              Add a bot
+            </button>
+          )}
           {snap.players.some((p) => p.spectator) && <p className="mt-2 text-sm text-ink-3">Watching: {snap.players.filter((p) => p.spectator).map((p) => p.displayName).join(', ')}</p>}
         </div>
 
@@ -346,7 +356,7 @@ function PlayerList({ players, snap, me, isHost, onTeam }: { players: RoomPlayer
                   <PlayerName name={p.displayName} colour={p.cosmetics?.nameColour} />
                   {p.id === me && <span className="font-normal text-ink-3"> (you)</span>}
                 </p>
-                <p className="text-xs text-ink-3">{p.id === snap.hostId ? 'Host' : p.isGuest ? 'Guest' : `@${p.username}`}</p>
+                <p className="text-xs text-ink-3">{p.isBot ? <BotBadge /> : p.id === snap.hostId ? 'Host' : p.isGuest ? 'Guest' : `@${p.username}`}</p>
               </div>
               {p.id !== snap.hostId && (
                 <span className={clsx('rounded-full px-2.5 py-0.5 text-xs font-bold', p.ready ? 'bg-good/15 text-good' : 'bg-ink/5 text-ink-3')}>{p.ready ? 'Ready' : 'Not ready'}</span>
@@ -360,13 +370,13 @@ function PlayerList({ players, snap, me, isHost, onTeam }: { players: RoomPlayer
                 <details className="relative">
                   <summary className="cursor-pointer list-none rounded-lg px-2 py-1 text-ink-3 hover:bg-ink/5" aria-label={`Options for ${p.displayName}`}>⋯</summary>
                   <div className="absolute right-0 z-10 mt-1 w-44 rounded-xl border-2 border-rule bg-paper-2 p-1 shadow-ink">
-                    <MenuItem onClick={() => void emit('room:transfer-host', { playerId: p.id })}>Make host</MenuItem>
+                    {!p.isBot && <MenuItem onClick={() => void emit('room:transfer-host', { playerId: p.id })}>Make host</MenuItem>}
                     <MenuItem onClick={() => void emit('room:kick', { playerId: p.id }).then((r) => !r.ok && toast({ title: r.error, tone: 'bad' }))}>Remove from room</MenuItem>
-                    <MenuItem onClick={() => setReportFor(p)}>Report</MenuItem>
+                    {!p.isBot && <MenuItem onClick={() => setReportFor(p)}>Report</MenuItem>}
                   </div>
                 </details>
               )}
-              {!isHost && p.id !== me && (
+              {!isHost && p.id !== me && !p.isBot && (
                 <button onClick={() => setReportFor(p)} className="text-xs text-ink-3 hover:text-bad" aria-label={`Report ${p.displayName}`}>
                   Report
                 </button>
@@ -500,14 +510,15 @@ function Results({ snap, me, isHost }: { snap: RoomSnapshot; me: string; isHost:
   }, [o.draw, won]);
   const ranked = Object.entries(o.scores).sort((a, b) => b[1] - a[1]);
   const name = (id: string) => snap.players.find((p) => p.id === id)?.displayName ?? 'Player';
-  const eligible = snap.players.filter((p) => !p.spectator && p.connected);
+  const eligible = snap.players.filter((p) => !p.spectator && p.connected && !p.isBot);
+  const bots = snap.players.some((p) => p.isBot && !p.spectator);
   // Everyone in the room sees the winner's celebration (their shop pick, or sparkles).
   const champ = o.winners[0] ? snap.players.find((p) => p.id === o.winners[0]) : undefined;
   const celebration = (shopItem(champ?.cosmetics?.celebration)?.look ?? 'sparkles') as CelebrationStyle;
   const solo = o.solo;
   return (
     <motion.div initial={{ y: 24, opacity: 0, scale: 0.97 }} animate={{ y: 0, opacity: 1, scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 22 }} className="mt-6 rounded-3xl bg-paper-2 p-6 shadow-ink" role="status">
-      {champ && <Celebration style={celebration} play={snap.matchId ?? snap.version} label={champ.displayName} />}
+      {champ && !champ.isBot && <Celebration style={celebration} play={snap.matchId ?? snap.version} label={champ.displayName} />}
       <motion.p initial={{ scale: 0.6, rotate: -4 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 300, damping: 12, delay: 0.1 }} className="origin-left font-display text-4xl font-extrabold">
         {solo ? 'Run complete!' : o.draw ? 'It’s a draw!' : won ? <span className="hl">You won!</span> : participant ? 'Good game!' : 'Game over'}
       </motion.p>
@@ -517,7 +528,7 @@ function Results({ snap, me, isHost }: { snap: RoomSnapshot; me: string; isHost:
         {ranked.map(([id, score], i) => (
           <li key={id} className="flex items-center gap-3">
             <span className="w-6 font-hand text-2xl font-bold text-ink-3">{i + 1}</span>
-            <span className={clsx('flex-1 font-semibold', o.winners.includes(id) && 'text-good')}>{name(id)}</span>
+            <span className={clsx('flex flex-1 items-center gap-2 font-semibold', o.winners.includes(id) && 'text-good')}>{name(id)} {snap.players.find((p) => p.id === id)?.isBot && <BotBadge />}</span>
             <span className="font-hand text-2xl font-bold">{score}</span>
           </li>
         ))}
@@ -535,7 +546,7 @@ function Results({ snap, me, isHost }: { snap: RoomSnapshot; me: string; isHost:
         )}
         {isHost && <Button size="lg" variant="secondary" onClick={() => void emit('room:lobby')}>Change game or settings</Button>}
         <span className="text-sm text-ink-2">
-          {snap.rematchVotes.length}/{eligible.length} want a rematch
+          {eligible.length > 1 ? `${snap.rematchVotes.length}/${eligible.length} want a rematch` : bots ? 'Bots are always up for another.' : ''}
         </span>
       </div>
     </motion.div>
@@ -660,6 +671,11 @@ function RewardPanel() {
             <b className={b.coins < 0 ? 'text-bad' : undefined}>{b.coins > 0 ? '+' : ''}{b.coins}</b>
           </motion.li>
         ))}
+        {reward.mastery && (
+          <motion.li initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ ...spring.heavy, delay: 0.5 }} className="mt-1 rounded-lg bg-[#f5c842] px-2 py-1 font-bold text-[#3b2c05]">
+            {getGame(reward.mastery.game)?.meta.name}: you’re now a {reward.mastery.tier}!{reward.mastery.item && ` “${reward.mastery.item}” unlocked.`}
+          </motion.li>
+        )}
         {reward.capped && <li className="text-xs opacity-80">You’ve hit today’s limit for match coins — bonuses and stakes still count.</li>}
       </ul>
       <Link to="/shop" className="self-center rounded-xl bg-[#f5c842] px-3 py-2 text-sm font-bold text-[#3b2c05] hover:brightness-95">
@@ -673,7 +689,7 @@ function ReactionBar({ snap, me }: { snap: RoomSnapshot; me: string }) {
   const toast = useUi((s) => s.toast);
   if (!snap.players.some((p) => p.id === me)) return null;
   return (
-    <div className="scrollbar-none -mt-2 flex gap-1 overflow-x-auto" role="group" aria-label="Send a reaction">
+    <div className="scrollbar-none flex gap-1 overflow-x-auto max-sm:order-last sm:-mt-2" role="group" aria-label="Send a reaction">
       {REACTIONS.map((e) => (
         <button
           key={e}
@@ -699,36 +715,5 @@ function FloatingReactions({ snap }: { snap: RoomSnapshot }) {
         </span>
       ))}
     </div>
-  );
-}
-
-/** Games with their own on-screen countdown skip the generic one. */
-const OWN_COUNTDOWN = new Set(['type-racer', 'typing-test', 'sequence-memory']);
-
-/** "3 · 2 · 1 · Go!" when a game starts. */
-function StartCountdown({ snap }: { snap: RoomSnapshot }) {
-  const prev = useRef(snap.status);
-  const [n, setN] = useState<number | null>(null);
-  useEffect(() => {
-    const was = prev.current;
-    prev.current = snap.status;
-    if (was !== 'playing' && snap.status === 'playing' && !OWN_COUNTDOWN.has(snap.gameId) && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      setN(3);
-      play('bell');
-    }
-  }, [snap.status, snap.gameId]);
-  useEffect(() => {
-    if (n === null) return;
-    const t = setTimeout(() => setN(n > 0 ? n - 1 : null), n > 0 ? 420 : 500);
-    return () => clearTimeout(t);
-  }, [n]);
-  return (
-    <AnimatePresence>
-      {n !== null && (
-        <motion.div key={n} className="pointer-events-none absolute inset-0 z-10 grid place-items-center" initial={{ opacity: 0, scale: 2 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.5 }} transition={{ duration: 0.25 }}>
-          <span className={clsx('font-display font-extrabold drop-shadow-[0_4px_0_var(--paper)]', n === 0 ? 'rotate-[-6deg] text-7xl text-c-red sm:text-8xl' : 'text-8xl sm:text-9xl')}>{n === 0 ? 'Go!' : n}</span>
-        </motion.div>
-      )}
-    </AnimatePresence>
   );
 }

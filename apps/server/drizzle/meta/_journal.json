@@ -15,6 +15,13 @@
       "when": 1797963429811,
       "tag": "0001_coin_economy",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798100109679,
+      "tag": "0002_bots_names_mastery",
+      "breakpoints": true
     }
   ]
 }

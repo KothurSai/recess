@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { emblems } from '@/components/Gear';
 import clsx from 'clsx';
 import { KHO, SQUARES, type KhoKhoState } from '@recess/shared';
 import { Button } from '@/components/ui';
@@ -32,6 +33,7 @@ export default function KhoKhoBoard({ game: g, snap, me, isPlayer, send, act }: 
   }, [amChaser, g.phase, act]);
 
   const sitters = g.teams[g.chasing].filter((p) => p !== g.chaser.controller && !g.left.includes(p));
+  const marks = emblems(snap, snap.players.map((p) => p.id));
   const cx = pos.__chaser ?? [g.chaser.x, g.chaser.y];
 
   return (
@@ -40,8 +42,8 @@ export default function KhoKhoBoard({ game: g, snap, me, isPlayer, send, act }: 
         {([0, 1] as const).map((t) => (
           <div key={t} className={clsx('rounded-2xl border-2 p-2 sm:p-3', g.chasing === t ? 'border-ink' : 'border-rule')}>
             <p className="flex items-center justify-between gap-1 font-display text-base font-bold sm:mb-2 sm:text-lg">
-              <span className="flex items-center gap-2"><span className="size-3 rounded-full" style={{ background: TEAM_FILL[t] }} />{TEAM_LABEL[t]} <span className="text-xs font-semibold text-ink-3">{g.chasing === t ? 'chasing' : 'running'}</span></span>
-              <span>{g.tags[t]} tags</span>
+              <span className="flex min-w-0 flex-wrap items-center gap-x-2 max-sm:text-sm"><span className="size-3 shrink-0 rounded-full" style={{ background: TEAM_FILL[t] }} />{TEAM_LABEL[t]} <span className="text-xs font-semibold text-ink-3">{g.chasing === t ? 'chasing' : 'running'}</span></span>
+              <span className="shrink-0">{g.tags[t]}<span className="max-sm:sr-only"> tags</span></span>
             </p>
             <div className="hidden sm:block"><PlayerStrip snap={snap} me={me} ids={g.teams[t]} extra={(id) => (g.runners[id]?.out ? <span className="text-xs font-semibold text-bad">tagged</span> : id === g.chaser.controller ? <span className="text-xs font-semibold">chaser</span> : null)} /></div>
           </div>
@@ -49,7 +51,7 @@ export default function KhoKhoBoard({ game: g, snap, me, isPlayer, send, act }: 
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3" aria-live="polite">
         <p className="font-display text-lg font-bold sm:text-xl">
-          {amChaser ? <span className="hl">You’re the chaser — tag runners, press K next to a teammate to hand over</span> : myRunner && !myRunner.out ? <span className="hl">Run! Don’t get tagged</span> : myRunner?.out ? 'You were tagged — cheer on your team' : `${nameOf(g.names, g.chaser.controller)} is chasing`}
+          {amChaser ? <span className="hl">You’re the chaser — tag runners, call Kho next to a teammate to hand over</span> : myRunner && !myRunner.out ? <span className="hl">Run! Don’t get tagged</span> : myRunner?.out ? 'You were tagged — cheer on your team' : `${nameOf(g.names, g.chaser.controller)} is chasing`}
         </p>
         <span className="font-display text-xl font-bold">{fmtMs(g.timeLeftMs)}</span>
       </div>
@@ -77,6 +79,7 @@ export default function KhoKhoBoard({ game: g, snap, me, isPlayer, send, act }: 
           <g transform={`translate(${cx[0]} ${cx[1]})`}>
             <circle r={KHO.r + 7} fill="none" stroke="#fff" strokeWidth="4" strokeDasharray="5 5" />
             <circle r={KHO.r} fill={TEAM_FILL[g.chasing]} stroke={amChaser ? '#ffe45c' : '#1e2b5c'} strokeWidth={amChaser ? 6 : 3} />
+            {marks[g.chaser.controller] && <text y="7" textAnchor="middle" fontSize="20">{marks[g.chaser.controller]}</text>}
             <text y="40" textAnchor="middle" fontSize="18" fontWeight="700" fill="#1e2b5c">{nameOf(g.names, g.chaser.controller).slice(0, 8)}</text>
           </g>
           {Object.values(g.runners).filter((r) => !r.out).map((r) => {
@@ -84,6 +87,7 @@ export default function KhoKhoBoard({ game: g, snap, me, isPlayer, send, act }: 
             return (
               <g key={r.id} transform={`translate(${x} ${y})`}>
                 <circle r={KHO.r} fill={TEAM_FILL[runnerTeam]} stroke={r.id === me ? '#ffe45c' : '#1e2b5c'} strokeWidth={r.id === me ? 6 : 3} />
+                {marks[r.id] && <text y="7" textAnchor="middle" fontSize="20">{marks[r.id]}</text>}
                 <text y="40" textAnchor="middle" fontSize="18" fontWeight="700" fill="#1e2b5c">{nameOf(g.names, r.id).slice(0, 8)}</text>
               </g>
             );

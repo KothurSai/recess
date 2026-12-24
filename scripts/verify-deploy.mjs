@@ -34,6 +34,7 @@ const act = (p, action) => p.s.timeout(10000).emitWithAck('game:action', { actio
 async function until(p, pred, what, ms = 15000) { const t = Date.now(); while (Date.now() - t < ms) { if (p.snap && pred(p.snap)) return p.snap; await sleep(20); } throw new Error(`timed out waiting for ${what}`); }
 
 console.log(`\nChecking ${base}\n`);
+const tag = Math.random().toString(36).slice(2, 8); // names are unique on the site
 await check('Site is awake', async () => {
   const t = Date.now();
   for (;;) {
@@ -49,10 +50,10 @@ await check('Live rooms are stored outside the server (survive restarts)', async
 await check('Web app loads and points at this address', async () => { const h = await (await fetch(base)).text(); must(h.includes('id="root"'), 'not the web app'); must(h.includes(`${base}/og-image.png`), 'share-image URL is wrong: check WEB_ORIGIN'); must(!/localhost/.test(h) || /localhost/.test(base), 'page mentions localhost'); });
 
 let a, b, code;
-await check('Two separate guests can sign in', async () => { a = await guest('VerifyA'); b = await guest('VerifyB'); must(!base.startsWith('https') || a.secure, 'session cookie is not Secure'); });
+await check('Two separate guests can sign in', async () => { a = await guest(`VerifyA${tag}`); b = await guest(`VerifyB${tag}`); must(!base.startsWith('https') || a.secure, 'session cookie is not Secure'); });
 if (!a || !b) process.exit(1);
 await check('Secure WebSocket connects', async () => { await connect(a); await connect(b); return a.s.io.engine.transport.name; });
-await check('Falls back to long-polling when WebSockets are blocked', async () => { const c = await guest('VerifyC'); await connect(c, ['polling']); const n = c.s.io.engine.transport.name; c.s.disconnect(); return n; });
+await check('Falls back to long-polling when WebSockets are blocked', async () => { const c = await guest(`VerifyC${tag}`); await connect(c, ['polling']); const n = c.s.io.engine.transport.name; c.s.disconnect(); return n; });
 await check('Other websites are refused', async () => { let opened = false; const p = { cookie: a.cookie }; try { (await connect(p, ['websocket'], 'https://evil.example')).disconnect(); opened = true; } catch { /* expected */ } must(!opened, 'a foreign origin was accepted'); });
 await check('Create and join a room by code', async () => { code = (await emit(a, 'room:create', { gameId: 'tic-tac-toe', isPrivate: true })).code; await emit(b, 'room:join', { code }); await until(a, (s) => s.players.length === 2, 'the second player'); await until(b, (s) => s.players.length === 2, 'the room'); return code; });
 await check('Moves reach the other player; the server enforces turns', async () => {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { gearOf } from '@/components/Gear';
 import clsx from 'clsx';
 import { motion } from 'framer-motion';
 import { FLASH_MS, type SequenceState } from '@recess/shared';
@@ -48,6 +49,7 @@ export default function SequenceBoard({ game: g, snap, me, isPlayer, act }: Boar
     return () => cancelAnimationFrame(raf);
   }, [g.phase, g.showStart, g.sequence, g.cfg.speed]);
 
+  const spark = gearOf(snap, me)?.emblem;
   const canTap = isPlayer && g.phase === 'input' && mine?.status === 'playing' && !mine.out;
   const tap = (i: number) => {
     if (!canTap) return;
@@ -100,8 +102,10 @@ export default function SequenceBoard({ game: g, snap, me, isPlayer, act }: Boar
                 aria-label={`Tile ${i + 1}`}
                 animate={on ? { scale: 1.06, backgroundColor: colour, boxShadow: `0 0 28px ${colour}` } : { scale: 1, backgroundColor: `${colour}26`, boxShadow: '0 0 0 transparent' }}
                 transition={{ duration: 0.12 }}
-                className={clsx('aspect-square rounded-2xl border-2 border-ink/20', canTap && 'cursor-pointer hover:border-ink/50')}
-              />
+                className={clsx('grid aspect-square place-items-center rounded-2xl border-2 border-ink/20 text-4xl', canTap && 'cursor-pointer hover:border-ink/50')}
+              >
+                {on && spark}
+              </motion.button>
             );
           })}
         </motion.div>

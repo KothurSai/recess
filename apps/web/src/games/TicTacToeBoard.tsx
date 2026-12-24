@@ -1,4 +1,7 @@
 import clsx from 'clsx';
+import { emblems } from '@/components/Gear';
+import { motion } from 'framer-motion';
+import { ease } from '@/lib/motion';
 import type { TicTacToeState } from '@recess/shared';
 import { OMark, PlayerStrip, TurnBanner, XMark, type BoardProps } from './common';
 
@@ -10,6 +13,7 @@ export function TicTacToeGrid({
   canPlay,
   onPlace,
   last,
+  marks,
 }: {
   board: (0 | 1 | null)[];
   size: number;
@@ -17,10 +21,14 @@ export function TicTacToeGrid({
   canPlay: boolean;
   onPlace(cell: number): void;
   last?: number | null;
+  /** Optional emblems to draw instead of X and O. */
+  marks?: [string | undefined, string | undefined];
 }) {
+  const at = (i: number) => [((i % size) + 0.5) * (100 / size), (Math.floor(i / size) + 0.5) * (100 / size)] as const;
   return (
+    <div className="relative w-full max-w-[min(92vw,30rem)]">
     <div
-      className="grid w-full max-w-[min(92vw,30rem)] select-none"
+      className="grid w-full select-none"
       style={{ gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))` }}
       role="grid"
       aria-label={`Tic tac toe board, ${size} by ${size}`}
@@ -46,11 +54,24 @@ export function TicTacToeGrid({
               last === i && !win && 'bg-ink/5',
             )}
           >
-            {v === 0 && <XMark className="absolute inset-[14%] text-c-blue" />}
-            {v === 1 && <OMark className="absolute inset-[14%] text-c-red" />}
+            {v !== null && marks?.[v] ? (
+              <span className={clsx('stamp absolute inset-[12%] grid place-items-center rounded-full', v === 0 ? 'bg-c-blue/20' : 'bg-c-red/20')} style={{ fontSize: `clamp(1.1rem, ${38 / size}vw, ${11 / size}rem)`, lineHeight: 1 }} aria-hidden>
+                {marks[v]}
+              </span>
+            ) : v === 0 ? (
+              <XMark className="absolute inset-[14%] text-c-blue" />
+            ) : v === 1 ? (
+              <OMark className="absolute inset-[14%] text-c-red" />
+            ) : null}
           </button>
         );
       })}
+    </div>
+      {winLine && winLine.length > 1 && (
+        <svg viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 size-full" aria-hidden>
+          <motion.line x1={at(winLine[0]!)[0]} y1={at(winLine[0]!)[1]} x2={at(winLine.at(-1)!)[0]} y2={at(winLine.at(-1)!)[1]} stroke="var(--ink)" strokeWidth="2.6" strokeLinecap="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.5, delay: 0.25, ease }} />
+        </svg>
+      )}
     </div>
   );
 }
@@ -58,12 +79,14 @@ export function TicTacToeGrid({
 export default function TicTacToeBoard({ game: g, snap, me, isPlayer, act, pending }: BoardProps<TicTacToeState>) {
   const myTurn = isPlayer && g.players[g.turn] === me && !g.finished;
   const last = g.history[g.history.length - 1]?.cell ?? null;
+  const e = emblems(snap, g.players);
+  const marks: [string | undefined, string | undefined] = [e[g.players[0]], e[g.players[1]]];
   return (
     <div className="space-y-6">
       <PlayerStrip snap={snap} me={me} ids={g.players} extra={(id) => (id === g.players[0] ? <XMark className="size-6 text-c-blue" /> : <OMark className="size-6 text-c-red" />)} />
       <TurnBanner snap={snap} me={me} yourTurn={`Your move — you're ${g.players[0] === me ? 'X' : 'O'}`} total={g.turnSeconds || undefined} />
       <div className="flex justify-center py-2">
-        <TicTacToeGrid board={g.board} size={g.size} winLine={g.winLine} canPlay={myTurn && !pending} last={last} onPlace={(cell) => void act({ type: 'place', cell })} />
+        <TicTacToeGrid board={g.board} size={g.size} winLine={g.winLine} marks={marks} canPlay={myTurn && !pending} last={last} onPlace={(cell) => void act({ type: 'place', cell })} />
       </div>
       <p className="text-center text-sm text-ink-3">
         {g.winLength} in a row wins. {g.history.length} move{g.history.length === 1 ? '' : 's'} played.

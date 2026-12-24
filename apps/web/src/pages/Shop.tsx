@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import clsx from 'clsx';
 import {
@@ -7,8 +7,13 @@ import {
   DAILY_REWARDS,
   SHOP_ITEMS,
   SLOT_LABELS,
+  MASTERY_REWARD_TIER,
+  MASTERY_TIERS,
+  gearFor,
+  gearLook,
   getGame,
   lengthFactor,
+  listGameMeta,
   type ItemSlot,
   type Rarity,
   type ShopItem,
@@ -17,6 +22,8 @@ import {
 import { Avatar, Button, Modal, PlayerName, Spinner } from '@/components/ui';
 import { CoinBurst, CoinIcon, CoinPill, CountUp } from '@/components/Coins';
 import { Celebration, type CelebrationStyle } from '@/components/Celebration';
+import { Doodle } from '@/components/Doodle';
+import { Table } from '@/components/Gear';
 import { Die } from '@/games/kit';
 import { timeAgo } from '@/lib/queries';
 import { useBuy, useClaimDaily, useEquip, useLedger, useWallet } from '@/lib/economy';
@@ -24,7 +31,8 @@ import { play } from '@/lib/sound';
 import { useMe } from '@/stores/auth';
 import { useUi } from '@/stores/ui';
 
-const SLOTS = Object.keys(SLOT_LABELS) as ItemSlot[];
+// Game gear leads: it's the biggest shelf.
+const SLOTS = ['gear', ...Object.keys(SLOT_LABELS).filter((s) => s !== 'gear')] as ItemSlot[];
 const RARITY: Record<Rarity, string> = {
   common: 'bg-paper-3 text-ink-2',
   rare: 'bg-c-blue/15 text-c-blue',
@@ -39,14 +47,16 @@ const REASON_LABEL: Record<string, string> = {
 export default function Shop() {
   const { data: user } = useMe();
   const { data: w, isLoading } = useWallet();
-  const [tab, setTab] = useState<ItemSlot | 'history'>('avatar');
+  const [params, setParams] = useSearchParams();
+  const game = getGame(params.get('game') ?? '')?.meta.id ?? null;
+  const [tab, setTab] = useState<ItemSlot | 'history'>(game ? 'gear' : 'avatar');
 
   if (!user || user.isGuest)
     return (
       <div className="mx-auto max-w-xl space-y-6 py-6 text-center">
         <Awning />
         <h1 className="font-display text-4xl font-extrabold">The Tuck Shop</h1>
-        <p className="text-lg text-ink-2">Earn coins every time you play, then spend them on avatars, frames, dice, card backs and win celebrations.</p>
+        <p className="text-lg text-ink-2">Earn coins every time you play, then spend them on gear for every game, avatars, frames, dice, card backs and win celebrations.</p>
         <p className="text-ink-2">Coins are for registered players — guest games don’t earn them.</p>
         <Link to="/register"><Button size="lg" variant="highlight">Create a free account — get {COINS.startingBalance} coins</Button></Link>
       </div>
@@ -91,6 +101,8 @@ export default function Shop() {
         </div>
         {tab === 'history' ? (
           <History />
+        ) : tab === 'gear' ? (
+          <GearShelf w={w} game={game} onGame={(g) => setParams(g ? { game: g } : {}, { replace: true })} />
         ) : (
           <motion.ul key={tab} className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4" initial="hidden" animate="show" variants={{ show: { transition: { staggerChildren: 0.04 } } }}>
             {tab === 'avatar' && <p className="col-span-full -mt-2 text-sm text-ink-3">The 16 classic avatars are always free in Settings.</p>}
@@ -190,6 +202,7 @@ function HowToEarn({ w }: { w: WalletInfo }) {
       <h2 id="earn-h" className="mb-3 font-display text-xl font-bold">How to earn</h2>
       <ul className="space-y-2 text-sm">
         <li className="flex justify-between gap-2"><span>Win a match</span><b>~{typical}</b></li>
+        <li className="flex justify-between gap-2"><span>Beat a bot</span><b>~{Math.ceil(typical / 2)}</b></li>
         <li className="flex justify-between gap-2"><span>First win of the day</span><b className={w.firstWinAvailable ? '' : 'text-ink-3 line-through'}>+{COINS.firstWinOfDay}</b></li>
         <li className="flex justify-between gap-2"><span>Daily challenge</span><b>+{COINS.challenge}</b></li>
         <li className="flex justify-between gap-2"><span>Level up</span><b>+{COINS.levelUpPerLevel} × level</b></li>
@@ -219,6 +232,10 @@ function Preview({ item }: { item: ShopItem }) {
       return <Die value={6} rollKey={item.id} size={70} skin={item.look} />;
     case 'cardBack':
       return <span className={clsx('block h-24 w-[4.5rem] rounded-xl border-2 border-ink/80 shadow-ink', `cardback-${item.look}`)} />;
+    case 'gear': {
+      const look = gearLook(item.id)!;
+      return <Table look={look} className="grid h-24 w-full place-items-center rounded-2xl text-5xl">{look.emblem}</Table>;
+    }
     case 'celebration':
       return (
         <>
@@ -239,12 +256,12 @@ function ItemCard({ item, w }: { item: ShopItem; w: WalletInfo }) {
   const [confirm, setConfirm] = useState(false);
   const [burst, setBurst] = useState(0);
   const owned = w.owned.includes(item.id);
-  const equipped = item.slot === 'avatar' ? user?.avatar === item.id : w.equipped[item.slot as keyof typeof w.equipped] === item.id;
+  const equipped = item.slot === 'avatar' ? user?.avatar === item.id : item.slot === 'gear' ? w.equipped.gear?.[item.game!] === item.id : w.equipped[item.slot] === item.id;
   const affordable = w.balance >= item.price;
 
   const doEquip = async (on: boolean) => {
     try {
-      await equip.mutateAsync({ slot: item.slot, itemId: on ? item.id : null });
+      await equip.mutateAsync({ slot: item.slot, itemId: on ? item.id : null, game: item.game });
       play('tap');
     } catch (e) {
       toast({ title: (e as Error).message, tone: 'bad' });
@@ -255,22 +272,27 @@ function ItemCard({ item, w }: { item: ShopItem; w: WalletInfo }) {
     <div className={clsx('relative flex h-full flex-col items-center gap-3 rounded-3xl border-2 bg-paper-2 p-4 text-center transition', equipped ? 'border-good' : 'border-rule hover:-translate-y-0.5 hover:border-ink/40')}>
       <span className={clsx('absolute left-3 top-3 rounded-full px-2 py-0.5 text-[11px] font-bold capitalize', RARITY[item.rarity])}>{item.rarity}</span>
       {equipped && <span className="absolute right-3 top-3 rounded-full bg-good px-2 py-0.5 text-[11px] font-bold text-white">On</span>}
-      <div className="mt-5 grid h-24 place-items-center">
+      <div className="mt-5 grid h-24 w-full place-items-center">
         <Preview item={item} />
       </div>
-      <p className="font-display text-lg font-bold leading-tight">{item.name}</p>
+      <div>
+        <p className="font-display text-lg font-bold leading-tight">{item.name}</p>
+        {item.description && <p className="mt-1 text-sm leading-snug text-ink-2">{item.description}</p>}
+      </div>
       <div className="relative mt-auto w-full">
         {owned ? (
           <Button size="sm" variant={equipped ? 'secondary' : 'primary'} className="w-full" loading={equip.isPending} onClick={() => void doEquip(!equipped)} disabled={equipped && item.slot === 'avatar'}>
             {equipped ? (item.slot === 'avatar' ? 'Wearing it' : 'Take off') : 'Use it'}
           </Button>
+        ) : item.mastery ? (
+          <MasteryLock item={item} w={w} />
         ) : (
           <Button size="sm" variant={affordable ? 'highlight' : 'secondary'} className="w-full" disabled={!affordable} onClick={() => setConfirm(true)}>
             <CoinIcon size={16} /> {item.price}
           </Button>
         )}
         <CoinBurst trigger={burst} />
-        {!owned && !affordable && <p className="mt-1 text-xs text-ink-3">{item.price - w.balance} more to go</p>}
+        {!owned && !item.mastery && !affordable && <p className="mt-1 text-xs text-ink-3">{item.price - w.balance} more to go</p>}
       </div>
       <Modal open={confirm} onClose={() => setConfirm(false)} title={`Buy ${item.name}?`}>
         <div className="flex flex-col items-center gap-4 text-center">
@@ -300,6 +322,50 @@ function ItemCard({ item, w }: { item: ShopItem; w: WalletInfo }) {
           </div>
         </div>
       </Modal>
+    </div>
+  );
+}
+
+/** Mastery items show how close you are instead of a price. */
+function MasteryLock({ item, w }: { item: ShopItem; w: WalletInfo }) {
+  const goal = MASTERY_TIERS[MASTERY_REWARD_TIER];
+  const have = Math.min(w.mastery[item.game!] ?? 0, goal.at);
+  return (
+    <div className="text-left">
+      <div className="h-2.5 overflow-hidden rounded-full bg-rule" role="progressbar" aria-valuenow={have} aria-valuemax={goal.at} aria-label={`Mastery towards ${goal.name}`}>
+        <div className="h-full rounded-full bg-ink" style={{ width: `${(have / goal.at) * 100}%` }} />
+      </div>
+      <p className="mt-1.5 text-center text-xs text-ink-2">
+        {have}/{goal.at} to {goal.name}. Earned, not sold.
+      </p>
+    </div>
+  );
+}
+
+function GearShelf({ w, game, onGame }: { w: WalletInfo; game: string | null; onGame(id: string | null): void }) {
+  const games = listGameMeta();
+  const shown = game ? games.filter((g) => g.id === game) : games;
+  return (
+    <div className="mt-5 space-y-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="max-w-xl text-ink-2">Three items for every game. Your emblem rides on your piece where the game has one, and sits by your name everywhere else.</p>
+        <label className="flex items-center gap-2 text-sm font-semibold">
+          Game
+          <select value={game ?? ''} onChange={(e) => onGame(e.target.value || null)} className="h-11 rounded-xl border-2 border-rule bg-paper-2 px-3 font-semibold">
+            <option value="">All games</option>
+            {games.slice().sort((a, b) => a.name.localeCompare(b.name)).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+          </select>
+        </label>
+      </div>
+      {shown.map((g) => (
+        <section key={g.id} aria-labelledby={`gear-${g.id}`}>
+          <h2 id={`gear-${g.id}`} className="mb-3 flex items-center gap-3 font-display text-xl font-bold">
+            <Doodle gameId={g.id} className="size-8" />
+            <Link to={`/games/${g.id}`} className="hover:underline">{g.name}</Link>
+          </h2>
+          <ul className="grid gap-4 sm:grid-cols-3">{gearFor(g.id).map((i) => <li key={i.id}><ItemCard item={i} w={w} /></li>)}</ul>
+        </section>
+      ))}
     </div>
   );
 }

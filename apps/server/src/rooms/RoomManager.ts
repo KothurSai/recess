@@ -1,9 +1,16 @@
 import {
+  BOT_BRAINS,
+  BOT_PERSONAS,
   GameError,
+  botTableSize,
+  consult,
+  fire,
+  newSeat,
   getGame,
   STAKE_OPTIONS,
   type Cosmetics,
   type AnyGameModule,
+  type BotSeat,
   type ChatMessage,
   type GameOutcome,
   type PlayerRef,
@@ -17,7 +24,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { newRoomCode, secureRng } from '../lib/crypto.js';
 import { maskProfanity } from '../lib/errors.js';
 import type { EphemeralStore } from '../lib/store.js';
-import { isWord } from '../lib/dictionary.js';
+import { botWords, isWord } from '../lib/dictionary.js';
 
 /**
  * Authoritative, in-process room manager.
@@ -45,6 +52,8 @@ export interface MatchRecord {
   room: { code: string; gameId: string; config: unknown; startedAt: number };
   players: { id: string; displayName: string; isGuest: boolean }[];
   outcome: GameOutcome;
+  /** Bots at the table. With only one person playing, the match is unranked. */
+  bots?: { id: string; name: string }[];
   /** Present when the match was played for coins. */
   stake?: { amount: number; roundKey: string } | null;
 }
@@ -57,6 +66,8 @@ export interface RoomHooks {
   onRoomCreated?(code: string, gameId: string, hostId: string, isPrivate: boolean): void;
   /** Take the stake from every player into escrow; throws (taking nothing) if anyone can't. */
   holdStakes?(roundKey: string, code: string, gameId: string, userIds: string[], amount: number, names: Record<string, string>): Promise<void>;
+  /** Hidden bot strength (0–1) to suit these players at this game. Never sent to clients. */
+  botSkill?(userIds: string[], gameId: string): Promise<number>;
   /** Return escrowed stakes for a round that ended without a result. */
   refundStakes?(roundKey: string): Promise<void>;
 }
@@ -69,6 +80,7 @@ interface Member {
   spectator: boolean;
   /** Left the running game (forfeited) but may still be watching. */
   forfeited: boolean;
+  bot: boolean;
   joinedAt: number;
   lastChatAt: number;
   lastReactAt: number;
@@ -98,8 +110,12 @@ interface Room {
   startedAt: number | null;
   createdAt: number;
   chat: ChatMessage[];
+  /** What each bot is thinking (server only). */
+  bots: BotSeat[];
+  botSkill: number;
   // Not persisted:
   timer: NodeJS.Timeout | null;
+  botTimer: NodeJS.Timeout | null;
   graceTimers: Map<string, NodeJS.Timeout>;
 }
 
@@ -109,6 +125,15 @@ const MAX_SPECTATORS = 20;
 const SNAPSHOT_TTL = 6 * 3600;
 const LOBBY_GRACE_MS = 30_000;
 const EMPTY_ROOM_MS = 5 * 60_000;
+/** Before we know anything about a player: friendly, not silly. */
+const DEFAULT_SKILL = 0.32;
+/** Only this game's gear is worth sending. */
+function visibleCosmetics(c: Cosmetics | undefined, gameId: string): { cosmetics?: Cosmetics } {
+  if (!c || !Object.keys(c).length) return {};
+  const { gear, ...rest } = c;
+  return { cosmetics: gear?.[gameId] ? { ...rest, gear: { [gameId]: gear[gameId]! } } : rest };
+}
+const people = (r: Room) => [...r.members.values()].filter((m) => !m.bot);
 
 export class RoomManager {
   private rooms = new Map<string, Room>();
@@ -144,7 +169,8 @@ export class RoomManager {
       isPrivate: r.isPrivate,
       players: [...r.members.values()].filter((m) => !m.spectator).length,
       maxPlayers: this.mod(r).meta.maxPlayers,
-      host: [...r.members.values()].find((m) => m.user.id === r.hostId)?.user.displayName ?? null,
+      host: r.members.get(r.hostId)?.user.displayName ?? null,
+      hostOnline: r.members.get(r.hostId)?.connected ?? false,
     };
   }
 
@@ -201,7 +227,10 @@ export class RoomManager {
       startedAt: null,
       createdAt: Date.now(),
       chat: [],
+      bots: [],
+      botSkill: DEFAULT_SKILL,
       timer: null,
+      botTimer: null,
       graceTimers: new Map(),
     };
     this.rooms.set(code, room);
@@ -209,6 +238,47 @@ export class RoomManager {
     this.hooks.onRoomCreated?.(code, gameId, user.id, isPrivate);
     this.changed(room);
     return code;
+  }
+
+  /** A private table with just this player and bots, started straight away. */
+  async createWithBots(user: Member['user'], gameId: string): Promise<string> {
+    const skill = await this.hooks.botSkill?.([user.id], gameId).catch(() => DEFAULT_SKILL);
+    const code = this.create(user, gameId, true);
+    const room = this.rooms.get(code)!;
+    if (skill !== undefined) room.botSkill = skill;
+    const size = Math.min(botTableSize(gameId, this.mod(room).meta.minPlayers), this.mod(room).meta.maxPlayers);
+    while (room.members.size < size) this.seatBot(room);
+    this.begin(room);
+    return code;
+  }
+
+  /** Host adds a bot to the lobby. */
+  addBot(userId: string) {
+    const { room } = this.ctx(userId);
+    this.assertHost(room, userId);
+    if (room.status !== 'lobby') throw new RoomError('Add bots in the lobby');
+    if (room.stake > 0) throw new RoomError('Bots don’t play for coins — set the stake to zero first');
+    const players = [...room.members.values()].filter((m) => !m.spectator).length;
+    if (players >= this.mod(room).meta.maxPlayers) throw new RoomError('This room is full');
+    if ([...room.members.values()].filter((m) => m.bot).length >= BOT_PERSONAS.length) throw new RoomError('That’s every bot we have!');
+    const m = this.seatBot(room);
+    this.refreshSkill(room);
+    this.systemChat(room, `${m.user.displayName} (bot) joined`);
+    this.changed(room);
+  }
+
+  private seatBot(room: Room): Member {
+    const used = new Set([...room.members.values()].map((m) => m.user.displayName));
+    const persona = this.rng.pick(BOT_PERSONAS.filter((p) => !used.has(p.name)));
+    const id = `bot:${randomUUID()}`;
+    this.addMember(room, { id, username: persona.name.toLowerCase().replace(/ /g, ''), displayName: persona.name, avatar: persona.avatar, isGuest: false }, false, true);
+    return room.members.get(id)!;
+  }
+
+  /** Look up how strong bots should be for whoever is in the room. */
+  private refreshSkill(room: Room) {
+    if (![...room.members.values()].some((m) => m.bot)) return;
+    this.hooks.botSkill?.(people(room).map((m) => m.user.id), room.gameId).then((s) => (room.botSkill = s)).catch(() => undefined);
   }
 
   async join(user: Member['user'], code: string): Promise<void> {
@@ -220,12 +290,17 @@ export class RoomManager {
       else this.setConnected(user.id, true);
       return;
     }
-    if (await this.hooks.isBlocked(user.id, [...pre.members.keys()])) throw new RoomError('You can’t join this room');
+    if (await this.hooks.isBlocked(user.id, people(pre).map((m) => m.user.id))) throw new RoomError('You can’t join this room');
     // Re-read after the await: the room may have changed or closed meanwhile.
     const room = this.rooms.get(code);
     if (!room) throw new RoomError('That room just closed');
     if (room.members.has(user.id)) return;
     this.ensureFree(user.id);
+    // A person takes a bot's chair.
+    if (room.status === 'lobby') {
+      const bot = [...room.members.values()].reverse().find((m) => m.bot);
+      if (bot && [...room.members.values()].filter((m) => !m.spectator).length >= this.mod(room).meta.maxPlayers) room.members.delete(bot.user.id);
+    }
     const players = [...room.members.values()].filter((m) => !m.spectator).length;
     const asSpectator = room.status !== 'lobby' || players >= this.mod(room).meta.maxPlayers;
     if (asSpectator && [...room.members.values()].filter((m) => m.spectator).length >= MAX_SPECTATORS) throw new RoomError('This room is full');
@@ -247,7 +322,7 @@ export class RoomManager {
     room.members.delete(userId);
     room.rematchVotes.delete(userId);
     this.userRoom.delete(userId);
-    if (room.members.size === 0) return this.close(room, 'Everyone left');
+    if (people(room).length === 0) return this.close(room, 'Everyone left');
     if (room.hostId === userId) this.pickNewHost(room);
     this.systemChat(room, `${m.user.displayName} ${reason === 'kicked' ? 'was removed' : reason === 'timeout' ? 'disconnected' : 'left'}`);
     this.maybeAutoRematch(room);
@@ -296,11 +371,14 @@ export class RoomManager {
     if (room.status !== 'lobby') throw new RoomError('Finish this game first');
     const mod = getGame(gameId);
     if (!mod) throw new RoomError('That game isn’t available yet');
+    // Bots step aside for a smaller game.
+    for (const b of [...room.members.values()].filter((m) => m.bot).reverse()) if ([...room.members.values()].filter((m) => !m.spectator).length > mod.meta.maxPlayers) room.members.delete(b.user.id);
     const players = [...room.members.values()].filter((m) => !m.spectator).length;
     if (players > mod.meta.maxPlayers) throw new RoomError(`${mod.meta.name} allows at most ${mod.meta.maxPlayers} players`);
     room.gameId = gameId;
     room.config = mod.defaultConfig;
     if (mod.meta.privateOnly) room.isPrivate = true;
+    this.refreshSkill(room);
     this.assignTeams(room);
     this.unready(room);
     this.changed(room);
@@ -324,6 +402,12 @@ export class RoomManager {
     const target = room.members.get(playerId);
     if (!target) throw new RoomError('Player not found');
     if (room.status === 'playing' && room.participants.includes(playerId) && !target.forfeited) throw new RoomError('You can only remove players between games');
+    if (target.bot) {
+      room.members.delete(playerId);
+      this.systemChat(room, `${target.user.displayName} (bot) left`);
+      this.changed(room);
+      return;
+    }
     this.emit(playerId, 'room:kicked', { reason: 'The host removed you from the room' });
     this.leave(playerId, 'kicked');
   }
@@ -332,7 +416,7 @@ export class RoomManager {
     const { room } = this.ctx(userId);
     this.assertHost(room, userId);
     const target = room.members.get(playerId);
-    if (!target) throw new RoomError('Player not found');
+    if (!target || target.bot) throw new RoomError('Pick a person to be host');
     room.hostId = playerId;
     this.systemChat(room, `${target.user.displayName} is now the host`);
     this.changed(room);
@@ -356,6 +440,7 @@ export class RoomManager {
   /** Collect stakes into escrow, then start. Refunds if the room changed while waiting. */
   private async holdAndBegin(room: Room) {
     if (room.starting) throw new RoomError('Starting…');
+    if ([...room.members.values()].some((m) => m.bot)) throw new RoomError('Bots don’t play for coins — remove them or set the stake to zero');
     if (!this.hooks.holdStakes) throw new RoomError('Coin games aren’t available right now');
     const max = this.mod(room).meta.maxPlayers;
     const players = [...room.members.values()].filter((m) => !m.spectator).sort((a, b) => a.joinedAt - b.joinedAt).slice(0, max);
@@ -397,6 +482,7 @@ export class RoomManager {
     if (room.starting) throw new RoomError('Starting…');
     if (amount > 0 && !room.isPrivate) throw new RoomError('Coin games are for private rooms with friends');
     if (amount > 0 && member.user.isGuest) throw new RoomError('Create a free account to play for coins');
+    if (amount > 0 && [...room.members.values()].some((m) => m.bot)) throw new RoomError('Bots don’t play for coins — remove them first');
     if (!(STAKE_OPTIONS as readonly number[]).includes(amount)) throw new RoomError('Pick one of the stake options');
     if (amount === room.stake) return;
     room.stake = amount;
@@ -422,7 +508,7 @@ export class RoomManager {
     if (now - member.lastReactAt < 400) throw new RoomError('Easy there!');
     member.lastReactAt = now;
     const p = { from: userId, emoji, id: randomUUID() };
-    for (const id of room.members.keys()) this.emit(id, 'room:reaction', p);
+    for (const m of people(room)) this.emit(m.user.id, 'room:reaction', p);
   }
 
   /** Escrow keys of staked games currently being played (for the restart sweep). */
@@ -463,7 +549,7 @@ export class RoomManager {
     const msg: ChatMessage = { id: randomUUID(), from: userId, name: member.user.displayName, text: maskProfanity(text.slice(0, 200)), at: now };
     room.chat.push(msg);
     if (room.chat.length > 50) room.chat.shift();
-    for (const id of room.members.keys()) this.emit(id, 'room:chat', msg);
+    for (const p of people(room)) this.emit(p.user.id, 'room:chat', msg);
   }
 
   recentChat(code: string): ChatMessage[] {
@@ -514,11 +600,12 @@ export class RoomManager {
           displayName: m.user.displayName,
           avatar: m.user.avatar,
           isGuest: m.user.isGuest,
+          ...(m.bot ? { isBot: true } : {}),
           ready: m.ready,
           connected: m.connected,
           team: m.team,
           spectator: m.spectator || m.forfeited,
-          ...(m.user.cosmetics && Object.keys(m.user.cosmetics).length ? { cosmetics: m.user.cosmetics } : {}),
+          ...visibleCosmetics(m.user.cosmetics, room.gameId),
         }),
       ),
       maxPlayers: mod.meta.maxPlayers,
@@ -542,7 +629,7 @@ export class RoomManager {
       try {
         const raw = await this.store.get(key);
         if (!raw) continue;
-        const d = JSON.parse(raw) as Omit<Room, 'members' | 'rematchVotes' | 'seenActions' | 'timer' | 'graceTimers'> & {
+        const d = JSON.parse(raw) as Omit<Room, 'members' | 'rematchVotes' | 'seenActions' | 'timer' | 'botTimer' | 'graceTimers'> & {
           members: [string, Member][];
           rematchVotes: string[];
           seenActions: [string, string[]][];
@@ -553,7 +640,10 @@ export class RoomManager {
           stake: d.stake ?? 0,
           roundKey: d.roundKey ?? null,
           starting: false,
-          members: new Map(d.members.map(([id, m]) => [id, { ...m, connected: false }])),
+          members: new Map(d.members.map(([id, m]) => [id, { ...m, bot: !!m.bot, connected: !!m.bot }])),
+          bots: d.bots ?? [],
+          botSkill: d.botSkill ?? DEFAULT_SKILL,
+          botTimer: null,
           rematchVotes: new Set(d.rematchVotes),
           seenActions: new Map(d.seenActions),
           timer: null,
@@ -561,7 +651,7 @@ export class RoomManager {
         };
         this.rooms.set(room.code, room);
         const moved: string[] = [];
-        for (const id of room.members.keys()) {
+        for (const { user: { id } } of people(room)) {
           // Joined a different room here while the previous instance was handing over.
           if (this.userRoom.has(id)) {
             moved.push(id);
@@ -575,11 +665,12 @@ export class RoomManager {
           room.members.delete(id);
           if (room.hostId === id) this.pickNewHost(room);
         }
-        if (room.members.size === 0) {
+        if (people(room).length === 0) {
           this.close(room, 'Everyone left');
           continue;
         }
         this.scheduleTick(room);
+        this.driveBots(room);
         // Players whose socket reconnected before the rooms did.
         for (const id of [...room.members.keys()]) if (isOnline(id)) this.setConnected(id, true);
         n++;
@@ -593,6 +684,7 @@ export class RoomManager {
   shutdown() {
     for (const room of this.rooms.values()) {
       if (room.timer) clearTimeout(room.timer);
+      if (room.botTimer) clearTimeout(room.botTimer);
       for (const t of room.graceTimers.values()) clearTimeout(t);
     }
     for (const t of [...this.persistTimers.values(), ...this.emptyTimers.values()]) clearTimeout(t);
@@ -642,10 +734,11 @@ export class RoomManager {
     if (this.userRoom.has(userId)) this.leave(userId);
   }
 
-  private addMember(room: Room, user: Member['user'], spectator = false) {
+  private addMember(room: Room, user: Member['user'], spectator = false, bot = false) {
     room.members.set(user.id, {
       user,
-      ready: false,
+      bot,
+      ready: bot,
       connected: true,
       team: null,
       spectator,
@@ -654,7 +747,7 @@ export class RoomManager {
       lastChatAt: 0,
       lastReactAt: 0,
     });
-    this.userRoom.set(user.id, room.code);
+    if (!bot) this.userRoom.set(user.id, room.code);
     clearTimeout(this.emptyTimers.get(room.code));
     this.emptyTimers.delete(room.code);
     if (!spectator) this.assignTeams(room);
@@ -677,11 +770,11 @@ export class RoomManager {
   }
 
   private unready(room: Room) {
-    for (const m of room.members.values()) m.ready = false;
+    for (const m of room.members.values()) m.ready = m.bot;
   }
 
   private pickNewHost(room: Room) {
-    const next = [...room.members.values()].sort((a, b) => Number(b.connected) - Number(a.connected) || Number(a.spectator) - Number(b.spectator) || a.joinedAt - b.joinedAt)[0];
+    const next = people(room).sort((a, b) => Number(b.connected) - Number(a.connected) || Number(a.spectator) - Number(b.spectator) || a.joinedAt - b.joinedAt)[0];
     if (next) {
       room.hostId = next.user.id;
       this.systemChat(room, `${next.user.displayName} is now the host`);
@@ -694,11 +787,11 @@ export class RoomManager {
       m.spectator = false;
       m.forfeited = false;
     }
-    const all = [...room.members.values()].sort((a, b) => a.joinedAt - b.joinedAt);
+    const all = [...room.members.values()].sort((a, b) => Number(a.bot) - Number(b.bot) || a.joinedAt - b.joinedAt);
     const players = all.slice(0, mod.meta.maxPlayers);
     for (const m of all.slice(mod.meta.maxPlayers)) m.spectator = true;
     this.assignTeams(room);
-    const refs: PlayerRef[] = players.map((m) => ({ id: m.user.id, name: m.user.displayName, ...(m.team !== null ? { team: m.team } : {}) }));
+    const refs: PlayerRef[] = players.map((m) => ({ id: m.user.id, name: m.user.displayName, ...(m.team !== null ? { team: m.team } : {}), ...(m.bot ? { bot: true } : {}) }));
     try {
       room.state = mod.init(refs, room.config, this.gameCtx(room));
     } catch (e) {
@@ -711,13 +804,16 @@ export class RoomManager {
     room.rematchVotes.clear();
     room.seenActions.clear();
     room.startedAt = Date.now();
+    room.bots = players.filter((m) => m.bot).map((m) => newSeat(m.user.id, Math.min(0.97, Math.max(0.03, room.botSkill + (this.rng.next() - 0.5) * 0.1))));
     this.unready(room);
     this.afterGameChange(room);
+    this.banter(room, 'hello');
   }
 
   private resetToLobby(room: Room) {
     if (room.timer) clearTimeout(room.timer);
     room.timer = null;
+    this.stopBots(room);
     room.status = 'lobby';
     room.state = null;
     room.outcome = null;
@@ -737,9 +833,10 @@ export class RoomManager {
   /** Start a rematch once every connected player has voted. */
   private maybeAutoRematch(room: Room): boolean {
     if (room.status !== 'finished') return false;
-    const voters = [...room.members.values()].filter((m) => m.connected && !m.spectator && room.participants.includes(m.user.id));
+    const bots = [...room.members.values()].filter((m) => m.bot && !m.spectator).length;
+    const voters = people(room).filter((m) => m.connected && !m.spectator && room.participants.includes(m.user.id));
     const mod = this.mod(room);
-    if (voters.length < mod.meta.minPlayers || !voters.every((m) => room.rematchVotes.has(m.user.id))) return false;
+    if (!voters.length || voters.length + bots < mod.meta.minPlayers || !voters.every((m) => room.rematchVotes.has(m.user.id))) return false;
     if (room.stake > 0) {
       if (room.starting) return true;
       this.holdAndBegin(room).catch((e: Error) => {
@@ -773,6 +870,7 @@ export class RoomManager {
     const outcome = room.state ? mod.outcome(room.state) : null;
     if (outcome && room.status === 'playing') this.finish(room, outcome);
     else this.scheduleTick(room);
+    this.driveBots(room);
     if (broadcast) this.changed(room);
   }
 
@@ -781,12 +879,15 @@ export class RoomManager {
     room.timer = null;
     room.status = 'finished';
     room.outcome = outcome;
-    const players = room.participants
+    const bots = room.bots.map((b) => ({ id: b.id, name: room.members.get(b.id)?.user.displayName ?? 'Bot' }));
+    const isBot = new Set(bots.map((b) => b.id));
+    const humans = room.participants.filter((id) => !isBot.has(id));
+    const players = humans
       .map((id) => room.members.get(id)?.user ?? null)
       .filter((u): u is Member['user'] => !!u);
     // Include players who already left so their losses still count.
     const known = new Set(players.map((p) => p.id));
-    const missing = room.participants.filter((id) => !known.has(id));
+    const missing = humans.filter((id) => !known.has(id));
     const stateNames = (room.state as { names?: Record<string, string> } | null)?.names ?? {};
     const rec: MatchRecord = {
       room: { code: room.code, gameId: room.gameId, config: room.config, startedAt: room.startedAt ?? Date.now() },
@@ -795,15 +896,19 @@ export class RoomManager {
         ...missing.map((id) => ({ id, displayName: stateNames[id] ?? 'Player', isGuest: false })),
       ],
       outcome,
+      ...(bots.length ? { bots } : {}),
       stake: room.roundKey ? { amount: room.stake, roundKey: room.roundKey } : null,
     };
     room.roundKey = null;
+    this.banter(room, 'end');
     const code = room.code;
     const startedAt = room.startedAt;
     this.hooks
       .recordMatch(rec)
       .then((matchId) => {
         const r = this.rooms.get(code);
+        // The next game's bots take this result into account.
+        if (r) this.refreshSkill(r);
         if (r && r.startedAt === startedAt && matchId) {
           r.matchId = matchId;
           this.changed(r);
@@ -835,18 +940,94 @@ export class RoomManager {
     }
   }
 
+  // ── Bots ──────────────────────────────────────────────────────────────────
+
+  private stopBots(room: Room) {
+    if (room.botTimer) clearTimeout(room.botTimer);
+    room.botTimer = null;
+    room.bots = [];
+  }
+
+  /** Let each bot look at its own (redacted) view, then sleep until the next one wants to move. */
+  private driveBots(room: Room) {
+    if (room.botTimer) clearTimeout(room.botTimer);
+    room.botTimer = null;
+    const brain = BOT_BRAINS[room.gameId];
+    if (!room.bots.length || room.status !== 'playing' || !room.state || !brain) return;
+    const mod = this.mod(room);
+    const now = Date.now();
+    for (const seat of room.bots) {
+      try {
+        consult(seat, brain, mod.view(room.state, seat.id), now, this.rng, botWords);
+      } catch (e) {
+        // A confused bot sits still; the game's own turn timer keeps things moving.
+        seat.due = null;
+        this.opts.log?.error({ err: (e as Error).message, game: room.gameId }, 'bot failed to think');
+      }
+    }
+    const due = room.bots.flatMap((b) => (b.due === null ? [] : [b.due]));
+    if (due.length) room.botTimer = setTimeout(() => this.runBots(room.code), Math.max(0, Math.min(...due) - now));
+  }
+
+  private runBots(code: string) {
+    const room = this.rooms.get(code);
+    if (!room || room.status !== 'playing' || !room.state) return;
+    const mod = this.mod(room);
+    const seat = room.bots.filter((b) => b.due !== null && b.due <= Date.now() + 5).sort((a, b) => a.due! - b.due!)[0];
+    if (!seat) return this.driveBots(room);
+    let applied = false;
+    let steering = false;
+    const { say } = fire(seat, (raw) => {
+      try {
+        const action = mod.parseAction(raw);
+        room.state = mod.apply(room.state, seat.id, action, this.gameCtx(room));
+        steering = !!mod.meta.realtime && (action as { type?: string }).type === 'input';
+        return (applied = true);
+      } catch (e) {
+        if (!(e instanceof GameError)) this.opts.log?.error({ err: (e as Error).message, game: room.gameId }, 'bot move failed');
+        return false;
+      }
+    });
+    if (applied) this.afterGameChange(room, !steering);
+    else this.driveBots(room);
+    if (say) this.botSay(room, seat.id, say);
+  }
+
+  private botSay(room: Room, id: string, text: string) {
+    const m = room.members.get(id);
+    if (!m) return;
+    const msg: ChatMessage = { id: randomUUID(), from: id, name: m.user.displayName, text, at: Date.now() };
+    room.chat.push(msg);
+    if (room.chat.length > 50) room.chat.shift();
+    for (const p of people(room)) this.emit(p.user.id, 'room:chat', msg);
+  }
+
+  /** One bot says one short line at the start or end of a game. */
+  private banter(room: Room, when: 'hello' | 'end') {
+    const seat = room.bots[0];
+    const persona = BOT_PERSONAS.find((p) => p.name === (seat && room.members.get(seat.id)?.user.displayName));
+    if (!seat || !persona) return;
+    const o = room.outcome;
+    const line = when === 'hello' ? persona.hello : !o || o.solo || o.draw ? persona.draw : o.winners.includes(seat.id) ? persona.win : persona.lose;
+    const { startedAt, code } = room;
+    setTimeout(() => {
+      const r = this.rooms.get(code);
+      if (r && r.startedAt === startedAt) this.botSay(r, seat.id, this.rng.pick(line));
+    }, 1200).unref();
+  }
+
   private systemChat(room: Room, text: string) {
     const msg: ChatMessage = { id: randomUUID(), from: 'system', name: 'RECESS', text, at: Date.now() };
     room.chat.push(msg);
     if (room.chat.length > 50) room.chat.shift();
-    for (const id of room.members.keys()) this.emit(id, 'room:chat', msg);
+    for (const p of people(room)) this.emit(p.user.id, 'room:chat', msg);
   }
 
   /** Every mutation ends here: bump version, broadcast per-viewer snapshots, persist. */
   private changed(room: Room) {
     if (!this.rooms.has(room.code)) return;
     room.version++;
-    for (const id of room.members.keys()) {
+    for (const { user: { id } } of people(room)) {
       const snap = this.snapshot(room.code, id);
       if (snap) this.emit(id, 'room:state', snap);
     }
@@ -854,26 +1035,27 @@ export class RoomManager {
   }
 
   private scheduleEmptyCheck(room: Room) {
-    if ([...room.members.values()].some((m) => m.connected)) return;
+    if (people(room).some((m) => m.connected)) return;
     clearTimeout(this.emptyTimers.get(room.code));
     this.emptyTimers.set(
       room.code,
       setTimeout(() => {
         const r = this.rooms.get(room.code);
-        if (r && ![...r.members.values()].some((m) => m.connected)) this.close(r, 'Room expired');
+        if (r && !people(r).some((m) => m.connected)) this.close(r, 'Room expired');
       }, Math.max(EMPTY_ROOM_MS, this.opts.graceMs + 1000)),
     );
   }
 
   private close(room: Room, reason: string) {
     if (room.timer) clearTimeout(room.timer);
+    this.stopBots(room);
     if (room.status === 'playing' && room.roundKey) {
       const key = room.roundKey;
       room.roundKey = null;
       this.hooks.refundStakes?.(key).catch((e: Error) => this.opts.log?.error({ err: e.message, key }, 'stake refund failed'));
     }
     for (const t of room.graceTimers.values()) clearTimeout(t);
-    for (const id of room.members.keys()) {
+    for (const { user: { id } } of people(room)) {
       this.emit(id, 'room:closed', { reason });
       if (this.userRoom.get(id) === room.code) this.userRoom.delete(id);
     }
@@ -903,7 +1085,7 @@ export class RoomManager {
   private async persistNow(code: string) {
     const r = this.rooms.get(code);
     if (!r) return;
-    const { timer: _t, graceTimers: _g, ...rest } = r;
+    const { timer: _t, botTimer: _b, graceTimers: _g, ...rest } = r;
     const data = { ...rest, members: [...r.members], rematchVotes: [...r.rematchVotes], seenActions: [...r.seenActions] };
     try {
       await this.store.set(`room:${code}`, JSON.stringify(data), SNAPSHOT_TTL);

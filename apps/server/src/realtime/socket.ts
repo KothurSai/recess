@@ -12,6 +12,7 @@ import { CoinError, balanceOf, cosmeticsFor, holdStakes, refundStakes } from '..
 import { gameRooms, notifications, stakes, userSettings } from '../db/schema.js';
 import { eq } from 'drizzle-orm';
 import { Presence } from './presence.js';
+import { botSkillFor } from '../services/bots.js';
 import { Matchmaker } from './matchmaking.js';
 
 interface SocketData { user: UserRow; cosmetics: Cosmetics }
@@ -65,7 +66,7 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
       async recordMatch(rec) {
         const { matchId, rewards } = await recordMatch(db, rec, new Date(), { minMatchSeconds: cfg.COIN_MIN_MATCH_SECONDS });
         for (const r of rewards) {
-          emitTo(r.userId, 'match:reward', { xp: r.xp, coins: r.coins, breakdown: r.breakdown, balance: r.balance, levelUp: r.levelUp, capped: r.capped });
+          emitTo(r.userId, 'match:reward', { xp: r.xp, coins: r.coins, breakdown: r.breakdown, balance: r.balance, levelUp: r.levelUp, capped: r.capped, mastery: r.mastery });
           emitTo(r.userId, 'wallet:changed', { balance: r.balance });
           for (const a of r.achievements) emitTo(r.userId, 'notify', { kind: 'achievement', title: `${a.icon} ${a.name}`, body: 'Achievement unlocked!' });
           if (r.levelUp) emitTo(r.userId, 'notify', { kind: 'level-up', title: `Level ${r.levelUp}!`, body: `+${r.xp} XP this match` });
@@ -88,6 +89,7 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
         await refundStakes(db, roundKey);
         for (const u of staked) emitTo(u.userId, 'wallet:changed', { balance: await balanceOf(db, u.userId) });
       },
+      botSkill: (ids, gameId) => botSkillFor(db, ids, gameId),
       onRoomCreated(code, gameId, hostId, isPrivate) {
         db.insert(gameRooms).values({ code, gameId, hostId, isPrivate }).catch((e: Error) => log.warn({ err: e.message }, 'room audit insert failed'));
       },
@@ -103,6 +105,7 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
       matched: (id, code) => emitTo(id, 'queue:matched', { code }),
     },
     (a, b) => isBlockedBetween(db, a, [b]),
+    cfg.BOT_OFFER_SECONDS * 1000,
   );
 
   async function showsOnline(userId: string) {
@@ -156,7 +159,7 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
           ack({ ok: true, data });
         } catch (e) {
           if (e instanceof RoomError || e instanceof GameError) return ack({ ok: false, error: e.message });
-          if (e instanceof Error && event.startsWith('queue:')) return ack({ ok: false, error: e.message });
+          if (e instanceof Error && (event.startsWith('queue:') || event === 'bot:play')) return ack({ ok: false, error: e.message });
           log.error({ err: (e as Error).message, event }, 'socket handler failed');
           ack({ ok: false, error: 'Something went wrong — please try again' });
         }
@@ -213,6 +216,8 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
     });
     on('game:action', ({ actionId, action }) => rooms.action(user.id, actionId, action));
     on('queue:join', ({ gameId }) => matchmaker.join(me, gameId));
+    on('bot:play', ({ gameId }) => matchmaker.playBot(me, gameId));
+    on('room:add-bot', () => rooms.addBot(user.id));
     on('queue:leave', () => matchmaker.leave(user.id));
 
     socket.on('disconnect', () => {

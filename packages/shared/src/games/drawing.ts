@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { assertGame, normalizeText, type GameModule } from '../engine.js';
 import { DRAWING_WORDS } from '../data/packs.js';
+import { SKETCHABLE } from '../data/sketches.js';
 import { containsProfanity } from '../moderation.js';
 import { parseWith } from './util.js';
 import { rankOutcome } from './turns.js';
@@ -65,6 +66,8 @@ export interface DrawingState {
   startedAt: number | null;
   scores: Record<string, number>;
   left: string[];
+  /** Bot players: when one draws, the choices are things it knows how to draw. */
+  bots?: string[];
   deadline: number | null;
 }
 
@@ -132,6 +135,7 @@ export const guessTheDrawing: GameModule<DrawingState, DrawingAction, DrawingCon
       startedAt: null,
       scores: Object.fromEntries(order.map((p) => [p, 0])),
       left: [],
+      bots: players.filter((p) => p.bot).map((p) => p.id),
       deadline: null,
     };
     return beginTurn(s, ctx.rng, ctx.now);
@@ -289,9 +293,9 @@ function beginTurn(s: DrawingState, rng: { shuffle<T>(a: readonly T[]): T[]; pic
   }
   s.drawer = s.queue[s.turnIndex]!;
   const level = s.cfg.difficulty === 'mixed' ? rng.pick(['easy', 'medium', 'hard'] as const) : s.cfg.difficulty;
-  const pool = s.cfg.customOnly ? s.cfg.customWords : [...(DRAWING_WORDS[level] as readonly string[]), ...s.cfg.customWords];
+  const pool = s.bots?.includes(s.drawer) ? SKETCHABLE.filter((w) => w !== s.word) : s.cfg.customOnly ? s.cfg.customWords : [...(DRAWING_WORDS[level] as readonly string[]), ...s.cfg.customWords];
   // Custom words get a fair chance even in a big built-in pool.
-  const custom = s.cfg.customOnly || !s.cfg.customWords.length ? [] : rng.shuffle(s.cfg.customWords).slice(0, 1);
+  const custom = s.bots?.includes(s.drawer) || s.cfg.customOnly || !s.cfg.customWords.length ? [] : rng.shuffle(s.cfg.customWords).slice(0, 1);
   s.options = [...new Set([...custom, ...rng.shuffle(pool)])].slice(0, s.cfg.wordChoices);
   s.ratings = {};
   s.word = '';

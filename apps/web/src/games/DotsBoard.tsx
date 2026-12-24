@@ -1,3 +1,4 @@
+import { emblems } from '@/components/Gear';
 import type { DotsState } from '@recess/shared';
 import { PlayerStrip, SEAT_COLORS, SEAT_STROKE, TurnBanner, playerById, type BoardProps } from './common';
 
@@ -9,6 +10,7 @@ export default function DotsBoard({ game: g, snap, me, isPlayer, act, pending }:
   const w = g.cols * GAP + PAD * 2;
   const h = g.rows * GAP + PAD * 2;
   const can = myTurn && !pending;
+  const marks = emblems(snap, g.players);
   const line = (o: 'h' | 'v', r: number, c: number) => {
     const owner = (o === 'h' ? g.h : g.v)[r]![c]!;
     const x1 = PAD + c * GAP;
@@ -70,10 +72,10 @@ export default function DotsBoard({ game: g, snap, me, isPlayer, act, pending }:
           {g.boxes.map((row, r) =>
             row.map((owner, c) =>
               owner >= 0 ? (
-                <g key={`b${r}-${c}`}>
+                <g key={`b${r}-${c}`} className="stamp">
                   <rect x={PAD + c * GAP + 5} y={PAD + r * GAP + 5} width={GAP - 10} height={GAP - 10} rx={6} fill={SEAT_STROKE[owner]} fillOpacity={0.22} />
                   <text x={PAD + c * GAP + GAP / 2} y={PAD + r * GAP + GAP / 2 + 9} textAnchor="middle" fontFamily="var(--font-hand)" fontSize="28" fontWeight="700" fill={SEAT_STROKE[owner]}>
-                    {(playerById(snap, g.players[owner]!)?.displayName ?? '?')[0]?.toUpperCase()}
+                    {marks[g.players[owner]!] ?? (playerById(snap, g.players[owner]!)?.displayName ?? '?')[0]?.toUpperCase()}
                   </text>
                 </g>
               ) : null,

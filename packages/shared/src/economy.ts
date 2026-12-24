@@ -5,6 +5,7 @@
  * cosmetics, and optionally staked between friends in private rooms. They can't be bought
  * with or exchanged for real money, and nothing that coins buy changes how a game plays.
  */
+import { GEAR_RAW } from './data/gear.js';
 import type { GameMeta } from './engine.js';
 
 // ── Earning ──────────────────────────────────────────────────────────────────
@@ -78,7 +79,7 @@ export function splitPot(stake: number, players: string[], winners: string[]): R
 
 // ── Shop ─────────────────────────────────────────────────────────────────────
 
-export type ItemSlot = 'avatar' | 'frame' | 'nameColour' | 'dice' | 'cardBack' | 'celebration';
+export type ItemSlot = 'avatar' | 'frame' | 'nameColour' | 'dice' | 'cardBack' | 'celebration' | 'gear';
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
 
 export interface ShopItem {
@@ -90,6 +91,10 @@ export interface ShopItem {
   /** Slot-specific look: an emoji, a CSS colour/gradient, or a style key the client knows. */
   look: string;
   description?: string;
+  /** Gear belongs to one game. */
+  game?: string;
+  /** Unlocked by mastery; can't be bought. */
+  mastery?: boolean;
 }
 
 export const SLOT_LABELS: Record<ItemSlot, string> = {
@@ -99,7 +104,22 @@ export const SLOT_LABELS: Record<ItemSlot, string> = {
   dice: 'Dice',
   cardBack: 'Card backs',
   celebration: 'Win celebrations',
+  gear: 'Game gear',
 };
+
+const GEAR: ShopItem[] = Object.entries(GEAR_RAW).flatMap(([game, rows]) =>
+  rows.map(([name, look, price, description], i) => ({
+    id: `gear-${game}-${i + 1}`,
+    slot: 'gear' as const,
+    game,
+    name,
+    price,
+    rarity: (['common', 'epic', 'legendary'] as const)[i]!,
+    look,
+    description,
+    ...(price === 0 ? { mastery: true } : {}),
+  })),
+);
 
 export const SHOP_ITEMS: readonly ShopItem[] = [
   // Premium avatars (the free set stays free).
@@ -140,20 +160,45 @@ export const SHOP_ITEMS: readonly ShopItem[] = [
   { id: 'celebrate-emoji', slot: 'celebration', name: 'Emoji rain', price: 200, rarity: 'rare', look: 'emoji' },
   { id: 'celebrate-chalk', slot: 'celebration', name: 'Chalk dust', price: 150, rarity: 'common', look: 'chalk' },
   { id: 'celebrate-crown', slot: 'celebration', name: 'Crowned', price: 700, rarity: 'legendary', look: 'crown' },
+  // Three items for every game, applied on that game's board.
+  ...GEAR,
 ];
 
 export const shopItem = (id: string | null | undefined) => (id ? SHOP_ITEMS.find((i) => i.id === id) : undefined);
 
 /** What a player has equipped, by slot. Shared with everyone in their rooms. */
-export type Cosmetics = Partial<Record<Exclude<ItemSlot, 'avatar'>, string>>;
+export type Cosmetics = Partial<Record<Exclude<ItemSlot, 'avatar' | 'gear'>, string>> & {
+  /** Equipped gear item per game id. */
+  gear?: Record<string, string>;
+};
+
+export const gearFor = (game: string) => SHOP_ITEMS.filter((i) => i.slot === 'gear' && i.game === game);
+export const masteryItem = (game: string) => gearFor(game).find((i) => i.mastery);
+export interface GearLook { emblem: string; accent: string; pattern: string }
+/** The parsed look of a gear item (null when nothing is equipped). */
+export function gearLook(id: string | null | undefined): GearLook | null {
+  const item = shopItem(id);
+  if (item?.slot !== 'gear') return null;
+  const [emblem, accent, pattern] = item.look.split('|') as [string, string, string];
+  return { emblem, accent, pattern };
+}
 
 /** Cosmetics with every id checked against the catalog and slot (anything else is dropped). */
 export function cleanCosmetics(raw: unknown): Cosmetics {
   const out: Cosmetics = {};
   if (!raw || typeof raw !== 'object') return out;
   for (const [slot, id] of Object.entries(raw as Record<string, unknown>)) {
+    if (slot === 'gear') {
+      const gear: Record<string, string> = {};
+      for (const [game, g] of Object.entries((id ?? {}) as Record<string, unknown>)) {
+        const item = typeof g === 'string' ? shopItem(g) : undefined;
+        if (item?.slot === 'gear' && item.game === game) gear[game] = item.id;
+      }
+      if (Object.keys(gear).length) out.gear = gear;
+      continue;
+    }
     const item = typeof id === 'string' ? shopItem(id) : undefined;
-    if (item && item.slot === slot && slot !== 'avatar') out[slot as keyof Cosmetics] = item.id;
+    if (item && item.slot === slot && slot !== 'avatar') out[slot as Exclude<keyof Cosmetics, 'gear'>] = item.id;
   }
   return out;
 }
@@ -172,6 +217,8 @@ export interface WalletInfo {
   equipped: Cosmetics;
   featuredGame: string;
   firstWinAvailable: boolean;
+  /** Mastery points per game id. */
+  mastery: Record<string, number>;
 }
 
 export interface LedgerEntry { id: string; delta: number; balanceAfter: number; reason: string; detail: string; at: string }
@@ -186,4 +233,6 @@ export interface MatchReward {
   balance: number;
   levelUp: number | null;
   capped: boolean;
+  /** New mastery tier reached in this game, and the item it unlocked. */
+  mastery?: { game: string; tier: string; item: string | null } | null;
 }

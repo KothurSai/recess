@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import clsx from 'clsx';
 import { avatarEmoji, shopItem } from '@recess/shared';
@@ -116,7 +117,8 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
       prev?.focus();
     };
   }, [open, onClose]);
-  return (
+  // Rendered on <body>: a page that is mid-transition would otherwise trap the fixed overlay.
+  return createPortal(
     <AnimatePresence>
       {open && (
         <motion.div className="fixed inset-0 z-50 grid place-items-end bg-ink/40 p-0 sm:place-items-center sm:p-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -141,7 +143,8 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }
 
@@ -241,6 +244,11 @@ export function PageHeader({ title, children, sub }: { title: string; sub?: Reac
       {children}
     </div>
   );
+}
+
+/** Bots are always labelled. */
+export function BotBadge({ className }: { className?: string }) {
+  return <span className={clsx('inline-flex shrink-0 items-center rounded-md border-[1.5px] border-current px-1 text-[11px] font-bold leading-4', className)}>Bot</span>;
 }
 
 /** A player name in their shop name colour (solid colours or gradients). */

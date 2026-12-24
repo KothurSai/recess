@@ -31,6 +31,8 @@ export interface RoomPlayer {
   displayName: string;
   avatar: string;
   isGuest: boolean;
+  /** A RECESS bot, always labelled as one. */
+  isBot?: boolean;
   ready: boolean;
   connected: boolean;
   team: 0 | 1 | null;
@@ -90,6 +92,9 @@ export const clientEvents = {
   'game:action': z.object({ actionId: z.string().min(8).max(64), action: z.unknown() }),
   'queue:join': z.object({ gameId: z.string().max(40) }),
   'queue:leave': z.object({}).optional(),
+  /** Play a bot now (you still get a real opponent if one is waiting). */
+  'bot:play': z.object({ gameId: z.string().max(40) }),
+  'room:add-bot': z.object({}).optional(),
   'room:sync': z.object({}).optional(),
 } as const;
 
@@ -98,13 +103,23 @@ export type ClientPayload<E extends ClientEvent> = z.input<(typeof clientEvents)
 
 export type Ack<T = unknown> = { ok: true; data?: T } | { ok: false; error: string };
 
+export interface QueueStatus {
+  gameId: string;
+  waiting: number;
+  position: number;
+  /** When the search began (server clock). */
+  since: number;
+  /** Nobody has turned up yet: offer a bot. */
+  offerBot: boolean;
+}
+
 export interface ServerToClient {
   'room:state': (snap: RoomSnapshot) => void;
   'room:closed': (p: { reason: string }) => void;
   'room:chat': (m: ChatMessage) => void;
   'room:kicked': (p: { reason: string }) => void;
   'game:error': (p: { actionId?: string; error: string }) => void;
-  'queue:status': (p: { gameId: string; waiting: number; position: number } | null) => void;
+  'queue:status': (p: QueueStatus | null) => void;
   'queue:matched': (p: { code: string }) => void;
   'presence:update': (p: { userId: string; online: boolean; inGame?: string | null }) => void;
   'invite:received': (p: { from: PublicUser; code: string; gameId: string }) => void;

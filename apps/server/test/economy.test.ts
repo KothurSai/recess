@@ -17,7 +17,7 @@ const close = (...ps: Player[]) => ps.forEach((p) => p.socket.disconnect());
 
 async function guestClient() {
   const c = new Client(srv.url);
-  const r = await c.post<{ user: { id: string } }>('/api/auth/guest', { displayName: 'Guesty', ageConfirmed: true });
+  const r = await c.post<{ user: { id: string } }>('/api/auth/guest', { displayName: `Guesty ${Math.random().toString(36).slice(2, 8)}`, ageConfirmed: true });
   return { client: c, id: r.body.user.id };
 }
 

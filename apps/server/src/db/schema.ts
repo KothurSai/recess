@@ -7,6 +7,7 @@ import {
   jsonb,
   pgTable,
   primaryKey,
+  real,
   text,
   timestamp,
   uniqueIndex,
@@ -14,6 +15,9 @@ import {
 } from 'drizzle-orm/pg-core';
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+
+/** What makes two names "the same": letters and digits only, lower case. */
+export const nameKeySql = (col: unknown) => sql`lower(regexp_replace(${col}, '[[:space:]_.''-]+', '', 'g'))`;
 
 export const users = pgTable(
   'users',
@@ -31,6 +35,8 @@ export const users = pgTable(
   },
   (t) => [
     uniqueIndex('users_username_lower_idx').on(sql`lower(${t.username})`),
+    // The name people see in games is unique too, ignoring case, spaces and punctuation.
+    uniqueIndex('users_display_name_key_idx').on(nameKeySql(t.displayName)),
     uniqueIndex('users_email_lower_idx').on(sql`lower(${t.email})`),
     uniqueIndex('users_google_id_idx').on(t.googleId),
     index('users_guest_seen_idx').on(t.isGuest, t.lastSeenAt),
@@ -166,6 +172,8 @@ export const matches = pgTable(
     summary: text('summary').notNull(),
     isDraw: boolean('is_draw').notNull().default(false),
     playerCount: integer('player_count').notNull(),
+    /** Names of any bots at the table. */
+    bots: jsonb('bots').$type<string[]>().notNull().default([]),
     startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
     endedAt: timestamp('ended_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -198,6 +206,10 @@ export const gameStatistics = pgTable(
     bestScore: integer('best_score').notNull().default(0),
     winStreak: integer('win_streak').notNull().default(0),
     bestWinStreak: integer('best_win_streak').notNull().default(0),
+    /** Games against bots are counted apart: they never touch wins, losses or leaderboards. */
+    botPlayed: integer('bot_played').notNull().default(0),
+    botWins: integer('bot_wins').notNull().default(0),
+    mastery: integer('mastery').notNull().default(0),
     lastPlayedAt: timestamp('last_played_at', { withTimezone: true }),
   },
   (t) => [primaryKey({ columns: [t.userId, t.gameId] }), index('game_statistics_game_wins_idx').on(t.gameId, t.wins)],
@@ -219,6 +231,20 @@ export const userAchievements = pgTable(
     unlockedAt: timestamp('unlocked_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.achievementId] })],
+);
+
+/** Hidden bot strength per player and game. Internal: never returned by any endpoint. */
+export const botSkills = pgTable(
+  'bot_skills',
+  {
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    gameId: text('game_id').notNull().references(() => games.id),
+    skill: real('skill').notNull(),
+    /** Consecutive wins (positive) or losses (negative) against bots. */
+    run: integer('run').notNull().default(0),
+    played: integer('played').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.gameId] })],
 );
 
 /**

@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getGame, listGameMeta, roomCodeSchema } from '@recess/shared';
 import { emit } from '@/lib/socket';
-import { useRoom } from '@/stores/room';
 import { useUi } from '@/stores/ui';
+import { Doodle } from './Doodle';
+import { useFindOpponent } from './OpponentSearch';
 import { Button, Input, Modal, Spinner } from './ui';
 
 export function useCreateRoom() {
@@ -87,41 +88,19 @@ export function CreateRoomModal({ open, onClose, initial }: { open: boolean; onC
 }
 
 export function QuickPlayModal({ open, onClose }: { open: boolean; onClose(): void }) {
-  const queue = useRoom((s) => s.queue);
-  const toast = useUi((s) => s.toast);
-  const [joining, setJoining] = useState<string | null>(null);
-  const join = async (gameId: string) => {
-    setJoining(gameId);
-    const r = await emit<{ matched: string | null }>('queue:join', { gameId });
-    setJoining(null);
-    if (!r.ok) toast({ title: r.error, tone: 'bad' });
-  };
-  const cancel = async () => {
-    await emit('queue:leave');
-    useRoom.getState().setQueue(null);
-  };
+  const { find, busy } = useFindOpponent();
   return (
-    <Modal open={open} onClose={() => (queue ? void cancel().then(onClose) : onClose())} title={queue ? 'Finding an opponent…' : 'Quick play'}>
-      {queue ? (
-        <div className="space-y-5 text-center">
-          <Spinner className="mx-auto size-8" />
-          <p className="text-lg">
-            Looking for someone to play <strong>{getGame(queue.gameId)?.meta.name}</strong>
-          </p>
-          <p className="text-sm text-ink-3">We’ll drop you straight into the game when someone joins. Keep this page open.</p>
-          <Button variant="secondary" onClick={() => void cancel()}>Stop searching</Button>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          <p className="mb-3 text-ink-2">Pick a game and we’ll pair you with the next player looking for one.</p>
-          {listGameMeta().map((g) => (
-            <button key={g.id} disabled={!!joining} aria-busy={joining === g.id} className="flex w-full items-center justify-between rounded-xl border-2 border-rule bg-paper-2 px-4 py-3 text-left font-semibold hover:border-ink">
-              {g.name}
-              {joining === g.id ? <Spinner className="size-4" /> : <span className="text-sm font-normal text-ink-3">~{g.avgMinutes} min</span>}
-            </button>
-          ))}
-        </div>
-      )}
+    <Modal open={open} onClose={onClose} title="Quick play">
+      <p className="mb-3 text-ink-2">Pick a game. We’ll look for a real opponent first, and offer you a bot if nobody’s around.</p>
+      <div className="space-y-2">
+        {listGameMeta().map((g) => (
+          <button key={g.id} disabled={!!busy} aria-busy={busy === g.id} onClick={() => void find(g.id).then(onClose)} className="flex w-full items-center gap-3 rounded-xl border-2 border-rule bg-paper-2 px-4 py-2.5 text-left font-semibold hover:border-ink">
+            <Doodle gameId={g.id} className="size-8 shrink-0" />
+            <span className="flex-1">{g.name}</span>
+            {busy === g.id ? <Spinner className="size-4" /> : <span className="text-sm font-normal text-ink-3">{g.privateOnly ? 'bots only' : `~${g.avgMinutes} min`}</span>}
+          </button>
+        ))}
+      </div>
     </Modal>
   );
 }

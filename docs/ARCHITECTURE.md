@@ -67,6 +67,18 @@ Shots are turn-based. The client sends only intent (`angle`, `power`, start posi
 
 `meta.realtime` games use held-direction input: clients send `{type:'input', dx, dy}` only when the direction changes (throttled to ≤12/s, snapped to 16 directions). The game's `deadline` is always `lastTick + 66 ms`, so the existing room timer ticks it at ~15 Hz; `tick` integrates movement, resolves touches/tags/catches and phase changes, and the RoomManager broadcasts each tick. Clients ease toward the latest positions every animation frame. Snapshots of real-time rooms are persisted every 2 s instead of every 250 ms. There is no client-side prediction, so on high-latency connections (>150 ms) your own movement visibly lags.
 
+### Bots
+
+`packages/shared/src/bots` holds one brain per game. A brain is a pure function: it gets the **same redacted view a person in that seat would get** (`getView(state, botId)`), never the real state, and returns an action plus a human-like delay. The room feeds that action through the ordinary `apply` path, so a bot can't do anything a person can't.
+
+- **Finding a game.** Quick Play tries an open public room, then the queue. If nobody turns up within `BOT_OFFER_SECONDS`, the client is offered a bot; the search carries on until the player chooses. `bot:play` checks for a waiting person once more before seating a bot. When a person joins a full lobby, a bot gives up its seat.
+- **Adaptive skill.** `bot_skills` stores one number (0–1) per player per game, nudged up when they win and down when they lose (`apps/server/src/services/bots.ts`). It is never sent to clients; players are told that bots adapt, not at what level.
+- **Rewards.** A match with one person and bots pays half XP and coins, counts for daily challenges and mastery, and never touches wins, losses or leaderboards. Rooms with bots can't have stakes.
+
+### Gear and mastery
+
+`data/gear.ts` has three items per game: two bought, one granted at the Captain tier. A room snapshot carries only the gear for the game being played. If two players bring the same emblem, boards fall back to the usual pieces so nobody gets confused.
+
 ### Coin economy
 
 Rules live in `packages/shared/src/economy.ts` (earning amounts, daily calendar, featured game, shop catalog, pot splitting) so the server enforces exactly what the UI shows.

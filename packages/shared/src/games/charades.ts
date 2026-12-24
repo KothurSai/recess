@@ -12,7 +12,8 @@ import { parseWith } from './util.js';
  * Modes:
  *   teams – players split into two teams; only the actor's teammates may guess.
  *           Correct guess: team +2 (+1 bonus if solved in the first half of the clock).
- *   solo  – everyone except the actor guesses. First correct guesser +2, actor +1.
+ *   solo  – everyone except the actor guesses. First correct guesser +2 to +10 (faster is
+ *           worth more, so two players don't always tie), actor +3.
  * Acting works on a video call / in the same room, or fully online with the emoji clue board:
  * actors may only send tokens from a fixed vocabulary of emoji and gestures (no letters).
  */
@@ -93,7 +94,7 @@ export const dumbCharades: GameModule<CharadesState, CharadesAction, CharadesCon
       'Each turn one player becomes the actor and secretly gets a movie, animal, action or thing.',
       'Act it out without speaking — on a video call, in the same room, or using the emoji clue board.',
       'Guessers type their guesses. Spelling and capitals do not matter.',
-      'Teams mode: only your teammates guess, and quick solves earn a bonus. Solo mode: the first correct guesser and the actor both score.',
+      'Teams mode: only your teammates guess, and quick solves earn a bonus. Solo mode: the first correct guesser and the actor both score, and faster guesses score more.',
       'Actors get a limited number of skips per turn.',
     ],
   },
@@ -317,8 +318,9 @@ function endTurn(s: CharadesState, solver: string | null, now: number): Charades
       s.points[solver] = (s.points[solver] ?? 0) + 2;
       s.points[t.actor] = (s.points[t.actor] ?? 0) + (quick ? 1 : 0);
     } else {
-      s.points[solver] = (s.points[solver] ?? 0) + 2;
-      s.points[t.actor] = (s.points[t.actor] ?? 0) + 1;
+      const left = Math.max(0, 1 - (now - (t.startedAt ?? now)) / (s.cfg.turnSeconds * 1000));
+      s.points[solver] = (s.points[solver] ?? 0) + 2 + Math.round(left * 8);
+      s.points[t.actor] = (s.points[t.actor] ?? 0) + 3;
     }
   }
   s.history.push({ actor: t.actor, prompt: t.prompt, solvedBy: solver, seconds });

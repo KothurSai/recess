@@ -40,3 +40,5 @@ export * from './games/typingtest.js';
 export * from './games/wordlerace.js';
 export * from './games/sequencememory.js';
 export * from './economy.js';
+export * from './bots/index.js';
+export { FACTS, knownAnswers } from './data/bots.js';

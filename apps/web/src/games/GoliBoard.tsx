@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { gearOf } from '@/components/Gear';
 import { RING, type GoliState } from '@recess/shared';
 import { PlayerStrip, SEAT_STROKE, TurnBanner, type BoardProps } from './common';
 import { AimControls, nameOf, useReplay, useSlingshot, type Aim } from './kit';
@@ -19,6 +20,7 @@ export default function GoliBoard({ game: g, snap, me, isPlayer, act, pending }:
   const shoot = (a: Aim) => void act({ type: 'shoot', from, angle: a.angle, power: a.power });
   const sling = useSlingshot({ svg, origin: start, maxPull: 240, enabled: myTurn && !pending && !playing, onAim: (a) => { setAim(a); setAiming(true); }, onRelease: (a) => { setAiming(false); shoot(a); } });
   const seat = g.players.indexOf(current);
+  const shooterMark = gearOf(snap, playing && g.last ? g.last.player : current)?.emblem;
   const shooterPos = replay?.get('shooter') ?? (playing ? null : start);
 
   return (
@@ -56,6 +58,7 @@ export default function GoliBoard({ game: g, snap, me, isPlayer, act, pending }:
             <g>
               <circle cx={shooterPos[0]} cy={shooterPos[1]} r={SHOOTER_R} fill={SEAT_STROKE[seat % 4]} stroke="#1e2b5c" strokeWidth="3" />
               <circle cx={shooterPos[0]} cy={shooterPos[1]} r={SHOOTER_R} fill="url(#glass)" />
+              {shooterMark && <text x={shooterPos[0]} y={shooterPos[1] + 7} textAnchor="middle" fontSize={20}>{shooterMark}</text>}
             </g>
           )}
           {myTurn && !playing && (

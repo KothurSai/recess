@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { getGame } from '@recess/shared';
+import { getGame, masteryFor } from '@recess/shared';
 import { Avatar, PlayerName, Button, Empty, Spinner } from '@/components/ui';
 import { ReportModal } from './Room';
 import { api, ApiError, type MatchSummary } from '@/lib/api';
@@ -115,6 +115,8 @@ export default function Profile() {
                   <th className="px-3 py-2 font-semibold">W / L / D</th>
                   <th className="px-3 py-2 font-semibold">Win rate</th>
                   <th className="px-3 py-2 font-semibold">Best score</th>
+                  <th className="px-3 py-2 font-semibold">Vs bots</th>
+                  <th className="px-3 py-2 font-semibold">Mastery</th>
                 </tr>
               </thead>
               <tbody>
@@ -125,6 +127,8 @@ export default function Profile() {
                     <td className="px-3 py-2">{g.wins} / {g.losses} / {g.draws}</td>
                     <td className="px-3 py-2 font-hand text-2xl font-bold">{g.winRate}%</td>
                     <td className="px-3 py-2">{g.bestScore}</td>
+                    <td className="px-3 py-2">{g.botPlayed ? `${g.botWins} of ${g.botPlayed} won` : '–'}</td>
+                    <td className="px-3 py-2 font-semibold">{masteryFor(g.mastery).name}</td>
                   </tr>
                 ))}
               </tbody>
@@ -161,7 +165,7 @@ export default function Profile() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold">{getGame(m.gameId)?.meta.name}</p>
-                  <p className="truncate text-sm text-ink-2">{m.summary}</p>
+                  <p className="truncate text-sm text-ink-2">{m.summary}{m.bots?.length ? ` (with ${m.bots.join(', ')}, bot${m.bots.length > 1 ? 's' : ''})` : ''}</p>
                 </div>
                 <div className="flex -space-x-2">
                   {m.players.slice(0, 5).map((pl) => (

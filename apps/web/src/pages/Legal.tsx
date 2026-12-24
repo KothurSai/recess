@@ -16,6 +16,7 @@ export default function Legal() {
         <h2 className="font-display text-2xl font-bold">Playing fair and being kind</h2>
         <p>Don’t cheat, harass other players, spam the chat, or use offensive names. Players can block and report each other, and we may remove accounts that break these rules.</p>
         <p>RECESS is a free hobby project provided as is, without guarantees of uptime. Games may occasionally be interrupted, for example when the server restarts.</p>
+        <p>Some opponents are bots. They always carry a “Bot” label, follow the same rules as you, only see what a player in their seat would see, and adjust to how you play. Games against bots don’t count towards leaderboards.</p>
       </section>
 
       <section className="space-y-3">
@@ -23,7 +24,7 @@ export default function Legal() {
         <ul className="list-disc space-y-2 pl-6">
           <li><strong>Guests:</strong> the name and avatar you pick, and the history of games you played.</li>
           <li><strong>Accounts:</strong> your username, display name, avatar, bio, email address and a securely hashed password (we never see or store the password itself). If you sign in with Google, we receive your name, email and a Google account ID.</li>
-          <li><strong>Gameplay:</strong> match results, scores, statistics, XP, achievements and leaderboard positions.</li>
+          <li><strong>Gameplay:</strong> match results, scores, statistics, XP, achievements and leaderboard positions. We also keep track of how you do against our bots, so they can give you a good game.</li>
           <li><strong>Social:</strong> your friends list, friend requests, blocks, and any reports you send.</li>
           <li><strong>Chat:</strong> room chat is shown only to people in that room and is not saved to our database. It disappears when the room closes.</li>
         </ul>

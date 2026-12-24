@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { reducedMotion, spring } from '@/lib/motion';
 import { motion } from 'framer-motion';
 import clsx from 'clsx';
 import type { Hand, RpsMatch, RpsState } from '@recess/shared';
@@ -23,7 +24,7 @@ export default function RpsBoard({ game: g, snap, me, isPlayer, act, pending }: 
     if (n > lastThrows.current && mine) {
       const t = mine.throws[n - 1]!;
       const iWon = (t.winner === 'a' && mine.a === me) || (t.winner === 'b' && mine.b === me);
-      play(t.winner === null ? 'tap' : iWon ? 'win' : 'lose');
+      setTimeout(() => play(t.winner === null ? 'tap' : iWon ? 'win' : 'lose'), 800);
     }
     lastThrows.current = n;
   }, [mine, me]);
@@ -69,6 +70,20 @@ export default function RpsBoard({ game: g, snap, me, isPlayer, act, pending }: 
   );
 }
 
+/** Both fists pump three times, then open at once. */
+function Reveal({ hand, label, flip }: { hand: Hand; label: string; flip?: boolean }) {
+  const [open, setOpen] = useState(reducedMotion());
+  useEffect(() => {
+    const t = setTimeout(() => setOpen(true), 780);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <span className={clsx('inline-block text-6xl', flip && '-scale-x-100')} role="img" aria-label={label}>
+      {open ? <motion.span className="inline-block" initial={{ scale: 1.35 }} animate={{ scale: 1 }} transition={spring.snap}>{EMOJI[hand]}</motion.span> : <span className="pump">{EMOJI.rock}</span>}
+    </span>
+  );
+}
+
 function MatchCard({ m, me, name, need, act, pending, deadline, total }: { m: MatchView; me: string; name(id: string | null): string; need: number; act(a: unknown): Promise<boolean>; pending: boolean; deadline: number | null; total: number }) {
   const iAmA = m.a === me;
   const opp = iAmA ? m.b : m.a;
@@ -97,13 +112,13 @@ function MatchCard({ m, me, name, need, act, pending, deadline, total }: { m: Ma
       </div>
 
       {last && (
-        <motion.div key={m.throws.length} initial={{ scale: 0.85, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="flex items-center justify-center gap-6">
-          <span className="text-6xl" aria-label={`You threw ${iAmA ? last.a : last.b}`}>{EMOJI[iAmA ? last.a : last.b]}</span>
-          <span className="font-display text-2xl font-bold">
+        <div key={m.throws.length} className="flex items-center justify-center gap-6">
+          <Reveal hand={iAmA ? last.a : last.b} label={`You threw ${iAmA ? last.a : last.b}`} />
+          <motion.span initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: 1, scale: 1 }} transition={{ ...spring.snap, delay: 0.85 }} className="min-w-24 text-center font-display text-2xl font-bold">
             {last.winner === null ? 'Draw' : (last.winner === 'a') === iAmA ? <span className="hl">You win</span> : 'They win'}
-          </span>
-          <span className="text-6xl" aria-label={`They threw ${iAmA ? last.b : last.a}`}>{EMOJI[iAmA ? last.b : last.a]}</span>
-        </motion.div>
+          </motion.span>
+          <Reveal hand={iAmA ? last.b : last.a} label={`They threw ${iAmA ? last.b : last.a}`} flip />
+        </div>
       )}
 
       {m.winner ? (

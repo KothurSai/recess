@@ -3,7 +3,9 @@ import { motion } from 'framer-motion';
 import { HOME, LUDO_SAFE, LUDO_START, absSquare, type LudoColour, type LudoState } from '@recess/shared';
 import { Button } from '@/components/ui';
 import { PlayerStrip, TurnBanner, type BoardProps } from './common';
-import { Die, diceSkin, nameOf } from './kit';
+import { Die, diceSkin, nameOf, useWalk } from './kit';
+import { emblems } from '@/components/Gear';
+import { spring } from '@/lib/motion';
 
 const U = 40; // grid unit
 type XY = [number, number];
@@ -46,6 +48,21 @@ function tokenCell(colour: LudoColour, p: number, i: number): XY {
   return TRACK[absSquare(colour, p)]!;
 }
 
+/** Forward moves count out square by square; being cut slides straight back to the yard. */
+const steps = (from: number, to: number) => (to > from && from >= 0 ? Array.from({ length: to - from }, (_, i) => from + i + 1) : [to]);
+
+function Walker({ colour, index, progress, offset, children, ...rest }: { colour: LudoColour; index: number; progress: number; offset: number } & Omit<React.ComponentProps<typeof motion.g>, 'offset'>) {
+  const { at, walking } = useWalk(progress, steps);
+  const [cx, cy] = tokenCell(colour, at, index);
+  const c = at === -1 || at === HOME ? 0 : 0.5;
+  const o = walking ? 0 : offset;
+  return (
+    <motion.g {...rest} initial={false} animate={{ x: (cx + c) * U + o, y: (cy + c) * U - o, scale: walking ? 1.18 : 1 }} transition={spring.snap}>
+      {children}
+    </motion.g>
+  );
+}
+
 export default function LudoBoard({ game: g, snap, me, isPlayer, act, pending }: BoardProps<LudoState>) {
   const seat = g.seats[g.turn]!;
   const myTurn = isPlayer && seat.player === me && g.phase !== 'done';
@@ -62,6 +79,7 @@ export default function LudoBoard({ game: g, snap, me, isPlayer, act, pending }:
     }),
   );
   const last = g.lastRoll;
+  const marks = emblems(snap, g.seats.map((x) => x.player));
   return (
     <div className="space-y-5">
       <PlayerStrip
@@ -103,15 +121,14 @@ export default function LudoBoard({ game: g, snap, me, isPlayer, act, pending }:
           {placed.map((t) => {
             const movable = canMove && t.player === me && g.legal.includes(t.i);
             const off = t.k * 7;
-            const x = t.p === -1 || t.p === HOME ? t.cx * U : (t.cx + 0.5) * U;
-            const y = t.p === -1 || t.p === HOME ? t.cy * U : (t.cy + 0.5) * U;
             const moveIt = () => movable && void act({ type: 'move', token: t.i });
             return (
-              <motion.g
+              <Walker
                 key={`${t.colour}${t.i}`}
-                initial={false}
-                animate={{ x: x + off - (t.p === HOME ? 0 : 0), y: y - off }}
-                transition={{ type: 'spring', stiffness: 140, damping: 18 }}
+                colour={t.colour}
+                index={t.i}
+                progress={t.p}
+                offset={off}
                 onClick={moveIt}
                 role={movable ? 'button' : undefined}
                 tabIndex={movable ? 0 : undefined}
@@ -121,8 +138,8 @@ export default function LudoBoard({ game: g, snap, me, isPlayer, act, pending }:
               >
                 {movable && <circle r={U * 0.5} fill="none" stroke="var(--hi)" strokeWidth={5} className="animate-pulse" />}
                 <circle r={U * 0.34} fill={FILL[t.colour]} stroke="var(--ink)" strokeWidth={3} />
-                <circle r={U * 0.14} fill="var(--paper-2)" opacity={0.85} />
-              </motion.g>
+                {marks[t.player] ? <text y={U * 0.13} textAnchor="middle" fontSize={U * 0.4}>{marks[t.player]}</text> : <circle r={U * 0.14} fill="var(--paper-2)" opacity={0.85} />}
+              </Walker>
             );
           })}
         </svg>

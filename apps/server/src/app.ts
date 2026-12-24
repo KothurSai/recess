@@ -112,7 +112,7 @@ export async function buildApp(cfg: Config, opts: { store?: EphemeralStore; migr
   });
 
   app.setErrorHandler((err, req, reply) => {
-    if (err instanceof HttpError) return reply.code(err.status).send({ error: err.message, code: err.code });
+    if (err instanceof HttpError) return reply.code(err.status).send({ error: err.message, code: err.code, ...('suggestions' in err ? { suggestions: err.suggestions } : {}) });
     const status = (err as { statusCode?: number }).statusCode;
     if (status && status < 500) return reply.code(status).send({ error: status === 429 ? 'Too many requests — slow down a little' : (err as Error).message });
     req.log.error({ err }, 'unhandled error');
@@ -193,6 +193,7 @@ export async function buildApp(cfg: Config, opts: { store?: EphemeralStore; migr
       // Disconnect sockets first so their final state lands in the last snapshot.
       await new Promise<void>((r) => rt.io.close(() => r()));
       await rt.rooms.flush();
+      rt.matchmaker.shutdown();
       rt.rooms.shutdown();
       await handover.release();
       await app.close();

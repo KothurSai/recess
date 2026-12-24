@@ -2,7 +2,9 @@ import { motion } from 'framer-motion';
 import type { SnakeLadderState } from '@recess/shared';
 import { Button } from '@/components/ui';
 import { PlayerStrip, SEAT_COLORS, SEAT_STROKE, TurnBanner, type BoardProps } from './common';
-import { Die, diceSkin, nameOf } from './kit';
+import { Die, diceSkin, nameOf, useWalk } from './kit';
+import { emblems } from '@/components/Gear';
+import { spring } from '@/lib/motion';
 
 const C = 50; // cell size in SVG units
 
@@ -56,12 +58,32 @@ function Ladder({ from, to }: { from: number; to: number }) {
   );
 }
 
+/** Counts the roll out square by square, then climbs the ladder or slides down the snake. */
+function Pawn({ pos, move, dx, dy, fill, emblem, title }: { pos: number; move: SnakeLadderState['last']; dx: number; dy: number; fill: string; emblem?: string; title: string }) {
+  const { at, walking } = useWalk(pos, (from, to) => {
+    if (!move || move.to !== to || move.from !== from) return [to];
+    const up = Math.min(100, move.from + move.roll);
+    const out = Array.from({ length: up - from }, (_, i) => from + i + 1);
+    for (let n = 99; move.bounced && n >= move.landed; n--) out.push(n);
+    return move.landed === to ? out : [...out, to];
+  });
+  const [x, y] = cellXY(Math.max(1, at));
+  return (
+    <motion.g initial={false} animate={{ x: x + dx, y: y + dy, scale: walking ? 1.25 : 1 }} transition={spring.snap}>
+      <circle r={11} fill={fill} stroke="var(--ink)" strokeWidth={2.5} />
+      {emblem && <text y={5} textAnchor="middle" fontSize={13}>{emblem}</text>}
+      <title>{title}</title>
+    </motion.g>
+  );
+}
+
 export default function SnakeLadderBoard({ game: g, snap, me, isPlayer, act, pending }: BoardProps<SnakeLadderState>) {
   const current = g.order[g.turn]!;
   const myTurn = isPlayer && current === me && !g.winner;
   const seat = (id: string) => g.order.indexOf(id);
   const jumps = Object.entries(g.jumps).map(([a, b]) => [Number(a), b] as const);
   const last = g.last;
+  const marks = emblems(snap, g.order);
   return (
     <div className="space-y-5">
       <PlayerStrip snap={snap} me={me} ids={g.order} colors={Object.fromEntries(g.order.map((p, i) => [p, SEAT_COLORS[i % 4]!]))} scores={Object.fromEntries(g.order.map((p) => [p, g.pos[p] || '–']))} />
@@ -84,22 +106,8 @@ export default function SnakeLadderBoard({ game: g, snap, me, isPlayer, act, pen
           {g.order.map((p, i) => {
             const pos = g.pos[p] ?? 0;
             if (!pos || g.left.includes(p)) return null;
-            const [x, y] = cellXY(pos);
             const off = [[-9, -6], [9, -6], [-9, 9], [9, 9]][i % 4]!;
-            return (
-              <motion.circle
-                key={p}
-                initial={false}
-                animate={{ cx: x + off[0]!, cy: y + off[1]! }}
-                transition={{ type: 'spring', stiffness: 120, damping: 16 }}
-                r={11}
-                fill={SEAT_STROKE[i % 4]}
-                stroke="var(--ink)"
-                strokeWidth={2.5}
-              >
-                <title>{nameOf(g.names, p)} on {pos}</title>
-              </motion.circle>
-            );
+            return <Pawn key={p} pos={pos} move={last?.player === p ? last : null} dx={off[0]!} dy={off[1]!} fill={SEAT_STROKE[i % 4]!} emblem={marks[p]} title={`${nameOf(g.names, p)} on ${pos}`} />;
           })}
         </svg>
         <aside className="order-first flex flex-wrap items-center justify-center gap-3 lg:order-none lg:flex-col lg:gap-4">

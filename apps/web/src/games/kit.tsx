@@ -3,6 +3,8 @@ import { motion } from 'framer-motion';
 import clsx from 'clsx';
 import { shopItem, type RoomSnapshot } from '@recess/shared';
 import { Button } from '@/components/ui';
+import { reducedMotion } from '@/lib/motion';
+import { play } from '@/lib/sound';
 
 // ── Dice ─────────────────────────────────────────────────────────────────────
 
@@ -51,6 +53,41 @@ export function Die({ value, rollKey, size = 72, className, skin }: { value: num
       </g>
     </motion.svg>
   );
+}
+
+// ── Walking tokens ───────────────────────────────────────────────────────────
+
+/**
+ * Walk a token along its path one step at a time instead of flying straight to the end.
+ * `route(from, to)` lists the stops; returns the stop to draw now.
+ */
+export function useWalk<T extends number>(target: T, route: (from: T, to: T) => T[], stepMs = 130): { at: T; walking: boolean } {
+  const [at, setAt] = useState(target);
+  const cur = useRef(target);
+  useEffect(() => {
+    if (target === cur.current) return;
+    if (reducedMotion()) {
+      cur.current = target;
+      return setAt(target);
+    }
+    const stops = route(cur.current, target);
+    let i = 0;
+    const tick = () => {
+      const next = stops[i++] ?? target;
+      cur.current = next;
+      setAt(next);
+      if (i >= stops.length) clearInterval(t);
+      else if (i > 1) play('tap');
+    };
+    const t = setInterval(tick, stepMs);
+    tick();
+    return () => {
+      clearInterval(t);
+      // Interrupted by the next move: carry on from where it should have ended.
+      cur.current = target;
+    };
+  }, [target]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { at, walking: at !== target };
 }
 
 // ── Physics shot replay ──────────────────────────────────────────────────────

@@ -4,7 +4,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 async function guest(page: Page, name: string) {
   await page.goto('/login');
   await page.getByRole('tab', { name: 'Play as guest' }).click();
-  await page.getByLabel('What should we call you?').fill(name);
+  await page.getByLabel('What should we call you?').fill(`${name}${Math.random().toString(36).slice(2, 7)}`);
   await page.getByRole('checkbox', { name: /18 or older/ }).check();
   await page.getByRole('button', { name: 'Play as guest' }).click();
   await page.waitForURL('**/home');
@@ -13,8 +13,8 @@ async function guest(page: Page, name: string) {
 async function twoGuests(browser: Browser, mobileSecond = false) {
   const a = await (await browser.newContext()).newPage();
   const b = await (await browser.newContext(mobileSecond ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : {})).newPage();
-  await guest(a, `Asha${Date.now() % 1000}`);
-  await guest(b, `Rohan${Date.now() % 1000}`);
+  await guest(a, `Asha${Date.now().toString(36).slice(-6)}`);
+  await guest(b, `Rohan${Date.now().toString(36).slice(-6)}`);
   return { a, b };
 }
 

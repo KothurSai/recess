@@ -259,7 +259,14 @@ function startRaid(s: KabaddiState, now: number): KabaddiState {
     s.deadline = null;
     return s;
   }
-  // Alternate; if one team has no active players, the other keeps raiding.
+  // If people left and everyone still on a team is benched, they all come back: a side can always play.
+  for (const t of [0, 1] as const) {
+    const here = s.teams[t].filter((p) => !s.left.includes(p));
+    if (here.every((p) => s.players[p]!.out)) {
+      for (const p of here) s.players[p]!.out = false;
+      s.benchOrder[t] = [];
+    }
+  }
   s.raider = pickRaider(s);
   if (!s.raider) {
     s.attacking = (1 - s.attacking) as 0 | 1;
@@ -276,6 +283,7 @@ function startRaid(s: KabaddiState, now: number): KabaddiState {
 }
 
 function revive(s: KabaddiState, team: 0 | 1, n: number) {
+  s.benchOrder[team] = s.benchOrder[team].filter((p) => !s.left.includes(p));
   for (let i = 0; i < n; i++) {
     const id = s.benchOrder[team].shift();
     if (id) s.players[id]!.out = false;

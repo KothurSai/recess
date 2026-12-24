@@ -1,6 +1,6 @@
 # Project status
 
-_Last updated: 23 Dec 2026_
+_Last updated: 24 Dec 2026_
 
 ## Summary
 
@@ -10,11 +10,11 @@ _Last updated: 23 Dec 2026_
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Engine unit + fuzz tests | `npm test -w @recess/shared` | **144 passed** |
-| Backend integration + Socket.IO multiplayer + economy | `npm test -w @recess/server` | **34 passed** (includes deploy hand-over, crash takeover, origin refusal) |
-| Browser E2E (Playwright, Chrome) | `npm run test:e2e` | **34 passed** (8 core flows, 23 per-game smoke tests, shop, friendly stakes, phone fit) |
-| Production-mode E2E (HTTPS, 0.1 CPU / 512 MB container) | `E2E_BASE_URL=… npm run test:e2e` | **34 passed** |
-| Public-address check, same container | `npm run verify -- https://site` | **13 of 13 passed** |
+| Engine unit + fuzz tests | `npm test -w @recess/shared` | **239 passed** (every bot plays every game to the end) |
+| Backend integration + Socket.IO multiplayer + economy | `npm test -w @recess/server` | **51 passed** (includes bots, matchmaking, unique names, deploy hand-over, crash takeover, origin refusal) |
+| Browser E2E (Playwright, Chrome) | `npm run test:e2e` | **70 passed** across two runs (34 bot, name and small-phone checks; 36 multiplayer, shop and stakes checks) |
+| Production-mode E2E (HTTPS, 0.1 CPU / 512 MB container), 23 Dec build, not repeated since | `E2E_BASE_URL=… npm run test:e2e` | **34 passed** |
+| Public-address check, same container, 23 Dec build | `npm run verify -- https://site` | **13 of 13 passed** |
 | Replacing / killing the server mid-game | two containers | game continued and saved both times |
 | Dependency audit (production) | `npm audit --omit=dev` | **0 vulnerabilities** |
 | Strict TypeScript, all packages | `npm run typecheck` | clean |
@@ -108,6 +108,14 @@ Manually reviewed in a browser via screenshots: landing (light, dark, mobile), h
 - 18+ confirmation required for guests and accounts, enforced on the server; plain-language Terms and privacy page at `/legal`
 - Self-serve permanent account deletion in Settings
 
+**Bots, gear and polish (24 Dec 2026)**
+- Bots for all 31 games with hidden, per-player adaptive skill; quick play finds a real person first, then offers a bot; hosts can add bots to a lobby
+- Display names unique regardless of case, spacing or punctuation, with live checking and suggestions; the names of guests gone for two days are released
+- 93 pieces of game gear and per-game mastery with five tiers
+- “Versus” opening, step-by-step tokens, weighted disc drops, drawn winning lines, fists that pump before the reveal
+- On phones a running game takes the whole screen; every board is checked at 360 px wide
+- Fixed: choosing a game in Home → Quick play did nothing; Kabaddi could hang when a whole team was benched after someone left; two-player Dumb Charades always tied; Quick Play could never start Chinese Whispers; the Wordle Race keyboard and the Tambola ticket ran off phone screens
+
 ## In progress
 
 **Public deployment: prepared, not done.** The configuration and guide (`DEPLOY.md`) are ready and tested in a container with Render's free limits, but the site has not been deployed to Render. `docker build` itself hasn't been run either (Docker Hub was unreachable here); its steps were run by hand. It counts as deployed once `npm run verify` passes against the public address.
@@ -123,10 +131,12 @@ Nothing else half-finished is shipped. Items below are not started.
 5. **Moderation dashboard** for reports (reports are stored with status but there is no admin UI yet).
 6. **Horizontal scaling**: Redis adapter + room ownership (see docs/ARCHITECTURE.md). Run one instance until then.
 7. Email verification; sync saved theme/sound settings back onto new devices (they're stored server-side but the client only reads local storage); push notifications for invites.
-8. Performance profiling on low-end devices. The main JS chunk is 336 kB (103 kB gzipped); every page and game board is lazy-loaded.
+8. Performance profiling on low-end devices. The main JS chunk is 540 kB (146 kB with Brotli); every page and game board is lazy-loaded.
 
 ## Known limitations and bugs
 
+- **Bot strength is tuned by simulation, not by people.** Strong bots beat weak ones in every game, but how fast they adapt will need adjusting after real play.
+- **Bots in talking games are basic.** They answer 20 Questions only for questions they recognise (the board suggests some), and know a fixed set of songs, charades and drawings.
 - **Single instance only.** Live rooms are in process memory; with two instances behind a load balancer, players in the same room could land on different nodes.
 - **Google sign-in and SMTP email are implemented but not exercised against the real providers** (no credentials in this environment). Both stay hidden or fall back gracefully until configured.
 - **Name Place Animal Thing doesn't dictionary-check answers.** Only the starting letter is validated automatically; everything else is decided by peer challenges and the host, as on paper.
@@ -139,5 +149,5 @@ Nothing else half-finished is shipped. Items below are not started.
 - **Coins are a play-only currency.** They can't be bought or cashed out, so friendly stakes aren't gambling with money. If real-money purchases of coins are ever added, stakes must be removed or reviewed by a lawyer first.
 - **Coin farming between friends is limited, not impossible.** The 25-second minimum and the daily cap stop the cheap tricks, but two people could still play many short-ish games together to hit the cap each day.
 - Sequence Memory sends the sequence to clients while it's being shown, so a modified client could record it. That's inherent to the game (you're meant to see it); it only matters for leaderboard bragging.
-- Arena games are best on a laptop (keyboard). On phones they use an on-screen thumbstick, and on a small screen you may need to scroll to see the whole Ludo board.
+- Arena games are best on a laptop (keyboard). On phones they use an on-screen thumbstick.
 - Playwright tests were run against a system Chrome (`CHROME_PATH`) in this environment; CI should run `npx playwright install chromium` first.

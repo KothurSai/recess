@@ -7,7 +7,7 @@ import { buyItem, claimDaily, equipItem, ledger, walletInfo } from '../services/
 import { grantAndApply } from '../services/progression.js';
 import { parse, requireAccount } from './helpers.js';
 
-const SLOTS = ['avatar', 'frame', 'nameColour', 'dice', 'cardBack', 'celebration'] as const satisfies readonly ItemSlot[];
+const SLOTS = ['avatar', 'frame', 'nameColour', 'dice', 'cardBack', 'celebration', 'gear'] as const satisfies readonly ItemSlot[];
 
 export function economyRoutes(app: FastifyInstance, { db }: Deps, rt: Realtime) {
   const tight = { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } };
@@ -47,8 +47,8 @@ export function economyRoutes(app: FastifyInstance, { db }: Deps, rt: Realtime) 
 
   app.post('/api/shop/equip', tight, async (req) => {
     const me = requireAccount(req);
-    const { slot, itemId } = parse(z.object({ slot: z.enum(SLOTS), itemId: z.string().max(40).nullable() }), req.body);
-    const r = await equipItem(db, me.id, slot, itemId);
+    const { slot, itemId, game } = parse(z.object({ slot: z.enum(SLOTS), itemId: z.string().max(40).nullable(), game: z.string().max(40).optional() }), req.body);
+    const r = await equipItem(db, me.id, slot, itemId, game);
     rt.rooms.updateUser(me.id, r.avatar ? { avatar: r.avatar } : { cosmetics: r.equipped });
     return walletInfo(db, me.id);
   });

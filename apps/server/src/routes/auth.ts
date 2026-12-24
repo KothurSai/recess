@@ -18,10 +18,14 @@ import {
   usernameTaken,
   userForSession,
 } from '../services/users.js';
+import { claimName, cleanName, isNameClash, nameFree, nameTaken, suggestNames, uniqueDisplayName } from '../services/names.js';
 import { parse, requireUser } from './helpers.js';
 
 const username = z.string().trim().regex(usernameSchemaRule, 'Usernames are 3–20 letters, numbers or underscores');
-const displayName = z.string().trim().min(1).max(24).regex(/^[\p{L}\p{N} _.'-]+$/u, 'Use letters, numbers and spaces');
+const displayName = z
+  .string()
+  .transform(cleanName)
+  .pipe(z.string().min(1).max(24).regex(/^[\p{L}\p{N} _.'-]+$/u, 'Use letters, numbers and spaces').regex(/[\p{L}\p{N}]/u, 'Use at least one letter or number'));
 const password = z.string().min(8, 'Passwords need at least 8 characters').max(128);
 const email = z.string().trim().toLowerCase().email().max(200);
 /** Players must confirm they're 18+ (see the legal page: under-18 data needs verifiable parental consent in India). */
@@ -57,16 +61,38 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
 
   app.get('/api/auth/me', async (req) => ({ user: req.user ? await toAuthUser(db, req.user) : null }));
 
+  /** Run a write that sets a display name; a last-instant clash becomes the usual "taken" answer. */
+  const naming = async <T>(name: string, fn: () => Promise<T>): Promise<T> => {
+    try {
+      return await fn();
+    } catch (e) {
+      if (isNameClash(e)) throw await nameTaken(db, name);
+      throw e;
+    }
+  };
+
+  /** Live check while typing. `kind=username` checks the @handle instead of the shown name. */
+  app.get('/api/names/check', async (req) => {
+    const q = parse(z.object({ name: z.string().max(40), kind: z.enum(['display', 'username']).default('display') }), req.query);
+    if (q.kind === 'username') {
+      const ok = username.safeParse(q.name);
+      if (!ok.success) return { available: false, reason: 'invalid', suggestions: [] };
+      const taken = await usernameTaken(db, ok.data, req.user?.id);
+      return { available: !taken, reason: taken ? 'taken' : null, suggestions: taken ? [await uniqueUsername(db, ok.data)] : [] };
+    }
+    const ok = displayName.safeParse(q.name);
+    if (!ok.success) return { available: false, reason: 'invalid', suggestions: [] };
+    const free = await nameFree(db, ok.data, req.user?.id);
+    return { available: free, reason: free ? null : 'taken', suggestions: free ? [] : await suggestNames(db, ok.data) };
+  });
+
   app.post('/api/auth/guest', guestLimit, async (req, reply) => {
     const body = parse(z.object({ displayName, avatar: z.string().optional(), ageConfirmed }), req.body);
     if (containsProfanity(body.displayName)) throw badRequest('Please pick a friendlier name');
     if (req.user) return { user: await toAuthUser(db, req.user) };
-    const u = await createUser(db, {
-      username: await uniqueUsername(db, `guest_${body.displayName}`),
-      displayName: body.displayName,
-      avatar: body.avatar,
-      isGuest: true,
-    });
+    await claimName(db, body.displayName);
+    const handle = await uniqueUsername(db, `guest_${body.displayName}`);
+    const u = await naming(body.displayName, () => createUser(db, { username: handle, displayName: body.displayName, avatar: body.avatar, isGuest: true }));
     await signIn(req, reply, u.id);
     return { user: await toAuthUser(db, u) };
   });
@@ -77,33 +103,30 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
       req.body,
     );
     if (containsProfanity(body.username) || (body.displayName && containsProfanity(body.displayName))) throw badRequest('Please pick a friendlier name');
+    const shown = body.displayName ?? (req.user?.isGuest ? req.user.displayName : body.username);
+    await claimName(db, shown, req.user?.isGuest ? req.user.id : undefined);
     const passwordHash = await hashPassword(body.password);
     // A guest upgrading keeps their id, so their room seat and friends survive.
     if (req.user?.isGuest) {
       if (await usernameTaken(db, body.username, req.user.id)) throw conflict('That username is taken');
       if (await emailTaken(db, body.email)) throw conflict('An account with that email already exists');
-      const [u] = await db
+      const guest = req.user;
+      const [u] = await naming(shown, () => db
         .update(users)
         .set({
           username: body.username,
           email: body.email,
           passwordHash,
           isGuest: false,
-          displayName: body.displayName ?? req.user.displayName,
-          avatar: body.avatar ? safeAvatar(body.avatar) : req.user.avatar,
+          displayName: shown,
+          avatar: body.avatar ? safeAvatar(body.avatar) : guest.avatar,
         })
-        .where(eq(users.id, req.user.id))
-        .returning();
+        .where(eq(users.id, guest.id))
+        .returning());
       await signIn(req, reply, u!.id);
       return { user: await toAuthUser(db, u!) };
     }
-    const u = await createUser(db, {
-      username: body.username,
-      displayName: body.displayName ?? body.username,
-      email: body.email,
-      passwordHash,
-      avatar: body.avatar,
-    });
+    const u = await naming(shown, () => createUser(db, { username: body.username, displayName: shown, email: body.email, passwordHash, avatar: body.avatar }));
     await signIn(req, reply, u.id);
     reply.code(201);
     return { user: await toAuthUser(db, u) };
@@ -217,7 +240,7 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
         if (u) [u] = await db.update(users).set({ googleId: info.sub }).where(eq(users.id, u.id)).returning();
       }
       if (!u) {
-        const name = (info.name ?? info.email?.split('@')[0] ?? 'Player').slice(0, 24);
+        const name = await uniqueDisplayName(db, info.name ?? info.email?.split('@')[0] ?? 'Player');
         u = await createUser(db, {
           username: await uniqueUsername(db, name),
           displayName: name,

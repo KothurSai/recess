@@ -50,10 +50,12 @@ export default function WyrBoard({ game: g, snap, me, isPlayer, act, pending }: 
       </button>
     );
   };
+  const pair = g.players.length - g.left.length === 2;
+  const theirs = pair ? Object.entries(r.votes).find(([p]) => p !== me)?.[1].choice : undefined;
   return (
     <div className="space-y-5">
       <PlayerStrip snap={snap} me={me} ids={g.players} scores={g.scores} />
-      <TurnBanner snap={snap} me={me} yourTurn="Pick one, then guess the room" waitingFor={voting ? `${votedCount} of ${g.players.length - g.left.length} voted` : r.majority === 'tie' ? 'A perfect split!' : 'The room has spoken'} total={voting ? g.cfg.voteSeconds : 6}>
+      <TurnBanner snap={snap} me={me} yourTurn={pair ? 'Pick one, then guess theirs' : 'Pick one, then guess the room'} waitingFor={voting ? `${votedCount} of ${g.players.length - g.left.length} voted` : r.majority === 'tie' ? 'A perfect split!' : 'The room has spoken'} total={voting ? g.cfg.voteSeconds : 6}>
         <span className="text-sm font-semibold text-ink-2">Question {Math.min(g.round + 1, g.rounds.length)} of {g.rounds.length}</span>
       </TurnBanner>
       <p className="text-center font-hand text-3xl">Would you rather…</p>
@@ -63,7 +65,7 @@ export default function WyrBoard({ game: g, snap, me, isPlayer, act, pending }: 
       </div>
       {canVote && (
         <div className="flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-rule p-4">
-          <p className="font-semibold">Which will most people pick? <span className="font-normal text-ink-2">(a right guess scores a point)</span></p>
+          <p className="font-semibold">{pair ? 'Which will the other player pick?' : 'Which will most people pick?'} <span className="font-normal text-ink-2">(a right guess scores a point)</span></p>
           <div className="flex gap-2">
             {(['a', 'b'] as const).map((k) => (
               <Button key={k} variant={predict === k ? 'primary' : 'secondary'} onClick={() => setPredict(k)} aria-pressed={predict === k}>
@@ -77,7 +79,7 @@ export default function WyrBoard({ game: g, snap, me, isPlayer, act, pending }: 
         </div>
       )}
       {mine && voting && <p className="text-center text-ink-2">Locked in. Waiting for everyone else…</p>}
-      {!voting && mine && r.majority !== 'tie' && <p className="text-center font-semibold">{mine.predict === r.majority ? '🎯 You read the room — +1' : 'You guessed the room wrong this time.'}</p>}
+      {!voting && mine && (theirs || r.majority !== 'tie') && <p className="text-center font-semibold">{mine.predict === (theirs ?? r.majority) ? (pair ? 'You read their mind: +1' : 'You read the room: +1') : pair ? 'They surprised you this time.' : 'You guessed the room wrong this time.'}</p>}
     </div>
   );
 }

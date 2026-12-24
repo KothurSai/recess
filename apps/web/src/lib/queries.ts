@@ -46,7 +46,7 @@ export interface ProfileData {
   bio: string;
   progress: { xp: number; level: number; into: number; needed: number };
   totals: { played: number; wins: number; losses: number; draws: number; winRate: number; winStreak: number; bestWinStreak: number; daysPlayed: number };
-  games: { gameId: string; played: number; wins: number; losses: number; draws: number; bestScore: number; bestWinStreak: number; winRate: number }[];
+  games: { gameId: string; played: number; wins: number; losses: number; draws: number; bestScore: number; bestWinStreak: number; winRate: number; botPlayed: number; botWins: number; mastery: number }[];
   favorites: string[];
   achievements: { id: string; name: string; description: string; icon: string; xp: number; unlockedAt: string | null }[];
   matches: MatchSummary[];

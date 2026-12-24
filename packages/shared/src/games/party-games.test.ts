@@ -199,8 +199,8 @@ describe('Dumb Charades', () => {
     ctx.advance(1000);
     state = dumbCharades.apply(state, guesser, { type: 'guess', text: state.turn!.prompt.toUpperCase() }, ctx);
     expect(state.phase).toBe('reveal');
-    expect(state.points[guesser]).toBe(2);
-    expect(state.points[actor]).toBe(1);
+    expect(state.points[guesser]).toBe(10); // solved straight away
+    expect(state.points[actor]).toBe(3);
     state = dumbCharades.tick!(state, ctx.advance(5000));
     expect(state.turn!.actor).not.toBe(actor);
   });

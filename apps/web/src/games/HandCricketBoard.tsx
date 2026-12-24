@@ -1,4 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { gearOf } from '@/components/Gear';
+import { reducedMotion, spring } from '@/lib/motion';
 import { AnimatePresence, motion } from 'framer-motion';
 import clsx from 'clsx';
 import type { Ball, HandCricketState, Innings } from '@recess/shared';
@@ -29,7 +31,10 @@ export default function HandCricketBoard({ game: g, snap, me, isPlayer, act, pen
   const lastRef = useRef<Ball | null>(null);
   useEffect(() => {
     if (g.lastBall && g.lastBall !== lastRef.current && JSON.stringify(g.lastBall) !== JSON.stringify(lastRef.current)) {
-      if (lastRef.current !== null || g.innings.some((i) => i.log.length)) play(g.lastBall.out ? 'lose' : g.lastBall.runs >= 4 ? 'win' : 'tap');
+      if (lastRef.current !== null || g.innings.some((i) => i.log.length)) {
+        const cue = g.lastBall.out ? 'lose' : g.lastBall.runs >= 4 ? 'win' : 'tap';
+        setTimeout(() => play(cue), 520);
+      }
       lastRef.current = g.lastBall;
     }
   }, [g.lastBall, g.innings]);
@@ -130,7 +135,7 @@ export default function HandCricketBoard({ game: g, snap, me, isPlayer, act, pen
             yourTurn={g.batter === me ? 'You’re batting — pick your shot' : 'You’re bowling — try to match them'}
             total={g.cfg.pickSeconds}
           />
-          <LastBall ball={g.lastBall} name={name} no={g.innings.reduce((a, i) => a + i.balls, 0)} />
+          <LastBall gear={(id) => gearOf(snap, id)?.emblem} ball={g.lastBall} name={name} no={g.innings.reduce((a, i) => a + i.balls, 0)} />
           {mustThrow ? (
             <Throws onThrow={(n) => void act({ type: 'throw', n })} disabled={pending} />
           ) : (
@@ -143,7 +148,7 @@ export default function HandCricketBoard({ game: g, snap, me, isPlayer, act, pen
 
       {g.phase === 'break' && (
         <div className="space-y-2 text-center">
-          <LastBall ball={g.lastBall} name={name} no={g.innings.reduce((a, i) => a + i.balls, 0)} />
+          <LastBall gear={(id) => gearOf(snap, id)?.emblem} ball={g.lastBall} name={name} no={g.innings.reduce((a, i) => a + i.balls, 0)} />
           <p className="font-display text-2xl font-bold">Innings break</p>
           <p className="text-lg text-ink-2">
             {teamName(((1 - (g.innings[0]?.team ?? 0)) as 0 | 1))} need <strong>{(g.innings[0]?.runs ?? 0) + 1}</strong> to win.
@@ -182,17 +187,17 @@ function Throws({ onThrow, disabled }: { onThrow(n: number): void; disabled: boo
   );
 }
 
-function LastBall({ ball, name, no }: { ball: Ball | null; name(id: string): string; no: number }) {
+function LastBall({ ball, name, no, gear }: { ball: Ball | null; name(id: string): string; no: number; gear?(id: string): string | undefined }) {
   return (
     <div className="flex min-h-24 items-center justify-center">
       <AnimatePresence mode="popLayout">
         {ball && (
-          <motion.div key={no} initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="flex items-center gap-4 sm:gap-6">
-            <Hand label={name(ball.batter)} n={ball.bat} />
-            <span className={clsx('font-display text-3xl font-extrabold sm:text-4xl', ball.out ? 'text-bad' : ball.runs >= 4 ? 'hl' : '')}>
+          <motion.div key={no} exit={{ opacity: 0, transition: { duration: 0.12 } }} className="flex items-center gap-4 sm:gap-6">
+            <Hand label={name(ball.batter)} n={ball.bat} emblem={gear?.(ball.batter)} />
+            <motion.span initial={{ scale: 0.4, opacity: 0, rotate: -8 }} animate={{ scale: 1, opacity: 1, rotate: 0 }} transition={{ ...spring.heavy, delay: 0.55 }} className={clsx('font-display text-3xl font-extrabold sm:text-4xl', ball.out ? 'text-bad' : ball.runs >= 4 ? 'hl' : '')}>
               {ball.out ? 'OUT!' : ball.runs === 6 ? 'SIX!' : ball.runs === 4 ? 'FOUR!' : ball.runs === 0 ? 'Dot' : `+${ball.runs}`}
-            </span>
-            <Hand label={name(ball.bowler)} n={ball.bowl} />
+            </motion.span>
+            <Hand label={name(ball.bowler)} n={ball.bowl} emblem={gear?.(ball.bowler)} />
           </motion.div>
         )}
       </AnimatePresence>
@@ -200,11 +205,20 @@ function LastBall({ ball, name, no }: { ball: Ball | null; name(id: string): str
   );
 }
 
-function Hand({ n, label }: { n: number; label: string }) {
+function Hand({ n, label, emblem }: { n: number; label: string; emblem?: string }) {
+  // Fist first, then the number: both hands open together.
+  const [open, setOpen] = useState(reducedMotion());
+  useEffect(() => {
+    const t = setTimeout(() => setOpen(true), 480);
+    return () => clearTimeout(t);
+  }, []);
   return (
     <div className="flex flex-col items-center">
-      <span className="text-4xl" aria-hidden>{FINGERS[n]}</span>
-      <span className="font-hand text-3xl font-bold leading-none">{n}</span>
+      <span className="relative text-4xl" aria-hidden>
+        {open ? FINGERS[n] : <span className="pump" style={{ animationIterationCount: 2 }}>✊</span>}
+        {emblem && <span className="absolute -bottom-1 -right-4 text-xl">{emblem}</span>}
+      </span>
+      <span className={clsx('font-hand text-3xl font-bold leading-none transition-opacity', !open && 'opacity-0')}>{n}</span>
       <span className="max-w-24 truncate text-xs text-ink-3">{label}</span>
     </div>
   );

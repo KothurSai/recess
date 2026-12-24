@@ -41,7 +41,7 @@ export function useBuy() {
 export function useEquip() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: { slot: ItemSlot; itemId: string | null }) => api<WalletInfo>('/api/shop/equip', { body: v }),
+    mutationFn: (v: { slot: ItemSlot; itemId: string | null; game?: string }) => api<WalletInfo>('/api/shop/equip', { body: v }),
     onSuccess: (w) => {
       qc.setQueryData(['wallet'], w);
       qc.invalidateQueries({ queryKey: ['me'] });

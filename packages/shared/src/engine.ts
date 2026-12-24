@@ -58,6 +58,8 @@ export interface PlayerRef {
   name: string;
   /** Team index for team games (0-based); assigned by the lobby. */
   team?: number;
+  /** Played by RECESS rather than a person. */
+  bot?: boolean;
 }
 
 export interface GameServices {

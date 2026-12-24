@@ -264,7 +264,7 @@ const roadmapArt = (
 
 export function Doodle({ gameId, className }: { gameId: string; className?: string }) {
   return (
-    <svg viewBox="0 0 100 100" className={clsx('size-full', className)} aria-hidden>
+    <svg viewBox="0 0 100 100" className={clsx(!/(^|\s)size-/.test(className ?? '') && 'size-full', className)} aria-hidden>
       {art[gameId] ?? roadmapArt}
     </svg>
   );

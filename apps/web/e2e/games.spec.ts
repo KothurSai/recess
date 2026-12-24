@@ -12,7 +12,7 @@ mkdirSync(SHOTS, { recursive: true });
 async function guest(page: Page, name: string) {
   await page.goto('/login');
   await page.getByRole('tab', { name: 'Play as guest' }).click();
-  await page.getByLabel('What should we call you?').fill(name);
+  await page.getByLabel('What should we call you?').fill(`${name}${Math.random().toString(36).slice(2, 7)}`);
   await page.getByRole('checkbox', { name: /18 or older/ }).check();
   await page.getByRole('button', { name: 'Play as guest' }).click();
   await page.waitForURL('**/home');
@@ -31,7 +31,7 @@ async function players(browser: Browser, n: number) {
     contexts.push(ctx);
     const p = await ctx.newPage();
     p.on('pageerror', (e) => console.log(`[pageerror ${names[i]}] ${e.message}`));
-    await guest(p, `${names[i]}${Date.now() % 1000}`);
+    await guest(p, `${names[i]}${Date.now().toString(36).slice(-6)}`);
     pages.push(p);
   }
   return pages;
@@ -305,7 +305,7 @@ test('big boards fit a phone screen', async ({ browser }) => {
     const phoneCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     contexts.push(phoneCtx);
     const phone = await phoneCtx.newPage();
-    await guest(phone, `Phone${Date.now() % 1000}`);
+    await guest(phone, `Phone${Date.now().toString(36).slice(-6)}`);
     await host.goto(`/games/${gameId}`);
     await host.getByRole('button', { name: 'Create a room' }).click();
     await host.waitForURL('**/r/*');
@@ -327,7 +327,7 @@ async function account(browser: Browser, name: string) {
   contexts.push(ctx);
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`[pageerror ${name}] ${e.message}`));
-  const username = `${name}${Date.now() % 100000}${Math.floor(Math.random() * 100)}`;
+  const username = `${name}${Date.now().toString(36).slice(-6)}${Math.floor(Math.random() * 100)}`;
   const r = await page.request.post('/api/auth/register', { data: { username, email: `${username}@example.com`, password: 'correct horse battery', ageConfirmed: true } });
   expect(r.status()).toBe(201);
   await page.goto('/home');
@@ -338,7 +338,7 @@ test('connect 4: a disc drops into a column', async ({ browser }) => {
   const ps = await start(browser, 'connect-four');
   const p = await whoever(ps, (x) => x.getByText('Your move — drop a disc'));
   await p.keyboard.press('4');
-  await expect(ps[0]!.locator('svg[aria-label="Connect 4 board"] > circle[fill="#ef6461"], svg[aria-label="Connect 4 board"] > circle[fill="#f5c842"]').first()).toBeVisible();
+  await expect(ps[0]!.locator('svg[aria-label="Connect 4 board"] > g > circle[fill="#ef6461"], svg[aria-label="Connect 4 board"] > g > circle[fill="#f5c842"]').first()).toBeVisible();
   await ps[0]!.waitForTimeout(700);
   await shot(ps[0]!, 'connect-four');
   await noErrors(ps);
@@ -451,4 +451,51 @@ test('friendly stakes: both players pay in, the banner shows the pot', async ({ 
   await shot(a, 'stake-results');
   await shot(b, 'stake-results-b');
   await noErrors([a, b]);
+});
+
+test('game gear: buy it, see it on the board, beat or lose to a bot, find it on the profile', async ({ browser }) => {
+  test.setTimeout(150_000);
+  const a = await account(browser, 'Gearhead');
+  await a.getByRole('button', { name: /Collect \d+ coins/ }).click();
+  await a.getByRole('button', { name: 'Let’s play' }).click();
+  await a.goto('/shop?game=connect-four');
+  await expect(a.getByRole('heading', { name: 'Connect 4' })).toBeVisible();
+  await shot(a, 'gear-shop');
+  await a.getByRole('main').getByRole('button', { name: /^\d+$/ }).first().click();
+  await a.getByRole('button', { name: 'Buy it' }).click();
+  await a.getByRole('button', { name: 'Use it' }).first().click();
+  await expect(a.getByText('On', { exact: true }).first()).toBeVisible();
+  await a.goto('/games/connect-four');
+  await shot(a, 'game-page');
+  await a.getByRole('button', { name: 'Find an opponent' }).click();
+  await a.getByRole('button', { name: 'Play a bot' }).click({ timeout: 20_000 });
+  await a.waitForURL('**/r/*');
+  const done = () => a.getByText(/\+\d+ XP/).first().isVisible().catch(() => false);
+  for (let i = 0; i < 300 && !(await done()); i++) {
+    if (await a.getByText('Your move — drop a disc').isVisible().catch(() => false)) await a.keyboard.press(String(1 + ((i * 3) % 7)));
+    if (i === 30) await shot(a, 'gear-board');
+    await a.waitForTimeout(250);
+  }
+  await expect(a.getByText(/\+\d+ XP/).first()).toBeVisible();
+  await a.waitForTimeout(1200);
+  await shot(a, 'bot-results');
+  const username = await a.evaluate(async () => (await (await fetch('/api/auth/me', { credentials: 'include' })).json()).user.username);
+  await a.goto(`/u/${username}`);
+  await expect(a.getByText('Vs bots')).toBeVisible();
+  await expect(a.getByText(/bot\)/).first()).toBeVisible();
+  await shot(a, 'profile-mastery');
+  await noErrors([a]);
+});
+
+test('two people searching for the same game meet each other, not a bot', async ({ browser }) => {
+  const [a, b] = await players(browser, 2);
+  await a!.goto('/games/goli');
+  await b!.goto('/games/goli');
+  await a!.getByRole('button', { name: 'Find an opponent' }).click();
+  await expect(a!.getByText('Looking for an opponent')).toBeVisible();
+  await b!.getByRole('button', { name: 'Find an opponent' }).click();
+  await Promise.all([a!.waitForURL('**/r/*'), b!.waitForURL('**/r/*')]);
+  expect(a!.url()).toBe(b!.url());
+  await expect(a!.getByText('Bot', { exact: true })).toHaveCount(0);
+  await noErrors([a!, b!]);
 });

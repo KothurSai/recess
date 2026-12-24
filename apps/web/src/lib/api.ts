@@ -50,6 +50,8 @@ export interface MatchSummary {
   result: 'win' | 'loss' | 'draw';
   score: number;
   xp: number;
+  /** Names of any bots at the table. */
+  bots?: string[];
   players: { userId: string; name: string; username: string; avatar: string; result: string; score: number }[];
 }
 

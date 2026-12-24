@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import { AVATARS } from '@recess/shared';
 import { useAuthActions } from '@/stores/auth';
-import { Avatar, Button, Field, Input } from './ui';
+import { NameField } from './NameField';
+import { Avatar, Button } from './ui';
 
 export function AvatarPicker({ value, onChange }: { value: string; onChange(v: string): void }) {
   return (
@@ -58,9 +59,7 @@ export function GuestForm({ cta = 'Play as guest', onDone }: { cta?: string; onD
         }
       }}
     >
-      <Field label="What should we call you?" error={error}>
-        {(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} maxLength={24} required placeholder="Your name" autoComplete="nickname" />}
-      </Field>
+      <NameField label="What should we call you?" error={error} value={name} onChange={(v) => { setName(v); setError(null); }} required placeholder="Your name" autoComplete="nickname" />
       <AvatarPicker value={avatar} onChange={setAvatar} />
       <AgeConfirm checked={adult} onChange={setAdult} />
       <Button type="submit" size="lg" variant="highlight" className="w-full" loading={busy} disabled={!name.trim() || !adult}>

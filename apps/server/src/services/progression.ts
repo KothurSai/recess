@@ -2,6 +2,11 @@ import { and, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import {
   ACHIEVEMENTS,
   COINS,
+  MASTERY_POINTS,
+  MASTERY_REWARD_TIER,
+  MASTERY_TIERS,
+  masteryFor,
+  masteryItem,
   XP_REWARDS,
   getGame,
   matchCoins,
@@ -24,7 +29,8 @@ import {
   users,
 } from '../db/schema.js';
 import type { MatchRecord } from '../rooms/RoomManager.js';
-import { balanceOf, featuredGame, moveCoins, payFirstWin, payMatchCoins, settleStakes } from './economy.js';
+import { recordBotResult } from './bots.js';
+import { balanceOf, grantItem, featuredGame, moveCoins, payFirstWin, payMatchCoins, settleStakes } from './economy.js';
 
 export interface Reward {
   userId: string;
@@ -36,9 +42,11 @@ export interface Reward {
   breakdown: { label: string; coins: number }[];
   balance: number;
   capped: boolean;
+  /** Set when this match moved the player up a mastery tier. */
+  mastery: { game: string; tier: string; item: string | null } | null;
 }
 
-const emptyReward = (userId: string): Reward => ({ userId, xp: 0, levelUp: null, achievements: [], challenges: [], coins: 0, breakdown: [], balance: 0, capped: false });
+const emptyReward = (userId: string): Reward => ({ userId, xp: 0, levelUp: null, achievements: [], challenges: [], coins: 0, breakdown: [], balance: 0, capped: false, mastery: null });
 
 export const seasonKey = (d = new Date()) => `S:${d.getUTCFullYear()}-Q${Math.floor(d.getUTCMonth() / 3) + 1}`;
 export const weekKey = (d = new Date()) => `W:${isoWeekKey(d)}`;
@@ -66,7 +74,8 @@ export async function recordMatch(db: Db, rec: MatchRecord, now = new Date(), op
         config: rec.room.config as object,
         summary: rec.outcome.summary.slice(0, 200),
         isDraw: rec.outcome.draw,
-        playerCount: rec.players.length,
+        playerCount: rec.players.length + (rec.bots?.length ?? 0),
+        bots: (rec.bots ?? []).map((b) => b.name),
         startedAt: new Date(rec.room.startedAt),
         endedAt: now,
       })
@@ -84,6 +93,8 @@ export async function recordMatch(db: Db, rec: MatchRecord, now = new Date(), op
       let xp = 0;
       const reward = emptyReward(p.id);
 
+      // Guests get bots that adapt as well.
+      if (rec.bots?.length && rec.players.length === 1 && !rec.outcome.solo) await recordBotResult(tx, p.id, rec.room.gameId, result);
       if (!guestById.get(p.id)) {
         xp = await applyProgression(tx, p.id, rec, result, score, stats, today, now, reward, opts.minMatchSeconds ?? COINS.minMatchSeconds);
         const won = payouts[p.id];
@@ -117,21 +128,26 @@ async function applyProgression(
   const [prof] = await tx.select().from(userProfiles).where(eq(userProfiles.userId, userId)).for('update');
   if (!prof) return 0;
   const solo = !!rec.outcome.solo;
+  // One person against bots: real rewards at half rate, but nothing that ranks.
+  const vsBots = !!rec.bots?.length && rec.players.length === 1 && !solo;
   const win = result === 'win' && !solo;
   const loss = result === 'loss' && !solo;
   const draw = result === 'draw' && !solo;
   const newDay = prof.lastPlayedDay !== today;
   let xp = (solo ? Math.round(XP_REWARDS.play / 2) : XP_REWARDS.play) + (win ? XP_REWARDS.win : draw ? XP_REWARDS.draw : 0) + (newDay ? XP_REWARDS.firstGameOfDay : 0);
 
+  if (vsBots) xp = Math.round(xp / 2);
+
   // Coins: base pay (featured game doubles), daily cap, then the first-win bonus.
   const meta = getGame(gameId)?.meta;
   const longEnough = now.getTime() - rec.room.startedAt >= minMatchSeconds * 1000;
   if (meta && longEnough) {
     const featured = featuredGame(now) === gameId;
-    const base = matchCoins({ meta, result: solo ? 'solo' : win ? 'win' : draw ? 'draw' : 'loss', featured });
+    const full = matchCoins({ meta, result: solo ? 'solo' : win ? 'win' : draw ? 'draw' : 'loss', featured });
+    const base = vsBots ? Math.ceil(full / 2) : full;
     const { paid, capped } = await payMatchCoins(tx, userId, base, `${meta.name}${win ? ' win' : ''}`, today);
     reward.capped = capped;
-    if (paid > 0) reward.breakdown.push({ label: featured ? `${solo ? 'Practice' : win ? 'Win' : draw ? 'Draw' : 'Played'} (featured ×${COINS.featuredMultiplier})` : solo ? 'Practice run' : win ? 'Win' : draw ? 'Draw' : 'Played', coins: paid });
+    if (paid > 0) reward.breakdown.push({ label: featured ? `${solo ? 'Practice' : win ? 'Win' : draw ? 'Draw' : 'Played'} (featured ×${COINS.featuredMultiplier})` : vsBots ? (win ? 'Beat the bot' : 'Played a bot') : solo ? 'Practice run' : win ? 'Win' : draw ? 'Draw' : 'Played', coins: paid });
     reward.coins += paid;
     if (win) {
       const bonus = await payFirstWin(tx, userId, today);
@@ -144,18 +160,34 @@ async function applyProgression(
 
   const next = {
     gamesPlayed: prof.gamesPlayed + 1,
-    wins: prof.wins + (win ? 1 : 0),
-    losses: prof.losses + (loss ? 1 : 0),
-    draws: prof.draws + (draw ? 1 : 0),
-    winStreak: solo ? prof.winStreak : win ? prof.winStreak + 1 : 0,
-    bestWinStreak: Math.max(prof.bestWinStreak, win ? prof.winStreak + 1 : 0),
-    lossStreak: solo ? prof.lossStreak : loss ? prof.lossStreak + 1 : 0,
+    wins: prof.wins + (win && !vsBots ? 1 : 0),
+    losses: prof.losses + (loss && !vsBots ? 1 : 0),
+    draws: prof.draws + (draw && !vsBots ? 1 : 0),
+    winStreak: solo || vsBots ? prof.winStreak : win ? prof.winStreak + 1 : 0,
+    bestWinStreak: Math.max(prof.bestWinStreak, win && !vsBots ? prof.winStreak + 1 : 0),
+    lossStreak: solo || vsBots ? prof.lossStreak : loss ? prof.lossStreak + 1 : 0,
     lastPlayedDay: today,
     daysPlayed: prof.daysPlayed + (newDay ? 1 : 0),
   };
 
-  // Per-game statistics (upsert).
-  await tx
+  // Per-game statistics (upsert). Bot games only move their own counters and mastery.
+  const gained = vsBots ? (win ? MASTERY_POINTS.botWin : MASTERY_POINTS.botPlay) : win ? MASTERY_POINTS.win : draw ? MASTERY_POINTS.draw : MASTERY_POINTS.loss;
+  const masteryGain = longEnough ? gained : 0;
+  if (vsBots) {
+    await tx
+      .insert(gameStatistics)
+      .values({ userId, gameId, botPlayed: 1, botWins: win ? 1 : 0, bestScore: score, mastery: masteryGain, lastPlayedAt: now })
+      .onConflictDoUpdate({
+        target: [gameStatistics.userId, gameStatistics.gameId],
+        set: {
+          botPlayed: sql`${gameStatistics.botPlayed} + 1`,
+          botWins: sql`${gameStatistics.botWins} + ${win ? 1 : 0}`,
+          bestScore: sql`greatest(${gameStatistics.bestScore}, ${score})`,
+          mastery: sql`${gameStatistics.mastery} + ${masteryGain}`,
+          lastPlayedAt: now,
+        },
+      });
+  } else await tx
     .insert(gameStatistics)
     .values({
       userId,
@@ -167,6 +199,7 @@ async function applyProgression(
       bestScore: score,
       winStreak: win ? 1 : 0,
       bestWinStreak: win ? 1 : 0,
+      mastery: masteryGain,
       lastPlayedAt: now,
     })
     .onConflictDoUpdate({
@@ -179,13 +212,14 @@ async function applyProgression(
         bestScore: sql`greatest(${gameStatistics.bestScore}, ${score})`,
         winStreak: win ? sql`${gameStatistics.winStreak} + 1` : solo ? sql`${gameStatistics.winStreak}` : sql`0`,
         bestWinStreak: win ? sql`greatest(${gameStatistics.bestWinStreak}, ${gameStatistics.winStreak} + 1)` : sql`${gameStatistics.bestWinStreak}`,
+        mastery: sql`${gameStatistics.mastery} + ${masteryGain}`,
         lastPlayedAt: now,
       },
     });
 
   // Weekly + seasonal leaderboards, overall and per game. Win = 3 pts, draw = 1. Solo runs don't rank.
   const points = win ? 3 : draw ? 1 : 0;
-  for (const period of solo ? [] : [weekKey(now), seasonKey(now)]) {
+  for (const period of solo || vsBots ? [] : [weekKey(now), seasonKey(now)]) {
     for (const g of ['all', gameId]) {
       await tx
         .insert(leaderboardEntries)
@@ -237,6 +271,19 @@ async function applyProgression(
     .from(gameStatistics)
     .where(and(eq(gameStatistics.userId, userId), gt(gameStatistics.wins, 0)))) as [{ distinctWins: number }];
   const earned = new Set<string>();
+  // Mastery: reaching Captain unlocks an item that can't be bought.
+  const tierNow = masteryFor(gs?.mastery ?? 0).tier;
+  if (tierNow > masteryFor((gs?.mastery ?? 0) - masteryGain).tier) {
+    const item = tierNow >= MASTERY_REWARD_TIER ? masteryItem(gameId) : undefined;
+    const fresh = item ? await grantItem(tx, userId, item.id) : false;
+    reward.mastery = { game: gameId, tier: MASTERY_TIERS[tierNow]!.name, item: fresh ? item!.name : null };
+    await tx.insert(notifications).values({ userId, kind: 'info', title: `${meta?.name ?? 'Game'}: ${MASTERY_TIERS[tierNow]!.name}`, body: fresh ? `You unlocked “${item!.name}”. Equip it in the shop.` : 'You moved up a mastery tier.' });
+  }
+  if (tierNow >= MASTERY_REWARD_TIER) earned.add('team-captain');
+  if (vsBots && win) {
+    const beaten = await tx.select({ g: gameStatistics.gameId }).from(gameStatistics).where(and(eq(gameStatistics.userId, userId), gt(gameStatistics.botWins, 0)));
+    if (beaten.length >= 5) earned.add('bot-buster');
+  }
   if (next.wins >= 1) earned.add('first-victory');
   if (next.gamesPlayed >= 10) earned.add('ten-games');
   if (next.daysPlayed >= 5) earned.add('recess-regular');
@@ -246,7 +293,7 @@ async function applyProgression(
   if (gameId === 'word-chain' && (stats.longest ?? 0) >= 10) earned.add('word-wizard');
   if (gameId === 'name-place-animal-thing' && (stats.uniques ?? 0) >= 10) earned.add('original-thinker');
   if (gameId === 'dots-and-boxes' && (stats.boxes ?? 0) >= 10) earned.add('box-boss');
-  if (win && prof.lossStreak >= 3) earned.add('comeback-king');
+  if (win && !vsBots && prof.lossStreak >= 3) earned.add('comeback-king');
   if (distinctWins >= 5) earned.add('all-rounder');
   if ((gameId === 'type-racer' || gameId === 'typing-test') && (stats.wpm ?? 0) >= 80) earned.add('speed-demon');
   if (gameId === 'wordle-race' && (stats.bestGuesses ?? 0) >= 1 && (stats.bestGuesses ?? 0) <= 2) earned.add('wordle-genius');

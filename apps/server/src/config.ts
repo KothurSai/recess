@@ -35,6 +35,8 @@ const schema = z.object({
   RECONNECT_GRACE_SECONDS: z.coerce.number().int().default(60),
   /** Matches shorter than this earn no coins (anti-farming). */
   COIN_MIN_MATCH_SECONDS: z.coerce.number().int().min(0).default(25),
+  /** How long Quick Play looks for a real opponent before offering a bot. */
+  BOT_OFFER_SECONDS: z.coerce.number().min(0).default(12),
   /** Sign-in / sign-up attempts per IP per minute (defaults: 10 in production, 200 in development). */
   AUTH_RATE_LIMIT: z.coerce.number().int().optional(),
 });

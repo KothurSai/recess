@@ -1,3 +1,4 @@
+import { NameField } from '@/components/NameField';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -147,10 +148,8 @@ function Register({ onDone, next }: { onDone(): void; next: string }) {
           }
         }}
       >
-        <Field label="Username" hint="3–20 letters, numbers or underscores. This is how friends find you.">
-          {(id) => <Input id={id} value={f.username} onChange={set('username')} pattern="[A-Za-z0-9_]{3,20}" required autoComplete="username" />}
-        </Field>
-        <Field label="Display name" hint="Optional — shown in games.">{(id) => <Input id={id} value={f.displayName} onChange={set('displayName')} maxLength={24} autoComplete="nickname" />}</Field>
+        <NameField kind="username" label="Username" hint="3–20 letters, numbers or underscores. This is how friends find you." value={f.username} onChange={(username) => setF({ ...f, username })} required autoComplete="username" />
+        <NameField label="Display name" hint="Optional. The name everyone sees in games; no two players share one." value={f.displayName} onChange={(displayName) => setF({ ...f, displayName })} current={me?.displayName} autoComplete="nickname" />
         <Field label="Email" hint="Only used for password resets. Never shown to other players.">
           {(id) => <Input id={id} type="email" value={f.email} onChange={set('email')} required autoComplete="email" />}
         </Field>

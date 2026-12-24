@@ -46,6 +46,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'ludo-king', name: 'Ludo King', description: 'Win 10 games of Ludo.', icon: '🎲', xp: 150, coins: 150 },
   { id: 'high-roller', name: 'High Roller', description: 'Win a match played for coins.', icon: '💰', xp: 75, coins: 50 },
   { id: 'collector', name: 'Collector', description: 'Own 5 items from the shop.', icon: '🛍️', xp: 100, coins: 100 },
+  { id: 'bot-buster', name: 'Bot Buster', description: 'Beat a bot at 5 different games.', icon: '🔧', xp: 100, coins: 100 },
+  { id: 'team-captain', name: 'Team Captain', description: 'Reach Captain mastery in any game.', icon: '🎖️', xp: 150, coins: 150 },
   { id: 'centurion', name: 'Centurion', description: 'Play 100 matches.', icon: '💯', xp: 300, coins: 300 },
 ];
 
@@ -115,6 +117,25 @@ export const AVATAR_EMOJI: Record<AvatarId, string> = {
   fox: '🦊', owl: '🦉', cat: '🐱', dog: '🐶', panda: '🐼', tiger: '🐯', frog: '🐸', monkey: '🐵', penguin: '🐧', koala: '🐨', lion: '🦁',
   unicorn: '🦄', octopus: '🐙', robot: '🤖', alien: '👾', ghost: '👻',
 };
+
+// ── Mastery ──────────────────────────────────────────────────────────────────
+/** Every game has its own ladder. You climb by playing it, a little faster by winning. */
+export const MASTERY_TIERS = [
+  { name: 'New kid', at: 0 },
+  { name: 'Regular', at: 30 },
+  { name: 'Captain', at: 100 },
+  { name: 'Champion', at: 260 },
+  { name: 'Legend', at: 600 },
+] as const;
+/** Reaching this tier (Captain) unlocks the game's mastery item, which can't be bought. */
+export const MASTERY_REWARD_TIER = 2;
+export const MASTERY_POINTS = { win: 10, draw: 6, loss: 5, botWin: 6, botPlay: 3 } as const;
+export function masteryFor(points: number) {
+  let tier = 0;
+  while (tier + 1 < MASTERY_TIERS.length && points >= MASTERY_TIERS[tier + 1]!.at) tier++;
+  const next = MASTERY_TIERS[tier + 1];
+  return { tier, name: MASTERY_TIERS[tier]!.name, points, next: next ? { name: next.name, at: next.at } : null, into: next ? (points - MASTERY_TIERS[tier]!.at) / (next.at - MASTERY_TIERS[tier]!.at) : 1 };
+}
 
 export const usernameSchemaRule = /^[a-zA-Z0-9_]{3,20}$/;
 

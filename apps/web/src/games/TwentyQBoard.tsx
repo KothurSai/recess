@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import type { TwentyQState } from '@recess/shared';
+import { FACTS, type TwentyQState } from '@recess/shared';
 import { Button, Input } from '@/components/ui';
 import { PlayerStrip, TurnBanner, type BoardProps } from './common';
 import { nameOf } from './kit';
@@ -29,6 +29,11 @@ export default function TwentyQBoard({ game: g, snap, me, isPlayer, act, pending
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' });
   }, [g.log.length]);
   const left = g.cfg.questions - g.used;
+  const botAnswers = !!snap.players.find((p) => p.id === g.answerer)?.isBot;
+  const asked = new Set(g.log.map((e) => e.text));
+  // Broad questions first, then a few fresh ones each turn.
+  const open = FACTS.filter((f) => !asked.has(f.q));
+  const ideas = [...open.slice(0, 2), ...open.slice(2 + ((g.used * 3) % Math.max(1, open.length - 2)))].slice(0, botAnswers ? 6 : 3).map((f) => f.q);
 
   return (
     <div className="space-y-5">
@@ -131,6 +136,16 @@ export default function TwentyQBoard({ game: g, snap, me, isPlayer, act, pending
                   {mode === 'ask' ? 'Ask' : 'Guess'}
                 </Button>
                 <p className="text-xs text-ink-3">Guesses use up a question too.</p>
+                {mode === 'ask' && ideas.length > 0 && (
+                  <div className="space-y-1.5 border-t-2 border-rule pt-3">
+                    <p className="text-xs text-ink-2">{botAnswers ? 'Bots understand these best:' : 'Stuck? Try one of these:'}</p>
+                    {ideas.map((q) => (
+                      <button key={q} type="button" onClick={() => void act({ type: 'ask', text: q })} disabled={pending} className="block w-full rounded-lg bg-paper-3 px-3 py-1.5 text-left text-sm font-semibold hover:bg-hi hover:text-hi-ink">
+                        {q}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </form>
             )}
           </aside>

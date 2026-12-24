@@ -8,6 +8,9 @@ import { CoinPill } from './Coins';
 import { useWallet } from '@/lib/economy';
 import { ThemeToggle } from './ThemeToggle';
 import { NotificationsBell } from './NotificationsBell';
+import { OpponentSearch } from './OpponentSearch';
+import { motion } from 'framer-motion';
+import { ease } from '@/lib/motion';
 
 const Icon = {
   home: <path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z" />,
@@ -42,6 +45,8 @@ export function Layout() {
   const loc = useLocation();
   const inRoom = loc.pathname.startsWith('/r/');
   const snap = useRoom((s) => s.snap);
+  // While a game is on, a phone screen belongs to the board. Leave, chat and sound sit above it.
+  const focus = inRoom && snap?.status === 'playing';
   const activeCode = snap && snap.status !== 'lobby' && !inRoom ? snap.code : null;
   const visible = links.filter((l) => !l.auth || user);
   const { data: wallet } = useWallet();
@@ -93,7 +98,7 @@ export function Layout() {
       </aside>
 
       {/* Top bar (mobile/tablet) */}
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b-2 border-margin/60 bg-paper/95 px-4 py-2.5 backdrop-blur lg:hidden">
+      <header className={clsx('sticky top-0 z-30 flex items-center justify-between border-b-2 border-margin/60 bg-paper/95 px-4 py-2.5 backdrop-blur lg:hidden', focus && 'max-sm:hidden')}>
         <Link to={user ? '/home' : '/'} aria-label="RECESS home">
           <Logo className="text-xl" />
         </Link>
@@ -119,10 +124,10 @@ export function Layout() {
 
       {!inRoom && <div className="hidden lg:fixed lg:right-6 lg:top-5 lg:z-30 lg:block">{user && <NotificationsBell />}</div>}
 
-      <main id="main" className={clsx('mx-auto w-full max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:pb-16 lg:pl-32 lg:pt-10', inRoom && 'max-w-7xl')}>
+      <main id="main" className={clsx('mx-auto w-full max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:pb-16 lg:pl-32 lg:pt-10', inRoom && 'max-w-7xl', focus && 'max-sm:pb-8 max-sm:pt-3')}>
         {activeCode && (
           <Link to={`/r/${activeCode}`} className="mb-6 flex items-center justify-between gap-3 rounded-2xl bg-hi px-4 py-3 font-semibold text-hi-ink shadow-ink">
-            <span>You have a game in progress</span>
+            <span>Your room is still open</span>
             <span className="underline decoration-2 underline-offset-4">Back to room {activeCode}</span>
           </Link>
         )}
@@ -133,12 +138,16 @@ export function Layout() {
             </div>
           }
         >
-          <Outlet />
+          {/* Pages turn rather than blink. Rooms keep one key so a game never remounts. */}
+          <motion.div key={inRoom ? 'room' : loc.pathname} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease }}>
+            <Outlet />
+          </motion.div>
         </Suspense>
       </main>
+      {!inRoom && <OpponentSearch />}
 
       {/* Bottom tabs (phones) */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 flex justify-around border-t-2 border-rule bg-paper/95 pb-[max(env(safe-area-inset-bottom),6px)] pt-1.5 backdrop-blur lg:hidden" aria-label="Main">
+      <nav className={clsx('fixed inset-x-0 bottom-0 z-30 flex justify-around border-t-2 border-rule bg-paper/95 pb-[max(env(safe-area-inset-bottom),6px)] pt-1.5 backdrop-blur lg:hidden', focus && 'max-sm:hidden')} aria-label="Main">
         {visible.map((l) => (
           <NavLink key={l.to} to={l.to} className={({ isActive }) => clsx('flex min-w-16 flex-col items-center gap-0.5 rounded-xl px-3 py-1 text-[11px] font-semibold', isActive ? 'text-ink' : 'text-ink-3')}>
             {({ isActive }) => (

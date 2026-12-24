@@ -1,4 +1,6 @@
 import { useEffect } from 'react';
+import { gearOf } from '@/components/Gear';
+import { spring } from '@/lib/motion';
 import { motion } from 'framer-motion';
 import type { PaperFootballState, Pt } from '@recess/shared';
 import { PlayerStrip, SEAT_COLORS, SEAT_STROKE, TurnBanner, type BoardProps } from './common';
@@ -36,6 +38,7 @@ export default function PaperFootballBoard({ game: g, snap, me, isPlayer, act, p
   const edges = g.edges.map((e) => e.split('|').map((p) => p.split(',').map(Number)) as [Pt, Pt]);
   const pathKeys = new Set(g.path.map((p) => [p.from, p.to].map((q) => q.join(',')).sort().join('|')));
   const myIdx = g.players.indexOf(me);
+  const ballMark = gearOf(snap, g.players[g.turn])?.emblem;
   const attack = (i: number) => (i === 0 ? 'top' : 'bottom');
 
   return (
@@ -64,7 +67,9 @@ export default function PaperFootballBoard({ game: g, snap, me, isPlayer, act, p
                 <circle cx={X(p[0])} cy={Y(p[1])} r={11} fill="var(--hi)" stroke="var(--ink)" strokeWidth={2} opacity={0.9} />
               </g>
             ))}
-          <motion.circle initial={false} animate={{ cx: X(g.ball[0]), cy: Y(g.ball[1]) }} transition={{ type: 'spring', stiffness: 260, damping: 22 }} r={9} fill="var(--ink)" stroke="var(--paper-2)" strokeWidth={3} />
+          <motion.g initial={false} animate={{ x: X(g.ball[0]), y: Y(g.ball[1]) }} transition={spring.settle}>
+            {ballMark ? <text y={8} textAnchor="middle" fontSize={24}>{ballMark}</text> : <circle r={9} fill="var(--ink)" stroke="var(--paper-2)" strokeWidth={3} />}
+          </motion.g>
         </svg>
       </div>
       {g.lastGoal && (

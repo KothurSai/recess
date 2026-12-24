@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { emblems } from '@/components/Gear';
+import { spring } from '@/lib/motion';
 import clsx from 'clsx';
 import { motion } from 'framer-motion';
 import { dropRow, type ConnectFourState } from '@recess/shared';
@@ -13,6 +15,7 @@ export default function ConnectFourBoard({ game: g, snap, me, isPlayer, act, pen
   const myIdx = g.players.indexOf(me);
   const myTurn = isPlayer && g.players[g.turn] === me && !g.finished;
   const [hover, setHover] = useState<number | null>(null);
+  const marks = emblems(snap, g.players);
   const can = myTurn && !pending;
   const drop = (c: number) => can && dropRow(g, c) >= 0 && void act({ type: 'drop', col: c });
 
@@ -51,7 +54,7 @@ export default function ConnectFourBoard({ game: g, snap, me, isPlayer, act, pen
           </defs>
           {/* Hover preview disc above the column */}
           {can && hover !== null && dropRow(g, hover) >= 0 && (
-            <motion.circle animate={{ cx: hover * CELL + CELL / 2 }} transition={{ type: 'spring', stiffness: 500, damping: 30 }} cy={-CELL / 2} r={CELL * 0.36} fill={DISC[myIdx]} opacity={0.6} />
+            <motion.circle initial={false} animate={{ cx: hover * CELL + CELL / 2 }} transition={{ type: 'spring', stiffness: 500, damping: 30 }} cy={-CELL / 2} r={CELL * 0.36} fill={DISC[myIdx]} opacity={0.6} />
           )}
           {/* Discs sit behind the board so they show through the holes */}
           {g.board.map((v, i) => {
@@ -60,20 +63,22 @@ export default function ConnectFourBoard({ game: g, snap, me, isPlayer, act, pen
             const c = i % g.cols;
             const isLast = g.last && g.last.row === r && g.last.col === c;
             return (
-              <motion.circle
+              <motion.g
                 key={i}
-                cx={c * CELL + CELL / 2}
-                initial={isLast ? { cy: -CELL / 2 } : false}
-                animate={{ cy: r * CELL + CELL / 2 }}
-                transition={{ type: 'spring', stiffness: 260, damping: 18, mass: 0.8 }}
-                r={CELL * 0.38}
-                fill={DISC[v]}
-              />
+                initial={isLast ? { x: c * CELL + CELL / 2, y: -CELL / 2 } : false}
+                animate={{ x: c * CELL + CELL / 2, y: isLast ? [-CELL / 2, r * CELL + CELL / 2, r * CELL + CELL / 2 - 14, r * CELL + CELL / 2] : r * CELL + CELL / 2 }}
+                // Falls like it has weight: faster the further it drops, one small bounce.
+                transition={isLast ? { duration: 0.22 + r * 0.055, times: [0, 0.68, 0.84, 1], ease: [[0.55, 0, 1, 0.45], 'easeOut', 'easeIn'] } : { duration: 0 }}
+              >
+                <circle r={CELL * 0.38} fill={DISC[v]} />
+                <circle r={CELL * 0.28} fill="none" stroke="#00000022" strokeWidth="3" />
+                {marks[g.players[v]] && <text y={9} textAnchor="middle" fontSize={26}>{marks[g.players[v]]}</text>}
+              </motion.g>
             );
           })}
           <rect x="0" y="0" width={W} height={H} rx="14" fill="#2f5bd8" mask="url(#c4-holes)" />
-          {g.winLine?.map((i) => (
-            <circle key={`w${i}`} cx={(i % g.cols) * CELL + CELL / 2} cy={Math.floor(i / g.cols) * CELL + CELL / 2} r={CELL * 0.26} fill="none" stroke="#fff" strokeWidth="5" className="animate-pulse" />
+          {g.winLine?.map((i, n) => (
+            <motion.circle initial={{ opacity: 0, scale: 0.4 }} animate={{ opacity: 1, scale: 1 }} transition={{ ...spring.snap, delay: 0.35 + n * 0.1 }} key={`w${i}`} cx={(i % g.cols) * CELL + CELL / 2} cy={Math.floor(i / g.cols) * CELL + CELL / 2} r={CELL * 0.26} fill="none" stroke="#fff" strokeWidth="5" />
           ))}
           {/* Column hit areas */}
           {Array.from({ length: g.cols }, (_, c) => (

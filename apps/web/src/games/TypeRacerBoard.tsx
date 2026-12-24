@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { gearOf } from '@/components/Gear';
 import clsx from 'clsx';
 import { motion } from 'framer-motion';
 import type { TypeRacerState } from '@recess/shared';
@@ -110,7 +111,7 @@ export default function TypeRacerBoard({ game: g, snap, me, isPlayer, send }: Bo
                 transition={{ type: 'spring', stiffness: 120, damping: 18 }}
                 aria-label={`${nameOf(g.names, p)} ${Math.round(pct)}%`}
               >
-                <span className="inline-block -scale-x-100" style={{ color: SEAT_STROKE[i % 4] }}>{CARS[i % CARS.length]}</span>
+                <span className="inline-block -scale-x-100" style={{ color: SEAT_STROKE[i % 4] }}>{gearOf(snap, p)?.emblem ?? CARS[i % CARS.length]}</span>
               </motion.span>
             </div>
           );

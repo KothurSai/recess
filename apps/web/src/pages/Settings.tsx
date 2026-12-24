@@ -9,6 +9,7 @@ import { useUi, type Theme } from '@/stores/ui';
 
 interface ServerSettings { theme: Theme; sound: boolean; allowFriendRequests: boolean; showOnline: boolean }
 
+import { NameField } from '@/components/NameField';
 export default function Settings() {
   const { data: me } = useMe();
   const qc = useQueryClient();
@@ -62,7 +63,7 @@ export default function Settings() {
             }
           }}
         >
-          <Field label="Display name">{(id) => <Input id={id} value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={24} required />}</Field>
+          <NameField label="Display name" hint="No two players share a name." value={displayName} onChange={setDisplayName} current={me.displayName} required />
           {!me.isGuest && (
             <Field label="Bio" hint="Up to 160 characters. Shown on your profile.">
               {(id) => <Input id={id} value={bio} onChange={(e) => setBio(e.target.value)} maxLength={160} placeholder="Undefeated hand cricket captain, class of ’09" />}

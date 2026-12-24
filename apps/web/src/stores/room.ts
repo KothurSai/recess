@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ChatMessage, MatchReward, RoomSnapshot } from '@recess/shared';
+import type { ChatMessage, MatchReward, QueueStatus, RoomSnapshot } from '@recess/shared';
 import { emit, newActionId } from '@/lib/socket';
 import { play } from '@/lib/sound';
 import { useUi } from './ui';
@@ -11,7 +11,7 @@ interface RoomState {
   clockOffset: number;
   connected: boolean;
   pending: boolean;
-  queue: { gameId: string; waiting: number; position: number } | null;
+  queue: QueueStatus | null;
   /** Coins/XP from the match that just ended (registered players). */
   reward: MatchReward | null;
   /** Emoji reactions currently floating over the board. */

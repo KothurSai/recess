@@ -60,6 +60,7 @@ export const wouldYouRather: GameModule<WyrState, WyrAction, WyrConfig> = {
     rules: [
       'Each round shows two choices. Pick the one you’d rather do.',
       'Also predict which option most of the group will pick.',
+      'With just two of you, predict what the other person will pick.',
       'Votes are secret until everyone has answered. Correct predictions score a point.',
       'Hosts can write their own questions in the room settings.',
     ],
@@ -158,7 +159,11 @@ function reveal(s: WyrState, now: number): WyrState {
   const a = votes.filter((v) => v.choice === 'a').length;
   const b = votes.length - a;
   r.majority = a === b ? 'tie' : a > b ? 'a' : 'b';
-  for (const [p, v] of Object.entries(r.votes)) if (r.majority !== 'tie' && v.predict === r.majority) s.scores[p] = (s.scores[p] ?? 0) + 1;
+  const pair = Object.entries(r.votes);
+  if (s.players.length - s.left.length === 2 && pair.length === 2) {
+    // With two players there's no majority: predict what the other person will choose.
+    for (const [p, v] of pair) if (v.predict === pair.find(([q]) => q !== p)![1].choice) s.scores[p] = (s.scores[p] ?? 0) + 1;
+  } else for (const [p, v] of Object.entries(r.votes)) if (r.majority !== 'tie' && v.predict === r.majority) s.scores[p] = (s.scores[p] ?? 0) + 1;
   s.phase = 'reveal';
   s.deadline = now + REVEAL_MS;
   return s;

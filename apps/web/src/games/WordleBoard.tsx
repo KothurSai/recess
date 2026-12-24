@@ -75,7 +75,7 @@ export default function WordleBoard({ game: g, snap, me, isPlayer, act, pending 
       )}
 
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_16rem]">
-        <div className="flex flex-col items-center gap-5">
+        <div className="flex min-w-0 flex-col items-center gap-5">
           <motion.div key={shake} animate={shake ? { x: [0, -10, 10, -6, 6, 0] } : {}} transition={{ duration: 0.35 }} className="grid gap-1.5" role="grid" aria-label="Your guesses">
             {rows.map((row, r) => (
               <div key={r} className="grid grid-cols-5 gap-1.5" role="row">
@@ -149,8 +149,8 @@ function Key({ label, mark, onClick, disabled, wide, aria }: { label: string; ma
       disabled={disabled}
       aria-label={aria ?? label}
       className={clsx(
-        'h-12 rounded-lg border-2 font-display text-sm font-bold uppercase transition active:scale-95 disabled:opacity-50 sm:h-14 sm:text-base',
-        wide ? 'px-3 sm:px-4' : 'w-8 sm:w-10',
+        'h-12 min-w-0 rounded-lg border-2 font-display text-sm font-bold uppercase transition active:scale-95 disabled:opacity-50 sm:h-14 sm:text-base',
+        wide ? 'max-w-20 flex-[1.7] max-sm:text-xs' : 'max-w-10 flex-1',
         mark ? MARK_BG[mark] : 'border-rule bg-paper-3 hover:border-ink/40',
       )}
     >
