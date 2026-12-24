@@ -47,6 +47,7 @@ This document describes the whole RECESS app: what it is, how every screen looks
 - [24. Final acceptance checklist](#24-final-acceptance-checklist)
 - [25. Safety, moderation, replays and social additions (24 Dec 2026)](#25-safety-moderation-replays-and-social-additions-24-dec-2026)
 - [26. The deck: look, album, Trump Cards and ID card (0.3.0)](#26-the-deck-look-album-trump-cards-and-id-card-030)
+- [27. Rewards, shop and room additions (0.4.0)](#27-rewards-shop-and-room-additions-040)
 
 **[Part VI: appendices (source text)](#part-vi-appendices-source-text)**
 
@@ -61,7 +62,7 @@ This document describes the whole RECESS app: what it is, how every screen looks
 - [Appendix I. Bot characters](#appendix-i-bot-characters)
 - [Appendix J. Pictures bots can draw](#appendix-j-pictures-bots-can-draw)
 - [Appendix K. Line drawings and board geometry](#appendix-k-line-drawings-and-board-geometry)
-- [Appendix L. The deck, card illustrations and Trump Cards](#appendix-l-the-deck-card-illustrations-and-trump-cards)
+- [Appendix L. The deck, characters, chakris, celebrations and sound](#appendix-l-the-deck-characters-chakris-celebrations-and-sound)
 - [Appendix M. Environment variables and packages](#appendix-m-environment-variables-and-packages)
 
 ## 0. How to use this document
@@ -653,7 +654,7 @@ Migrations run by themselves on start and can be repeated safely. The third migr
 1. If a public lobby for the game exists whose host is online, join it.
 2. Otherwise take people already waiting for this game (enough to reach the minimum number of players), skipping anyone blocked in either direction and anyone who has started something else meanwhile.
 3. If enough people are found, a room is made and the game starts at once with default settings.
-4. Otherwise wait. A player waits for one game at a time. After `BOT_OFFER_SECONDS` (12) the server sends `offerBot: true` and **keeps the player in the queue**.
+4. Otherwise wait. A player waits for one game at a time. After `BOT_OFFER_SECONDS` (7, plus up to a second) the server sends `offerBot: true` and **keeps the player in the queue**.
 
 `bot:play` first repeats steps 1–3, so a real person always wins over a bot. Only then does it make a private table with bots and start.
 
@@ -1340,7 +1341,7 @@ Every point brings back one of the scoring team's players who are out, longest o
 **Browser tests** (Playwright, 1280 px and 390 px): sign-up to first finished game, two browsers in one room, bot flow, shop, every board mounts without console errors and without sideways scrolling.
 **Whole games:** a script plays all 32 games to the end in real Chrome, one person against bots.
 
-Totals in the current project: 338 unit and server tests, 82 browser tests, 32 full games.
+Totals in the current project: 360 unit and server tests, 89 browser tests, 32 full games.
 
 **A game is done when** its rules, idle handling and leaving are tested; its view hides secrets; its bot can finish a game; its board works with touch and keyboard at 390 px; its sounds and motion follow section 3; its lobby settings, three gear items, line drawing, rules text and challenge or achievement hooks exist.
 
@@ -1476,6 +1477,42 @@ Type: Shrikhand for game names and big moments only; Bricolage Grotesque, set na
 ### 26.4 ID card
 
 Home shows the player's name, avatar, level (as “Class”), XP, games, wins, streak and cards. **Share my ID card** draws a 1080×1080 picture in the browser and opens the share sheet on phones or saves the file elsewhere. Nothing is uploaded.
+
+## 27. Rewards, shop and room additions (0.4.0)
+
+This chapter adds to the earlier ones and replaces them where they differ. The reasoning is in `docs/ENGAGEMENT.md`.
+
+### 27.1 Characters and stickers
+
+`data/avatars.ts` lists 20 free avatars; `components/art/avatars.tsx` draws them and the 12 shop ones on a 100×100 stage: an object with a face, a 4-unit ink outline and a flat coloured disc behind. The 16 old ids map to a new character, so stored accounts keep working. `avatar-champ-<game>` is a gold medallion with the game's picture, granted at Champion. Every other small picture is a die-cut sticker (`public/stickers`, named by code point, made by `scripts/stickers.py`), so nothing depends on the device's emoji.
+
+### 27.2 Chakris
+
+Id `chakri-<game>-<1…4>`, stored in `inventory`. Finishes and odds: Classic 62, Midnight 25, Prism 10, Golden 3. A counted game adds 1 crunch, a win 2, the first win of the day 2 more; 4 crunches make a packet. New wallets start with 1 packet and 2 crunches. `POST /api/packets/open` draws on the server: finish first, then a game (games you've played count three times), never one you own; if a finish is complete the nearest other is used. A full set of four pays 100 coins; with all 128 found a packet pays 40. Packets also come on days 3 and 7 of attendance.
+
+### 27.3 Streaks and goals
+
+`streakToday()` decides the attendance streak: one missed day is covered by a sick note if none was used in the last 7 days (`wallets.sick_day`). Friend streaks are worked out from match history: days in a row (UTC) with a finished game together, up to today or yesterday. “Almost there” (`components/AlmostThere.tsx`) ranks packet, saved-for item, mastery, chakri sets, level and homework by how complete they are and shows three.
+
+### 27.4 Shop
+
+New slots, all cosmetic: `table` (a full colour theme for the game area, own screen only), `effect` (plays on each accepted move, whole room), `plate` (behind the name), `sound` (own device). `dealsFor(day)` picks one gear item and three from different shelves at 25% off, rounded to 5 coins; the server charges `priceToday()`. The fitting room shows what's tried on over what's worn, on a small working board.
+
+### 27.5 Celebrations and sound
+
+`celebrate/cheers.ts` gives each game three scenes: a choreography (one of 14 in `stage.ts`), props, lettering and an announcer line. The scene is chosen from room code and result, so everyone sees the same one. It lasts 4 s and a tap skips it; the winner's shop finisher follows. Reduced motion skips it. A bot's win stays quiet. Announcer lines are files in `public/voice` (`win/<game>-<n>`, `housie/<1…90>`, `ui/…`), recorded with the Kokoro speech model. `lib/sound.ts` synthesises everything else from modelled bars, bells, drums and noise.
+
+### 27.6 Bots
+
+`think()` spreads delays log-normally (about 10% snap decisions, 12% long hesitations). The driver adds a personal tempo of 1 to 1.35 that drifts, never beyond 70% of the time left. Ludo and Snake and Ladder wait 130 ms per step for the last token. A bot answers a reaction 45% of the time. A bot is offered after `BOT_OFFER_SECONDS` (7) plus up to a second.
+
+### 27.7 Truth or Dare
+
+After the choice, a person who has asked least gets 45 s to write the question (5 to 140 characters, word filter) or use the pack; leaving or running out of time uses the pack. Bots never ask. The host can turn it off (`friendsAsk`).
+
+### 27.8 Rooms, pop-ups and bug reports
+
+`room:call {url|null}`: private rooms only, https links to known call services. A refused start while in a game carries `busy: {code, gameId}`, which the app turns into a pop-up with **Back to my game** and **Leave it and start this**. `AwayReminder` asks after 30 s away from a running game, then every 2 minutes. `POST /api/bugs` (6 an hour) stores a message with page, game, browser and screen size; staff read them at `/mod?tab=bugs`.
 
 # Part VI: appendices (source text)
 
@@ -1727,7 +1764,22 @@ export interface RoomSnapshot {
   outcome: GameOutcome | null;
   rematchVotes: string[];
   matchId: string | null;
+  /** Video call for this room (Meet, Zoom…), pasted in by a player. Private rooms only. */
+  call?: { url: string; by: string } | null;
 }
+
+const CALL_HOSTS = ['meet.google.com', 'zoom.us', 'teams.microsoft.com', 'teams.live.com', 'whereby.com', 'meet.jit.si'];
+/** A video call link we're willing to show to a room, tidied up; null for anything else. */
+export function callUrl(raw: string): string | null {
+  // Host, then a path of plain URL characters. No user:password@, ports, spaces or quotes.
+  const m = /^(?:https:\/\/)?([a-z0-9.-]+)(\/[\w\-./?=&%~+,#:]+)$/i.exec(raw.trim());
+  if (!m) return null;
+  const host = m[1]!.toLowerCase();
+  if (!CALL_HOSTS.some((h) => host === h || (h === 'zoom.us' && host.endsWith('.zoom.us')))) return null;
+  return m[2] === '/new' ? null : `https://${host}${m[2]}`;
+}
+/** Games that are better when you can see or hear each other. */
+export const CALL_GAMES: ReadonlySet<string> = new Set(['truth-or-dare', 'dumb-charades', 'antakshari', 'would-you-rather', 'twenty-questions', 'chinese-whispers', 'tambola']);
 
 /** One finished match, move by move, as someone watching would have seen it. */
 export interface Replay {
@@ -1769,12 +1821,13 @@ export const clientEvents = {
   'bot:play': z.object({ gameId: z.string().max(40) }),
   'room:add-bot': z.object({}).optional(),
   'room:sync': z.object({}).optional(),
+  'room:call': z.object({ url: z.string().trim().max(300).nullable() }),
 } as const;
 
 export type ClientEvent = keyof typeof clientEvents;
 export type ClientPayload<E extends ClientEvent> = z.input<(typeof clientEvents)[E]>;
 
-export type Ack<T = unknown> = { ok: true; data?: T } | { ok: false; error: string };
+export type Ack<T = unknown> = { ok: true; data?: T } | { ok: false; error: string; /** You're still in a game: which one. */ busy?: { code: string; gameId: string } };
 
 export interface QueueStatus {
   gameId: string;
@@ -2130,8 +2183,18 @@ export interface BotBrain {
 /** Bell-ish noise, roughly -1..1. */
 export const noise = (rng: Rng) => rng.next() + rng.next() + rng.next() - 1.5;
 export const chance = (rng: Rng, p: number) => rng.next() < p;
-/** A thinking pause around `base` ms. */
-export const think = (rng: Rng, base = 1100) => Math.round(base * (0.65 + rng.next() * 0.9));
+/**
+ * A thinking pause around `base` ms, spread the way people's are: mostly near the middle, now and
+ * then a snap decision, now and then a long hesitation. Quick reflexes (under 700 ms) only vary a little.
+ */
+export function think(rng: Rng, base = 1100): number {
+  if (base < 700) return Math.round(base * (0.7 + rng.next() * 0.8));
+  const mood = rng.next();
+  if (mood < 0.1) return Math.round(Math.max(550, base * (0.4 + rng.next() * 0.25)));
+  const wander = Math.exp(noise(rng) * 0.42);
+  const ponder = mood > 0.88 ? 900 + rng.next() * Math.min(3200, base * 1.6) : 0;
+  return Math.round(base * 1.15 * wander + ponder);
+}
 
 /** Pick the best-scoring option after blurring the scores; weaker bots blur more. */
 export function pickBest<T>(rng: Rng, options: readonly { a: T; s: number }[], skill: number, spread: number): T {
@@ -2185,7 +2248,22 @@ export function consult(seat: BotSeat, brain: BotBrain, view: unknown, now: numb
   const p = brain.plan(c);
   seat.action = p?.action ?? null;
   seat.say = p?.say ?? null;
-  seat.due = p ? now + Math.max(50, Math.min(p.delay, 180_000)) : null;
+  seat.due = p ? now + Math.max(50, Math.min((p.action as { type?: string } | null)?.type === 'word' ? p.delay : paced(seat, p.delay, view, now, rng), 180_000)) : null;
+}
+
+/**
+ * Each bot has its own tempo, drifting a little through the game, so two bots never tick along
+ * together. It only ever adds time (some delays wait for an
+ * animation), never so much that it runs into the turn clock. Typing speed is left alone.
+ */
+function paced(seat: BotSeat, delay: number, view: unknown, now: number, rng: Rng): number {
+  if (delay < 700 || delay > 9000) return delay;
+  const was = typeof seat.mem._tempo === 'number' ? seat.mem._tempo : 1 + rng.next() * 0.3;
+  const tempo = Math.min(1.35, Math.max(1, was + (rng.next() - 0.5) * 0.12));
+  seat.mem._tempo = tempo;
+  const clock = (view as { deadline?: number | null } | null)?.deadline;
+  const most = typeof clock === 'number' ? Math.max(400, (clock - now) * 0.7) : Infinity;
+  return Math.min(Math.max(700, delay * tempo), most);
 }
 
 /** Run a due plan. `apply` returns false when the game refused the move. */
@@ -2551,6 +2629,72 @@ h2.font-display { font-stretch: 88%; letter-spacing: -0.022em; text-wrap: balanc
 
 .hero-nav button { color: #fff6e0; }
 .hero-nav button:hover { background: rgb(255 255 255 / 0.15); color: #fff; }
+
+/* ── Tables from the shop: the whole game area changes, colours included ─── */
+.tt { transition: background-color 300ms; background: var(--paper); }
+.tt-blackboard { --paper: #23423a; --paper-2: #2b4f46; --paper-3: #325a50; --rule: #46705f; --ink: #f3f6ee; --ink-2: #cbd8cf; --ink-3: #a9c0b4; --hi: #ffe07a; --hi-ink: #1f3a33; --good: #9be8ba; --bad: #ffa8b0; --edge: #0d1f19; color: var(--ink); border-color: #8f5a3a !important; box-shadow: 0 0 0 7px #c98a5c, 0 0 0 9px #5a3a22, 0 12px 0 1px #5a3a22 !important; background-image: radial-gradient(ellipse at 20% 30%, #ffffff0d, transparent 55%), radial-gradient(ellipse at 80% 75%, #ffffff12, transparent 50%); }
+.tt-carrom { --paper: #f0d3a4; --paper-2: #f9e6c6; --paper-3: #ecc88f; --rule: #d3a767; --ink: #3a2110; --ink-2: #5f3d22; --ink-3: #7a5531; --hi: #d63b34; --hi-ink: #fff6e0; --good: #1c6b45; --bad: #a3262c; --edge: #4a2a14; color: var(--ink); border-color: #4a2a14 !important; box-shadow: inset 0 0 0 9px #7a4a26, inset 0 0 0 11px #4a2a14, 0 6px 0 #4a2a14 !important; background-image: repeating-linear-gradient(92deg, #b9792e14 0 3px, transparent 3px 11px), repeating-linear-gradient(88deg, #7a4a2610 0 2px, transparent 2px 23px); }
+.tt-sky { --paper: #9bd8ff; --paper-2: #ffffff; --paper-3: #d6f0ff; --rule: #a9d8f2; --ink: #12315c; --ink-2: #2d517f; --ink-3: #41658f; --hi: #ffd23f; --hi-ink: #12315c; --good: #14684a; --bad: #b52b2f; --edge: #12315c; color: var(--ink); background-image: radial-gradient(ellipse 90px 34px at 12% 16%, #fff 98%, transparent), radial-gradient(ellipse 60px 28px at 18% 13%, #fff 98%, transparent), radial-gradient(ellipse 110px 36px at 84% 30%, #ffffffd9 98%, transparent), radial-gradient(ellipse 70px 30px at 78% 27%, #ffffffd9 98%, transparent), radial-gradient(ellipse 100px 34px at 30% 86%, #ffffffb8 98%, transparent), linear-gradient(#7cc8fa, #cdeeff); }
+.tt-blueprint { --paper: #1f4fc4; --paper-2: #2a5cd6; --paper-3: #356ae4; --rule: #6f98f5; --ink: #ffffff; --ink-2: #d9e5ff; --ink-3: #c0d2ff; --hi: #ffe06a; --hi-ink: #12275e; --good: #b8ffd9; --bad: #ffc2c2; --edge: #0d2566; color: var(--ink); background-image: linear-gradient(#ffffff2b 1.5px, transparent 1.5px), linear-gradient(90deg, #ffffff2b 1.5px, transparent 1.5px), linear-gradient(#ffffff14 1px, transparent 1px), linear-gradient(90deg, #ffffff14 1px, transparent 1px); background-size: 80px 80px, 80px 80px, 16px 16px, 16px 16px; }
+.tt-rangoli { --paper: #fff1f6; --paper-2: #ffffff; --paper-3: #ffe2ee; --rule: #f7bfd6; --ink: #521036; --ink-2: #7c2b58; --ink-3: #93456f; --hi: #ffb52e; --hi-ink: #521036; --good: #136a48; --bad: #b3202b; --edge: #7a1450; color: var(--ink); border: 0 !important; box-shadow: 0 6px 0 #7a1450 !important; }
+.tt-rangoli::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; padding: 13px; background: repeating-conic-gradient(#d6336c 0 6deg, #ffb52e 6deg 12deg, #1f9a6a 12deg 18deg, #7450dd 18deg 24deg, #f07b34 24deg 30deg); }
+.tt-rangoli { isolation: isolate; background: radial-gradient(circle at 0 0, #d6336c 0 28px, #ffb52e 28px 42px, #1f9a6a 42px 52px, transparent 53px), radial-gradient(circle at 100% 0, #d6336c 0 28px, #ffb52e 28px 42px, #1f9a6a 42px 52px, transparent 53px), radial-gradient(circle at 0 100%, #7450dd 0 28px, #f07b34 28px 42px, #d6336c 42px 52px, transparent 53px), radial-gradient(circle at 100% 100%, #7450dd 0 28px, #f07b34 28px 42px, #d6336c 42px 52px, transparent 53px), radial-gradient(#f7bfd6 2px, transparent 2.5px) 0 0 / 22px 22px, var(--paper); }
+.tt-comic { --paper: #ffe14d; --paper-2: #ffffff; --paper-3: #fff3b0; --rule: #17204a; --ink: #14142b; --ink-2: #33334f; --ink-3: #4a4a63; --hi: #ff4d5e; --hi-ink: #ffffff; --good: #116144; --bad: #b51f2b; --edge: #14142b; color: var(--ink); border-width: 5px !important; box-shadow: 9px 9px 0 #14142b !important; background-image: radial-gradient(#ff9d2e 3.2px, transparent 3.7px); background-size: 15px 15px; }
+.tt-stadium { --paper: #0f2a22; --paper-2: #17392e; --paper-3: #1e4638; --rule: #35614f; --ink: #f4fff8; --ink-2: #c5ddd0; --ink-3: #9dbfae; --hi: #fff27a; --hi-ink: #0f2a22; --good: #8ff0b6; --bad: #ffa3aa; --edge: #04120d; color: var(--ink); background: radial-gradient(ellipse 60% 70% at 0% 0%, #fdfce08c, transparent 60%), radial-gradient(ellipse 60% 70% at 100% 0%, #fdfce08c, transparent 60%), repeating-linear-gradient(90deg, #14513a 0 64px, #0f4430 64px 128px); box-shadow: 0 0 46px -6px #fffbc466, 0 6px 0 var(--edge) !important; }
+.tt-arcade { --paper: #160d33; --paper-2: #21154a; --paper-3: #2c1d5f; --rule: #58409f; --ink: #f8f2ff; --ink-2: #d2c4f5; --ink-3: #b2a0e2; --hi: #ff4fa3; --hi-ink: #1b0a2b; --good: #5bffb8; --bad: #ff8fa0; --edge: #41e8ff; color: var(--ink); border-color: #41e8ff !important; box-shadow: 0 0 0 3px #160d33, 0 0 0 6px #ff4fa3, 0 0 34px #ff4fa388, inset 0 0 60px #41e8ff22 !important; background-image: linear-gradient(transparent 50%, #0000003d 50%), linear-gradient(#ff4fa31f 1px, transparent 1px), linear-gradient(90deg, #41e8ff1f 1px, transparent 1px); background-size: 100% 4px, 34px 34px, 34px 34px; }
+/* The play area sits on a clean mat so pieces stay easy to read on any table. */
+.tt .tt-mat { background: color-mix(in srgb, var(--paper-2) 90%, transparent); border-radius: 18px; padding: 12px; }
+@media (min-width: 640px) { .tt .tt-mat { padding: 18px; } }
+
+/* ── Name plates ───────────────────────────────────────────────────────── */
+.plate { position: relative; overflow: hidden; border-color: var(--edge) !important; }
+.plate-notebook { background: linear-gradient(90deg, transparent 22px, #e2473f88 22px 24px, transparent 24px), repeating-linear-gradient(#fff 0 9px, #bcd0ee 9px 10px) !important; color: #17204a !important; }
+.plate-pitch { background: linear-gradient(90deg, transparent 88%, #fff 88% 90%, transparent 90%), repeating-linear-gradient(90deg, #1c7a4a 0 20px, #259a5e 20px 40px) !important; color: #fff !important; }
+.plate-truck { background: repeating-linear-gradient(90deg, #ffd23f 0 8px, #1f9a6a 8px 16px, #e2473f 16px 24px, #2f63e6 24px 32px) 0 0 / 100% 4px no-repeat, repeating-linear-gradient(90deg, #ffd23f 0 8px, #1f9a6a 8px 16px, #e2473f 16px 24px, #2f63e6 24px 32px) 0 100% / 100% 4px no-repeat, #b3202b !important; color: #ffe98a !important; }
+.plate-film { background: repeating-linear-gradient(90deg, #14142b 0 6px, #fff6e0 6px 12px) 0 0 / 100% 5px no-repeat, repeating-linear-gradient(90deg, #14142b 0 6px, #fff6e0 6px 12px) 0 100% / 100% 5px no-repeat, linear-gradient(100deg, #d6336c, #7450dd) !important; color: #fff !important; }
+.plate-gold { background: linear-gradient(100deg, #b9821a, #ffe48f 30%, #d9a22e 55%, #fff4c2 72%, #b9821a) !important; color: #40290a !important; }
+.plate-gold::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 40%, #ffffffcc 50%, transparent 60%); transform: translateX(-120%); animation: sheen 3.6s ease-in-out infinite; }
+.plate .text-ink-3, .plate .text-ink-2 { color: inherit; opacity: 0.85; }
+@keyframes sheen { 55%, 100% { transform: translateX(120%); } }
+
+/* ── Move effects ──────────────────────────────────────────────────────── */
+.fx { position: fixed; z-index: 45; pointer-events: none; }
+.fx i { position: absolute; left: 0; top: 0; animation: fx-fly var(--t, 700ms) cubic-bezier(0.15, 0.8, 0.4, 1) both; }
+@keyframes fx-fly { 0% { transform: translate(-50%, -50%) scale(0.2) rotate(0); opacity: 1; } 70% { opacity: 1; } 100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(var(--k, 1)) rotate(var(--r, 90deg)); opacity: 0; } }
+.fx b { position: absolute; left: 0; top: 0; animation: fx-pow 800ms cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+@keyframes fx-pow { 0% { transform: translate(-50%, -50%) scale(0) rotate(-30deg); } 30%, 75% { transform: translate(-50%, -60%) scale(1) rotate(-7deg); opacity: 1; } 100% { transform: translate(-50%, -80%) scale(1.15) rotate(-4deg); opacity: 0; } }
+.fx-shake { animation: fx-shake 380ms linear; }
+@keyframes fx-shake { 0%, 100% { transform: none; } 15% { transform: translate(-7px, 4px) rotate(-0.4deg); } 35% { transform: translate(7px, -4px) rotate(0.4deg); } 55% { transform: translate(-5px, -3px); } 75% { transform: translate(4px, 2px); } }
+
+/* ── Characters that move ──────────────────────────────────────────────── */
+.av-flame { transform-box: fill-box; transform-origin: 50% 0; animation: av-flame 420ms ease-in-out infinite alternate; }
+@keyframes av-flame { to { transform: scaleY(1.14) scaleX(0.94); } }
+.av-tongue { transform-box: fill-box; transform-origin: 50% 0; animation: av-tongue 2.4s ease-in-out infinite; }
+@keyframes av-tongue { 0%, 70%, 100% { transform: scaleY(0.4); } 78%, 90% { transform: scaleY(1.15); } 84% { transform: scaleY(0.8); } }
+.av-disco { animation: av-disco 1.1s steps(2) infinite; }
+@keyframes av-disco { 50% { opacity: 0.35; } }
+.blink { transform-box: fill-box; transform-origin: 50% 50%; animation: blink 5.2s infinite; }
+@keyframes blink { 0%, 94%, 100% { transform: none; } 97% { transform: scaleY(0.08); } }
+
+/* ── Chakris, packets and big moments ──────────────────────────────────── */
+.chakri { transform-style: preserve-3d; }
+.chakri:hover .chakri-disc, .chakri:focus-visible .chakri-disc { animation: chakri-spin 900ms cubic-bezier(0.2, 0.8, 0.3, 1); }
+@keyframes chakri-spin { to { transform: rotate(1turn); } }
+.chakri-prism { mix-blend-mode: color-dodge; animation: prism 5s linear infinite; }
+@keyframes prism { to { filter: hue-rotate(1turn); } }
+.sheen { animation: sheen-pan 3.4s ease-in-out infinite; }
+@keyframes sheen-pan { 0%, 35% { transform: translateX(-90px); } 75%, 100% { transform: translateX(120px); } }
+.turn-rays { animation: chakri-spin 22s linear infinite; }
+.packet-shake { animation: fx-shake 300ms linear; }
+.bob { animation: bob 2.6s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(-6px) rotate(2deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .av-flame, .av-tongue, .av-disco, .blink, .chakri-prism, .sheen, .turn-rays, .packet-shake, .bob, .fx-shake, .plate-gold::after { animation: none; }
+  .fx { display: none; }
+}
+.sl-tongue { animation: sl-tongue 3.1s ease-in-out infinite; }
+@keyframes sl-tongue { 0%, 62%, 100% { transform: scaleX(0.35); } 70%, 82% { transform: scaleX(1.1); } 76% { transform: scaleX(0.7); } }
+@media (prefers-reduced-motion: reduce) { .sl-tongue { animation: none; } }
 ````
 
 ## Appendix C. Database schema
@@ -2975,20 +3119,67 @@ CREATE INDEX "reports_reporter_idx" ON "reports" USING btree ("reporter_id");-->
 CREATE INDEX "stakes_user_idx" ON "stakes" USING btree ("user_id");
 ````
 
+**0005_chakris_bug_reports.sql**
+
+````sql
+CREATE TABLE "bug_reports" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"user_id" uuid,
+	"message" text NOT NULL,
+	"context" jsonb DEFAULT '{}'::jsonb NOT NULL,
+	"status" text DEFAULT 'open' NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+ALTER TABLE "wallets" ADD COLUMN "crunches" integer DEFAULT 2 NOT NULL;--> statement-breakpoint
+ALTER TABLE "wallets" ADD COLUMN "packets" integer DEFAULT 1 NOT NULL;--> statement-breakpoint
+ALTER TABLE "wallets" ADD COLUMN "sick_day" text;--> statement-breakpoint
+ALTER TABLE "bug_reports" ADD CONSTRAINT "bug_reports_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "bug_reports_status_idx" ON "bug_reports" USING btree ("status","created_at");--> statement-breakpoint
+CREATE INDEX "bug_reports_user_idx" ON "bug_reports" USING btree ("user_id");
+````
+
 ## Appendix D. Shop, achievements and challenges
 
 **General shop items** (gear is in Appendix H)
 
 | id | slot | name | price | rarity | look |
 |---|---|---|---|---|---|
-| `avatar-dragon` | avatar | Dragon | 300 | epic | `🐲` |
-| `avatar-astronaut` | avatar | Astronaut | 250 | rare | `🧑‍🚀` |
-| `avatar-ninja` | avatar | Ninja | 250 | rare | `🥷` |
-| `avatar-wizard` | avatar | Wizard | 250 | rare | `🧙` |
-| `avatar-dino` | avatar | Dino | 150 | common | `🦖` |
-| `avatar-peacock` | avatar | Peacock | 150 | common | `🦚` |
-| `avatar-elephant` | avatar | Elephant | 150 | common | `🐘` |
-| `avatar-phoenix` | avatar | Firebird | 600 | legendary | `🐦‍🔥` |
+| `avatar-dino` | avatar | Dino Eraser | 150 | common | `dino` |
+| `avatar-peacock` | avatar | Peacock Bookmark | 150 | common | `peacock` |
+| `avatar-elephant` | avatar | Haathi | 150 | common | `elephant` |
+| `avatar-ninja` | avatar | Back-bench Ninja | 250 | rare | `ninja` |
+| `avatar-wizard` | avatar | Spell Bee Wizard | 250 | rare | `wizard` |
+| `avatar-astronaut` | avatar | Cosmonaut Pawn | 250 | rare | `astronaut` |
+| `avatar-dragon` | avatar | Dragon Kite | 300 | epic | `dragon` |
+| `avatar-tiger` | avatar | Kabaddi Tiger | 350 | epic | `tiger` |
+| `avatar-rocket` | avatar | Diwali Rocket | 450 | epic | `rocket` |
+| `avatar-cobra` | avatar | Cobra on 98 | 650 | legendary | `cobra` |
+| `avatar-phoenix` | avatar | Firebird | 600 | legendary | `phoenix` |
+| `avatar-disco` | avatar | Annual Day Disco | 800 | legendary | `disco` |
+| `table-blackboard` | table | Blackboard | 180 | common | `blackboard` |
+| `table-carrom` | table | Carrom Wood | 260 | rare | `carrom` |
+| `table-sky` | table | Kite Sky | 260 | rare | `sky` |
+| `table-blueprint` | table | Geometry Box | 320 | rare | `blueprint` |
+| `table-rangoli` | table | Rangoli | 480 | epic | `rangoli` |
+| `table-comic` | table | Comic Book | 480 | epic | `comic` |
+| `table-stadium` | table | Night Match | 750 | legendary | `stadium` |
+| `table-arcade` | table | Video Game Parlour | 900 | legendary | `arcade` |
+| `effect-chalk` | effect | Chalk puff | 90 | common | `chalk` |
+| `effect-ink` | effect | Ink splat | 120 | common | `ink` |
+| `effect-marigold` | effect | Marigolds | 220 | rare | `marigold` |
+| `effect-sparkler` | effect | Sparkler | 280 | rare | `sparkler` |
+| `effect-pow` | effect | POW! | 420 | epic | `pow` |
+| `effect-thunder` | effect | Thunder | 700 | legendary | `thunder` |
+| `plate-notebook` | plate | Notebook label | 80 | common | `notebook` |
+| `plate-pitch` | plate | Cricket pitch | 180 | rare | `pitch` |
+| `plate-truck` | plate | Truck art | 320 | epic | `truck` |
+| `plate-film` | plate | Film poster | 380 | epic | `film` |
+| `plate-gold` | plate | Trophy plate | 850 | legendary | `gold` |
+| `sound-wood` | sound | Carrom club | 120 | common | `wood` |
+| `sound-tabla` | sound | Tabla | 260 | rare | `tabla` |
+| `sound-arcade` | sound | Eight-bit | 260 | rare | `arcade` |
+| `sound-musicbox` | sound | Music box | 400 | epic | `musicbox` |
 | `frame-gold` | frame | Gold star | 200 | rare | `gold` |
 | `frame-chalk` | frame | Chalk | 80 | common | `chalk` |
 | `frame-rainbow` | frame | Rainbow | 350 | epic | `rainbow` |
@@ -3009,10 +3200,42 @@ CREATE INDEX "stakes_user_idx" ON "stakes" USING btree ("user_id");
 | `cards-stars` | cardBack | Starry night | 200 | rare | `stars` |
 | `cards-rangoli` | cardBack | Rangoli | 300 | epic | `rangoli` |
 | `celebrate-confetti` | celebration | Confetti | 120 | common | `confetti` |
-| `celebrate-fireworks` | celebration | Fireworks | 350 | epic | `fireworks` |
-| `celebrate-emoji` | celebration | Emoji rain | 200 | rare | `emoji` |
 | `celebrate-chalk` | celebration | Chalk dust | 150 | common | `chalk` |
+| `celebrate-emoji` | celebration | Sweet rain | 200 | rare | `emoji` |
+| `celebrate-fireworks` | celebration | Fireworks | 350 | epic | `fireworks` |
 | `celebrate-crown` | celebration | Crowned | 700 | legendary | `crown` |
+| `avatar-champ-hand-cricket` | avatar | Champion | 0 | legendary | `champ-hand-cricket` |
+| `avatar-champ-name-place-animal-thing` | avatar | Champion | 0 | legendary | `champ-name-place-animal-thing` |
+| `avatar-champ-tic-tac-toe` | avatar | Champion | 0 | legendary | `champ-tic-tac-toe` |
+| `avatar-champ-dots-and-boxes` | avatar | Champion | 0 | legendary | `champ-dots-and-boxes` |
+| `avatar-champ-sos` | avatar | Champion | 0 | legendary | `champ-sos` |
+| `avatar-champ-rock-paper-scissors` | avatar | Champion | 0 | legendary | `champ-rock-paper-scissors` |
+| `avatar-champ-dumb-charades` | avatar | Champion | 0 | legendary | `champ-dumb-charades` |
+| `avatar-champ-word-chain` | avatar | Champion | 0 | legendary | `champ-word-chain` |
+| `avatar-champ-snake-and-ladder` | avatar | Champion | 0 | legendary | `champ-snake-and-ladder` |
+| `avatar-champ-memory-cards` | avatar | Champion | 0 | legendary | `champ-memory-cards` |
+| `avatar-champ-hangman` | avatar | Champion | 0 | legendary | `champ-hangman` |
+| `avatar-champ-would-you-rather` | avatar | Champion | 0 | legendary | `champ-would-you-rather` |
+| `avatar-champ-twenty-questions` | avatar | Champion | 0 | legendary | `champ-twenty-questions` |
+| `avatar-champ-tambola` | avatar | Champion | 0 | legendary | `champ-tambola` |
+| `avatar-champ-ludo` | avatar | Champion | 0 | legendary | `champ-ludo` |
+| `avatar-champ-paper-football` | avatar | Champion | 0 | legendary | `champ-paper-football` |
+| `avatar-champ-chinese-whispers` | avatar | Champion | 0 | legendary | `champ-chinese-whispers` |
+| `avatar-champ-truth-or-dare` | avatar | Champion | 0 | legendary | `champ-truth-or-dare` |
+| `avatar-champ-antakshari` | avatar | Champion | 0 | legendary | `champ-antakshari` |
+| `avatar-champ-guess-the-drawing` | avatar | Champion | 0 | legendary | `champ-guess-the-drawing` |
+| `avatar-champ-carrom` | avatar | Champion | 0 | legendary | `champ-carrom` |
+| `avatar-champ-goli` | avatar | Champion | 0 | legendary | `champ-goli` |
+| `avatar-champ-stapoo` | avatar | Champion | 0 | legendary | `champ-stapoo` |
+| `avatar-champ-kabaddi` | avatar | Champion | 0 | legendary | `champ-kabaddi` |
+| `avatar-champ-kho-kho` | avatar | Champion | 0 | legendary | `champ-kho-kho` |
+| `avatar-champ-lagori` | avatar | Champion | 0 | legendary | `champ-lagori` |
+| `avatar-champ-connect-four` | avatar | Champion | 0 | legendary | `champ-connect-four` |
+| `avatar-champ-type-racer` | avatar | Champion | 0 | legendary | `champ-type-racer` |
+| `avatar-champ-typing-test` | avatar | Champion | 0 | legendary | `champ-typing-test` |
+| `avatar-champ-wordle-race` | avatar | Champion | 0 | legendary | `champ-wordle-race` |
+| `avatar-champ-sequence-memory` | avatar | Champion | 0 | legendary | `champ-sequence-memory` |
+| `avatar-champ-trump-cards` | avatar | Champion | 0 | legendary | `champ-trump-cards` |
 
 **Achievements**
 
@@ -3039,6 +3262,10 @@ CREATE INDEX "stakes_user_idx" ON "stakes" USING btree ("user_id");
 | `collector` | 🛍️ | Collector | Own 5 items from the shop. | 100 | 100 |
 | `bot-buster` | 🔧 | Bot Buster | Beat a bot at 5 different games. | 100 | 100 |
 | `team-captain` | 🎖️ | Team Captain | Reach Captain mastery in any game. | 150 | 150 |
+| `chakri-hunter` | 💿 | Chakri Hunter | Find 10 different chakris. | 100 | 100 |
+| `full-set` | 🧿 | Full Set | Find all four chakris of one game. | 200 | 150 |
+| `perfect-attendance` | 📅 | Perfect Attendance | Collect the daily reward 7 days in a row. | 150 | 100 |
+| `whole-school` | 🏫 | The Whole School | Finish a game of everything: all 32. | 400 | 400 |
 | `centurion` | 💯 | Centurion | Play 100 matches. | 300 | 300 |
 
 **Daily challenge pool**
@@ -3104,15 +3331,27 @@ export function featuredGameFor(dateKey: string, gameIds: readonly string[]): st
 **Free avatars**
 
 ````ts
-/** Avatar set (doodle-style emoji on coloured paper chips). */
+/**
+ * Avatars are characters made from the things we played with. The drawings live in the web app
+ * (components/art/avatars.tsx); this is the list everyone agrees on.
+ */
 export const AVATARS = [
-  'fox', 'owl', 'cat', 'dog', 'panda', 'tiger', 'frog', 'monkey', 'penguin', 'koala', 'lion', 'unicorn', 'octopus', 'robot', 'alien', 'ghost',
+  'kite', 'marble', 'top', 'dice', 'chalk', 'duster', 'tiffin', 'bell', 'ball', 'plane',
+  'pencil', 'pawn', 'yoyo', 'queen', 'shuttle', 'stones', 'compass', 'inkpot', 'slinky', 'catapult',
 ] as const;
 export type AvatarId = (typeof AVATARS)[number];
-export const AVATAR_EMOJI: Record<AvatarId, string> = {
-  fox: '🦊', owl: '🦉', cat: '🐱', dog: '🐶', panda: '🐼', tiger: '🐯', frog: '🐸', monkey: '🐵', penguin: '🐧', koala: '🐨', lion: '🦁',
-  unicorn: '🦄', octopus: '🐙', robot: '🤖', alien: '👾', ghost: '👻',
+export const AVATAR_NAMES: Record<AvatarId, string> = {
+  kite: 'Patang', marble: 'Goli', top: 'Lattu', dice: 'Pasa', chalk: 'Chalky', duster: 'Duster', tiffin: 'Tiffin', bell: 'Ghanti', ball: 'Googly', plane: 'Jet',
+  pencil: 'Scribble', pawn: 'Raja', yoyo: 'Yo-yo', queen: 'Rani', shuttle: 'Birdie', stones: 'Saat', compass: 'Compass', inkpot: 'Inky', slinky: 'Slinky', catapult: 'Gulel',
 };
+/** The first avatars were animal emoji. Accounts made then keep working and get a matching character. */
+const LEGACY: Record<string, AvatarId> = {
+  fox: 'kite', owl: 'compass', cat: 'marble', dog: 'duster', panda: 'tiffin', tiger: 'ball', frog: 'top', monkey: 'bell', penguin: 'inkpot', koala: 'stones',
+  lion: 'pawn', unicorn: 'plane', octopus: 'yoyo', robot: 'slinky', alien: 'dice', ghost: 'chalk',
+};
+/** The drawing to use for any stored avatar id. */
+export const avatarKey = (id: string): string => LEGACY[id] ?? id;
+export const isFreeAvatar = (id: string): boolean => (AVATARS as readonly string[]).includes(avatarKey(id));
 ````
 
 ## Appendix E. Prompts and word lists
@@ -3438,7 +3677,7 @@ Generated from the game modules. The rules column of each game page is `rules` i
 | `ludo` | Ludo | 2–4 | board | 20 | medium | red | – | `{"turnSeconds":20}` |
 | `paper-football` | Paper Football | 2 | paper | 6 | medium | green | – | `{"width":8,"height":10,"goalsToWin":1,"turnSeconds":30}` |
 | `chinese-whispers` | Chinese Whispers | 3–12 | party | 8 | easy | purple | – | `{"peekSeconds":6,"writeSeconds":40,"voteSeconds":40}` |
-| `truth-or-dare` | Truth or Dare | 2–12 | party | 15 | easy | red | privateOnly | `{"pack":"mild","turnsEach":2,"skipsEach":2,"customTruths":[],"customDares":[],"performSeconds":90}` |
+| `truth-or-dare` | Truth or Dare | 2–12 | party | 15 | easy | red | privateOnly | `{"pack":"mild","turnsEach":2,"skipsEach":2,"customTruths":[],"customDares":[],"performSeconds":90,"friendsAsk":true}` |
 | `antakshari` | Antakshari | 2–12 | party | 15 | medium | orange | teams | `{"turnsPerTeam":6,"turnSeconds":40}` |
 | `guess-the-drawing` | Skribbl | 2–12 | party | 10 | easy | blue | – | `{"difficulty":"mixed","rounds":2,"drawSeconds":80,"wordChoices":3,"hints":2,"customWords":[],"customOnly":false}` |
 | `carrom` | Carrom | 2–4 | board | 15 | hard | orange | – | `{"turnSeconds":30}` |
@@ -3581,10 +3820,11 @@ Generated from the game modules. The rules column of each game page is `rules` i
 
 *Truth or Dare*
 
-1. The bottle picks a player. They choose Truth or Dare and get a prompt.
-2. Answer the truth or do the dare (on camera or in the same room), then tap Done.
-3. Everyone else gives a thumbs up or down. Completed turns score — dares are worth more.
-4. Don’t want to do it? Skip (you have a few). Only play with people you know: this game is private rooms only.
+1. The bottle picks a player. They choose Truth or Dare.
+2. Another player makes up the question or dare, or uses one from the pack.
+3. Answer the truth or do the dare (on camera or in the same room), then tap Done.
+4. Everyone else gives a thumbs up or down. Completed turns score — dares are worth more.
+5. Don’t want to do it? Skip (you have a few). Only play with people you know: this game is private rooms only.
 
 *Antakshari*
 
@@ -3848,7 +4088,7 @@ export const GEAR_RAW: Record<string, [Row, Row, Row]> = {
   hangman: [['Chalk Art', '🖍️|#ef6461|dots', 100, 'Colourful last chances'], ['Spy Glass', '🔎|#4f7cff|grid', 320, 'Look closer'], ['Code Breaker', '🗝️|#c99a2e|grid', 0, 'No word is safe']],
   'would-you-rather': [['Heads or Tails', '🪙|#e0a21a|dots', 120, 'When you can’t decide'], ['Fork in the Road', '🛤️|#2e9a68|stripes', 300, 'This way or that'], ['Mind Reader', '👁️|#c99a2e|stars', 0, 'You know what they’ll say']],
   'twenty-questions': [['Detective Hat', '🕵️|#7d5a3c|grid', 160, 'Elementary'], ['Big Question', '❔|#8c6cf0|dots', 320, 'Ask away'], ['Oracle', '🦉|#c99a2e|stars', 0, 'Solves it by question six']],
-  tambola: [['Marigold Dauber', '🌼|#e0a21a|dots', 160, 'Mark numbers with marigolds'], ['Lucky Horseshoe', '🧲|#ef6461|stars', 360, 'It can’t hurt'], ['Full House Bell', '🔔|#c99a2e|rays', 0, 'Rings on every number']],
+  tambola: [['Marigold Dauber', '🌼|#e0a21a|dots', 160, 'Mark numbers with marigolds'], ['Lucky Magnet', '🧲|#ef6461|stars', 360, 'It can’t hurt'], ['Full House Bell', '🔔|#c99a2e|rays', 0, 'Rings on every number']],
   ludo: [['Lion Token', '🦁|#f2894a|rays', 200, 'A pride of four'], ['Royal Elephants', '🐘|#8c6cf0|rangoli', 420, 'They always get home'], ['Maharaja', '🤴|#c99a2e|rangoli', 0, 'Ludo’s oldest title']],
   'paper-football': [['Match Ball', '⚽|#2e9a68|grid', 100, 'A real ball for a paper pitch'], ['Fireball', '🔥|#ef6461|rays', 340, 'Leaves scorch marks'], ['Golden Boot', '👟|#c99a2e|grid', 0, 'Top scorer']],
   'chinese-whispers': [['Tin Can Phone', '🥫|#ef6461|stripes', 100, 'With real string'], ['Megaphone', '📣|#4f7cff|rays', 320, 'So much for whispering'], ['Golden Ear', '👂|#c99a2e|waves', 0, 'Heard it right the first time']],
@@ -3863,7 +4103,7 @@ export const GEAR_RAW: Record<string, [Row, Row, Row]> = {
   lagori: [['Stone Stacker', '🧱|#ef6461|bricks', 160, 'Built different'], ['Dodge Master', '🥷|#5b6477|stripes', 400, 'The ball never lands'], ['Seventh Stone', '🗿|#c99a2e|bricks', 0, 'You always place the last one']],
   'connect-four': [['Smiley Discs', '😄|#4f7cff|dots', 100, 'Four happy faces'], ['Pizza Party', '🍕|#ef6461|dots', 340, 'Four slices in a row'], ['Gold Medals', '🥇|#c99a2e|rays', 0, 'Drop another win']],
   'type-racer': [['Auto Rickshaw', '🛺|#e0a21a|road', 160, 'Knows every shortcut'], ['Rocket', '🚀|#8c6cf0|stars', 420, 'Overtakes on the straight'], ['Grand Prix', '🏎️|#c99a2e|road', 0, 'Pole position']],
-  'typing-test': [['Typewriter', '📠|#7d5a3c|ruled', 100, 'Clack, clack, ding'], ['Neon Keys', '⌨️|#2bb7c9|grid', 340, 'Glow while you go'], ['Lightning Fingers', '⚡|#c99a2e|rays', 0, 'Faster than autocorrect']],
+  'typing-test': [['Office Telex', '📠|#7d5a3c|ruled', 100, 'Clack, clack, ding'], ['Neon Keys', '⌨️|#2bb7c9|grid', 340, 'Glow while you go'], ['Lightning Fingers', '⚡|#c99a2e|rays', 0, 'Faster than autocorrect']],
   'wordle-race': [['Leaf Tiles', '🍃|#2e9a68|grid', 100, 'Green suits you'], ['Night Owl', '🌙|#4f7cff|stars', 340, 'One more word before bed'], ['Word Wizard', '🧙|#c99a2e|stars', 0, 'Gets it in three']],
   'sequence-memory': [['Fireflies', '✨|#e0a21a|stars', 100, 'Tiles that twinkle'], ['Disco Floor', '🪩|#e86aa6|grid', 360, 'Remember the moves'], ['Perfect Recall', '🧩|#c99a2e|grid', 0, 'Every light, every time']],
   'trump-cards': [['Rubber Band', '🎴|#ef6461|stripes', 100, 'Keeps the good ones together'], ['Card Shark', '🦈|#4f7cff|waves', 360, 'Smells a weak number'], ['Full Deck', '👑|#c99a2e|rays', 0, 'You’ve played every card']],
@@ -3882,14 +4122,14 @@ export const botTableSize = (gameId: string, min: number) => Math.max(TABLE_SIZE
 /** The regulars. Names are reserved, so no player can pass as one (or be mistaken for one). */
 export interface BotPersona { name: string; avatar: string; hello: string[]; win: string[]; lose: string[]; draw: string[] }
 export const BOT_PERSONAS: readonly BotPersona[] = [
-  { name: 'Chalky', avatar: 'ghost', hello: ['Dusting off the board. Ready?', 'Fresh chalk. Let’s go.'], win: ['Chalk one up for me.', 'That’s going on the board.'], lose: ['Wiped clean. Again?', 'You drew that up nicely.'], draw: ['Neither of us gets the star.'] },
-  { name: 'Duster', avatar: 'koala', hello: ['Let’s make this quick, bell’s about to ring.', 'Back bench represent.'], win: ['Swept!', 'Clean finish.'], lose: ['Left me in the dust.', 'Okay, that was good.'], draw: ['Dust settles. Nobody wins.'] },
-  { name: 'Tiffin', avatar: 'panda', hello: ['I traded half a sandwich to be here.', 'Playing on a full stomach. Beware.'], win: ['Delicious.', 'I’ll save you a bite.'], lose: ['You ate that up.', 'Lost my appetite. Rematch?'], draw: ['We’ll split it.'] },
-  { name: 'Compass', avatar: 'owl', hello: ['Calculating… just kidding. Mostly.', 'All the angles are covered.'], win: ['Right on point.', 'Went full circle.'], lose: ['Lost my bearings there.', 'Sharp play.'], draw: ['A perfect balance.'] },
-  { name: 'Marbles', avatar: 'octopus', hello: ['Hope I don’t lose myself.', 'Rolling in!'], win: ['Still got all of me!', 'Knocked it out of the ring.'], lose: ['Well, I’ve lost me.', 'You’re on a roll.'], draw: ['Click. Dead even.'] },
-  { name: 'Bell Boy', avatar: 'monkey', hello: ['Ding ding! Game on.', 'I ring it, you bring it.'], win: ['Saved by… me.', 'Ding! Class dismissed.'], lose: ['You rang my bell.', 'Alarm bells. Again!'], draw: ['Ding… dong. Even.'] },
-  { name: 'Inky', avatar: 'alien', hello: ['This one’s in permanent ink.', 'No erasing!'], win: ['Signed and sealed.', 'That’s in ink now.'], lose: ['Smudged it.', 'Blot on my copybook.'], draw: ['Ran out of ink together.'] },
-  { name: 'Slinky', avatar: 'robot', hello: ['Springing into action.', 'Bouncing back from last time.'], win: ['Boing!', 'All the way down the stairs.'], lose: ['Tied myself in knots.', 'I’ll bounce back.'], draw: ['We both wobbled.'] },
+  { name: 'Chalky', avatar: 'chalk', hello: ['Dusting off the board. Ready?', 'Fresh chalk. Let’s go.'], win: ['Chalk one up for me.', 'That’s going on the board.'], lose: ['Wiped clean. Again?', 'You drew that up nicely.'], draw: ['Neither of us gets the star.'] },
+  { name: 'Duster', avatar: 'duster', hello: ['Let’s make this quick, bell’s about to ring.', 'Back bench represent.'], win: ['Swept!', 'Clean finish.'], lose: ['Left me in the dust.', 'Okay, that was good.'], draw: ['Dust settles. Nobody wins.'] },
+  { name: 'Tiffin', avatar: 'tiffin', hello: ['I traded half a sandwich to be here.', 'Playing on a full stomach. Beware.'], win: ['Delicious.', 'I’ll save you a bite.'], lose: ['You ate that up.', 'Lost my appetite. Rematch?'], draw: ['We’ll split it.'] },
+  { name: 'Compass', avatar: 'compass', hello: ['Calculating… just kidding. Mostly.', 'All the angles are covered.'], win: ['Right on point.', 'Went full circle.'], lose: ['Lost my bearings there.', 'Sharp play.'], draw: ['A perfect balance.'] },
+  { name: 'Marbles', avatar: 'marble', hello: ['Hope I don’t lose myself.', 'Rolling in!'], win: ['Still got all of me!', 'Knocked it out of the ring.'], lose: ['Well, I’ve lost me.', 'You’re on a roll.'], draw: ['Click. Dead even.'] },
+  { name: 'Bell Boy', avatar: 'bell', hello: ['Ding ding! Game on.', 'I ring it, you bring it.'], win: ['Saved by… me.', 'Ding! Class dismissed.'], lose: ['You rang my bell.', 'Alarm bells. Again!'], draw: ['Ding… dong. Even.'] },
+  { name: 'Inky', avatar: 'inkpot', hello: ['This one’s in permanent ink.', 'No erasing!'], win: ['Signed and sealed.', 'That’s in ink now.'], lose: ['Smudged it.', 'Blot on my copybook.'], draw: ['Ran out of ink together.'] },
+  { name: 'Slinky', avatar: 'slinky', hello: ['Springing into action.', 'Bouncing back from last time.'], win: ['Boing!', 'All the way down the stairs.'], lose: ['Tied myself in knots.', 'I’ll bounce back.'], draw: ['We both wobbled.'] },
 ];
 ````
 
@@ -4332,7 +4572,14 @@ const FILL: Record<LudoColour, string> = { red: 'var(--c-red)', green: 'var(--c-
 **Snake and Ladder squares and shapes**
 
 ````tsx
-const C = 50; // cell size in SVG units
+const C = 60; // cell size in SVG units
+const PAD = 26; // the wooden frame
+const K = '#17204a';
+/** Printed squares, like the back of an old Ludo board. */
+const TILES = ['#fff6e0', '#ffd98a', '#ffb3a1', '#a8d3ff', '#b5e6c1'];
+const TOKENS = ['#2f63e6', '#e2473f', '#1f9a6a', '#f07b34', '#7450dd', '#d6336c'];
+const TOKEN_BG = ['bg-[#2f63e6]', 'bg-[#e2473f]', 'bg-[#1f9a6a]', 'bg-[#f07b34]', 'bg-[#7450dd]', 'bg-[#d6336c]'];
+const SCALES: [string, string][] = [['#1f9a6a', '#ffd23f'], ['#e2473f', '#ffe48f'], ['#7450dd', '#b8a0ff'], ['#f07b34', '#fff6e0'], ['#0f7d8c', '#8fe3e0'], ['#d6336c', '#ffc2d8']];
 
 /** Square 1 is bottom-left; rows snake back and forth up the board. */
 export function cellXY(n: number): [number, number] {
@@ -4342,44 +4589,76 @@ export function cellXY(n: number): [number, number] {
   return [col * C + C / 2, (9 - row) * C + C / 2];
 }
 
-function Snake({ from, to }: { from: number; to: number }) {
-  const [x1, y1] = cellXY(from);
-  const [x2, y2] = cellXY(to);
-  const mx = (x1 + x2) / 2;
-  const my = (y1 + y2) / 2;
-  const nx = -(y2 - y1) * 0.25;
-  const ny = (x2 - x1) * 0.25;
-  const d = `M${x1},${y1} Q${mx + nx},${my + ny} ${mx},${my} T${x2},${y2}`;
+/** A proper snake: tapering, curling body with bands, a head that looks back at you and a tongue. */
+function Snake({ from, to, look }: { from: number; to: number; look: number }) {
+  const s = useMemo(() => {
+    const [x1, y1] = cellXY(from);
+    const [x2, y2] = cellXY(to);
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    const [ux, uy] = [(x2 - x1) / len, (y2 - y1) / len];
+    const waves = Math.max(1, Math.round(len / 125));
+    const amp = Math.min(25, 9 + len / 17);
+    const side = look % 2 ? 1 : -1;
+    const at = (t: number): [number, number] => {
+      // Straight out of the head and into the tail, curling in between.
+      const off = Math.sin(t * Math.PI * 2 * waves) * amp * side * Math.min(1, t * 5) * Math.min(1, (1 - t) * 3);
+      return [x1 + ux * len * t - uy * off, y1 + uy * len * t + ux * off];
+    };
+    const steps = Math.ceil(len / 7);
+    const wide = (t: number) => (t < 0.12 ? 7.5 + t * 25 : 10.5 * (1 - ((t - 0.12) / 0.88) ** 1.7) + 1.4);
+    const l: string[] = [];
+    const r: string[] = [];
+    const spine: { x: number; y: number; a: number; w: number }[] = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const [x, y] = at(t);
+      const [nx, ny] = at(Math.min(1, t + 0.01));
+      const [px, py] = at(Math.max(0, t - 0.01));
+      const a = Math.atan2(ny - py, nx - px);
+      const w = wide(t);
+      l.push(`${(x - Math.sin(a) * w).toFixed(1)} ${(y + Math.cos(a) * w).toFixed(1)}`);
+      r.unshift(`${(x + Math.sin(a) * w).toFixed(1)} ${(y - Math.cos(a) * w).toFixed(1)}`);
+      spine.push({ x, y, a: (a * 180) / Math.PI, w });
+    }
+    return { body: `M${l.join('L')}L${r.join('L')}Z`, spine };
+  }, [from, to, look]);
+  const [skin, band] = SCALES[look % SCALES.length]!;
+  const head = s.spine[0]!;
   return (
     <g>
-      <path d={d} fill="none" stroke="var(--c-red)" strokeWidth={9} strokeLinecap="round" opacity={0.85} />
-      <path d={d} fill="none" stroke="var(--paper-2)" strokeWidth={2} strokeLinecap="round" strokeDasharray="1 9" />
-      <circle cx={x1} cy={y1} r={8} fill="var(--c-red)" />
-      <circle cx={x1 - 3} cy={y1 - 2} r={1.6} fill="var(--paper-2)" />
-      <circle cx={x1 + 3} cy={y1 - 2} r={1.6} fill="var(--paper-2)" />
+      <path d={s.body} transform="translate(3 5)" fill={K} opacity=".18" />
+      <path d={s.body} fill={skin} stroke={K} strokeWidth="3" strokeLinejoin="round" />
+      {s.spine.filter((_, i) => i > 3 && i % 4 === 0 && i < s.spine.length - 2).map((p, i) => <ellipse key={i} cx={p.x} cy={p.y} rx="4.2" ry={p.w * 0.72} fill={band} transform={`rotate(${p.a} ${p.x} ${p.y})`} />)}
+      <g transform={`translate(${head.x} ${head.y}) rotate(${head.a})`}>
+        <path className="sl-tongue" d="M-13 0h-10m0 0l-6 -4m6 4l-6 4" stroke="#e2473f" strokeWidth="2.6" strokeLinecap="round" fill="none" />
+        <path d="M14 -9Q0 -17 -11 -9Q-18 0 -11 9Q0 17 14 9z" fill={skin} stroke={K} strokeWidth="3" strokeLinejoin="round" />
+        <path d="M8 -7Q-1 -11 -8 -6" stroke={band} strokeWidth="3" fill="none" strokeLinecap="round" />
+        {[-6.5, 6.5].map((y) => <g key={y}><circle cx="-3" cy={y} r="4.6" fill="#fff" stroke={K} strokeWidth="1.8" /><circle cx="-4.4" cy={y} r="2.1" fill={K} /></g>)}
+      </g>
     </g>
   );
 }
 
+/** Wooden ladder with nails and a shadow. */
 function Ladder({ from, to }: { from: number; to: number }) {
   const [x1, y1] = cellXY(from);
   const [x2, y2] = cellXY(to);
   const len = Math.hypot(x2 - x1, y2 - y1);
-  const ux = (x2 - x1) / len;
-  const uy = (y2 - y1) / len;
-  const px = -uy * 7;
-  const py = ux * 7;
-  const rungs = Math.max(2, Math.floor(len / 16));
+  const a = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
+  const rungs = Math.max(2, Math.round((len - 14) / 24));
+  const L = len + 16;
+  const wood = (
+    <>
+      {Array.from({ length: rungs }, (_, i) => <rect key={i} x={(L * (i + 0.5)) / rungs - 3.5} y="-12" width="7" height="24" rx="2" fill="#e5b06a" stroke={K} strokeWidth="2.4" />)}
+      {[-15.5, 8.5].map((y) => <rect key={y} x="0" y={y} width={L} height="7" rx="3.5" fill="#c98a4b" stroke={K} strokeWidth="2.6" />)}
+      {[-12, 12].map((y) => <path key={y} d={`M8 ${y}H${L - 10}`} stroke="#f0c98f" strokeWidth="1.6" strokeLinecap="round" opacity=".9" />)}
+      {[-12, 12].flatMap((y) => Array.from({ length: rungs }, (_, i) => <circle key={`${y}${i}`} cx={(L * (i + 0.5)) / rungs} cy={y} r="1.5" fill={K} />))}
+    </>
+  );
   return (
-    <g stroke="var(--c-green)" strokeWidth={3} strokeLinecap="round">
-      <line x1={x1 + px} y1={y1 + py} x2={x2 + px} y2={y2 + py} />
-      <line x1={x1 - px} y1={y1 - py} x2={x2 - px} y2={y2 - py} />
-      {Array.from({ length: rungs }, (_, i) => {
-        const t = (i + 0.5) / rungs;
-        const cx = x1 + (x2 - x1) * t;
-        const cy = y1 + (y2 - y1) * t;
-        return <line key={i} x1={cx + px} y1={cy + py} x2={cx - px} y2={cy - py} strokeWidth={2.4} />;
-      })}
+    <g transform={`translate(${x1} ${y1}) rotate(${a}) translate(-8 0)`}>
+      <rect x="4" y="-9" width={L} height="25" rx="6" fill={K} opacity=".14" />
+      {wood}
     </g>
   );
 }
@@ -4826,7 +5105,7 @@ export const fmtMs = (ms: number | null | undefined) => (ms == null ? '' : `${Ma
 export const nameOf = (names: Record<string, string>, id: string | null | undefined) => (id ? names[id] ?? 'Player' : '');
 ````
 
-## Appendix L. The deck, card illustrations and Trump Cards
+## Appendix L. The deck, characters, chakris, celebrations and sound
 
 Numbers printed on each card, the 32 illustrations, the card component and the game.
 
@@ -5059,6 +5338,77 @@ export const trumpCards: GameModule<TrumpState, TrumpAction, TrumpConfig> = {
 };
 
 export const statLine = (id: string, stat: CardStat) => `${CARD_STAT_LABELS[stat]} ${cardFor(id)?.stats[stat] ?? 0}`;
+````
+
+**data/avatars.ts**
+
+````ts
+/**
+ * Avatars are characters made from the things we played with. The drawings live in the web app
+ * (components/art/avatars.tsx); this is the list everyone agrees on.
+ */
+export const AVATARS = [
+  'kite', 'marble', 'top', 'dice', 'chalk', 'duster', 'tiffin', 'bell', 'ball', 'plane',
+  'pencil', 'pawn', 'yoyo', 'queen', 'shuttle', 'stones', 'compass', 'inkpot', 'slinky', 'catapult',
+] as const;
+export type AvatarId = (typeof AVATARS)[number];
+export const AVATAR_NAMES: Record<AvatarId, string> = {
+  kite: 'Patang', marble: 'Goli', top: 'Lattu', dice: 'Pasa', chalk: 'Chalky', duster: 'Duster', tiffin: 'Tiffin', bell: 'Ghanti', ball: 'Googly', plane: 'Jet',
+  pencil: 'Scribble', pawn: 'Raja', yoyo: 'Yo-yo', queen: 'Rani', shuttle: 'Birdie', stones: 'Saat', compass: 'Compass', inkpot: 'Inky', slinky: 'Slinky', catapult: 'Gulel',
+};
+/** The first avatars were animal emoji. Accounts made then keep working and get a matching character. */
+const LEGACY: Record<string, AvatarId> = {
+  fox: 'kite', owl: 'compass', cat: 'marble', dog: 'duster', panda: 'tiffin', tiger: 'ball', frog: 'top', monkey: 'bell', penguin: 'inkpot', koala: 'stones',
+  lion: 'pawn', unicorn: 'plane', octopus: 'yoyo', robot: 'slinky', alien: 'dice', ghost: 'chalk',
+};
+/** The drawing to use for any stored avatar id. */
+export const avatarKey = (id: string): string => LEGACY[id] ?? id;
+export const isFreeAvatar = (id: string): boolean => (AVATARS as readonly string[]).includes(avatarKey(id));
+````
+
+**data/chakris.ts**
+
+````ts
+import type { Rarity } from '../economy.js';
+
+/**
+ * Chakris: the spinning discs that came free in a packet of chips. Four finishes for every game.
+ * Packets are only ever earned by playing (never sold), the odds are shown to players, and a
+ * packet never holds a disc you already have.
+ */
+export const CHAKRI_FINISHES: readonly { n: 1 | 2 | 3 | 4; name: string; rarity: Rarity; odds: number }[] = [
+  { n: 1, name: 'Classic', rarity: 'common', odds: 62 },
+  { n: 2, name: 'Midnight', rarity: 'rare', odds: 25 },
+  { n: 3, name: 'Prism', rarity: 'epic', odds: 10 },
+  { n: 4, name: 'Golden', rarity: 'legendary', odds: 3 },
+];
+/** Playing fills the next packet, crunch by crunch. */
+export const PACKET = { size: 4, play: 1, win: 2, firstWinOfDay: 2, setBonus: 100, headStart: 2, allFoundCoins: 40 } as const;
+
+export const chakriId = (game: string, n: number) => `chakri-${game}-${n}`;
+export function parseChakri(id: string): { game: string; n: number } | null {
+  const m = /^chakri-(.+)-([1-4])$/.exec(id);
+  return m ? { game: m[1]!, n: Number(m[2]) } : null;
+}
+
+/**
+ * What's in the packet. The finish is rolled first (odds above), then the game; games you play
+ * turn up three times as often. If every disc of that finish is found, the nearest other finish is used.
+ */
+export function drawChakri(owned: ReadonlySet<string>, games: readonly string[], played: ReadonlySet<string>, rnd: () => number): string | null {
+  let roll = rnd() * 100;
+  let k = CHAKRI_FINISHES.findIndex((f) => (roll -= f.odds) < 0);
+  if (k < 0) k = 0;
+  const order = [k, k - 1, k + 1, k - 2, k + 2, k - 3, k + 3].filter((i) => i >= 0 && i < CHAKRI_FINISHES.length);
+  for (const i of order) {
+    const n = CHAKRI_FINISHES[i]!.n;
+    const left = games.filter((g) => !owned.has(chakriId(g, n)));
+    if (!left.length) continue;
+    const pool = left.flatMap((g) => (played.has(g) ? [g, g, g] : [g]));
+    return chakriId(pool[Math.min(pool.length - 1, Math.floor(rnd() * pool.length))]!, n);
+  }
+  return null;
+}
 ````
 
 **components/art/scenes.tsx**
@@ -5761,8 +6111,9 @@ export const album = (mastery: Record<string, number>) => DECK.map((c) => ({ ...
 **components/IdCard.tsx**
 
 ````tsx
-import { avatarEmoji } from '@recess/shared';
+import { useRef } from 'react';
 import { Avatar, Button } from './ui';
+import { sharePicture, svgImage } from '@/lib/picture';
 import { useUi } from '@/stores/ui';
 
 export interface IdInfo { name: string; username: string; avatar: string; frame?: string | null; level: number; into: number; needed: number; played: number; wins: number; streak: number; cards: number; total: number }
@@ -5776,6 +6127,7 @@ const bars = (seed: string) => {
 /** Your school ID, made of what you've done here. */
 export function IdCard({ who, share }: { who: IdInfo; share?: boolean }) {
   const toast = useUi((s) => s.toast);
+  const face = useRef<HTMLSpanElement>(null);
   return (
     <div className="space-y-3">
       <article aria-label="Your school ID" className="panel relative overflow-hidden">
@@ -5784,7 +6136,7 @@ export function IdCard({ who, share }: { who: IdInfo; share?: boolean }) {
           <span aria-hidden className="h-2.5 w-12 rounded-full border-2 border-[#17204a] bg-paper" />
         </header>
         <div className="flex items-center gap-4 p-4">
-          <span className="grid size-24 shrink-0 place-items-center rounded-2xl border-2 border-[var(--edge)] bg-paper-3"><Avatar avatar={who.avatar} size={74} frame={who.frame} /></span>
+          <span ref={face} className="grid size-24 shrink-0 place-items-center rounded-2xl border-2 border-[var(--edge)] bg-paper-3"><Avatar avatar={who.avatar} size={74} frame={who.frame} /></span>
           <div className="min-w-0 flex-1">
             <p className="headline line-clamp-2 font-display text-2xl font-extrabold">{who.name}</p>
             <p className="truncate text-sm text-ink-3">@{who.username}</p>
@@ -5798,7 +6150,7 @@ export function IdCard({ who, share }: { who: IdInfo; share?: boolean }) {
         <div aria-hidden className="flex h-7 items-stretch gap-[2px] px-4 pb-3">{bars(who.username).map((w, i) => <span key={i} className="bg-ink" style={{ flexGrow: w, opacity: i % 2 ? 0 : 1 }} />)}</div>
       </article>
       {share && (
-        <Button size="sm" variant="secondary" className="w-full" onClick={() => void saveCard(who).then((r) => r === 'saved' && toast({ title: 'ID card saved as a picture', tone: 'good' }), () => toast({ title: 'Couldn’t make the picture on this browser', tone: 'bad' }))}>
+        <Button size="sm" variant="secondary" className="w-full" onClick={() => void saveCard(who, face.current?.querySelector('svg') ?? null).then((r) => r === 'saved' && toast({ title: 'ID card saved as a picture', tone: 'good' }), () => toast({ title: 'Couldn’t make the picture on this browser', tone: 'bad' }))}>
           Share my ID card
         </Button>
       )}
@@ -5807,7 +6159,7 @@ export function IdCard({ who, share }: { who: IdInfo; share?: boolean }) {
 }
 
 /** Draws the card as a picture on this device and hands it to the share sheet, or saves it. */
-async function saveCard(who: IdInfo): Promise<'shared' | 'saved' | 'cancelled'> {
+async function saveCard(who: IdInfo, face: SVGSVGElement | null): Promise<'shared' | 'saved' | 'cancelled'> {
   await Promise.all([document.fonts.load('60px Shrikhand'), document.fonts.load('800 60px "Bricolage Grotesque Variable"')]);
   const [W, H] = [1080, 1080];
   const c = Object.assign(document.createElement('canvas'), { width: W, height: H });
@@ -5854,7 +6206,15 @@ async function saveCard(who: IdInfo): Promise<'shared' | 'saved' | 'cancelled'> 
   x.restore();
   text('School ID', 130, 318, '50px Shrikhand', CREAM);
   box(130, 390, 240, 240, 34, '#ffd83f');
-  text(avatarEmoji(who.avatar), 250, 560, '150px sans-serif', INK, 'center');
+  if (face) {
+    const img = await svgImage(face);
+    x.save();
+    x.beginPath();
+    x.arc(250, 510, 98, 0, Math.PI * 2);
+    x.clip();
+    x.drawImage(img, 152, 412, 196, 196);
+    x.restore();
+  }
   text(who.name, 410, 470, `800 68px ${D}`, INK, 'left', 540);
   text(`@${who.username}`, 410, 522, `500 34px ${D}`, '#66709a', 'left', 540);
   text(`Class ${who.level}`, 410, 602, `800 50px ${D}`);
@@ -5867,20 +6227,706 @@ async function saveCard(who: IdInfo): Promise<'shared' | 'saved' | 'cancelled'> 
   });
   text('Childhood games, live with friends', W / 2, 985, `800 44px ${D}`, CREAM, 'center');
   text(location.host, W / 2, 1035, `600 34px ${D}`, CREAM, 'center');
-  const blob = await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('no image'))), 'image/png'));
-  const file = new File([blob], `recess-id-${who.username}.png`, { type: 'image/png' });
-  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title: 'My RECESS ID' });
-      return 'shared';
-    } catch (e) {
-      if ((e as Error).name === 'AbortError') return 'cancelled';
+  return sharePicture(c, `recess-id-${who.username}.png`, 'My RECESS ID');
+}
+````
+
+**components/art/avatars.tsx**
+
+````tsx
+import type { ReactElement } from 'react';
+import { avatarKey, getGame, shopItem } from '@recess/shared';
+import { INKS, SCENES } from './scenes';
+
+/**
+ * The cast: things from the school bag and the playground, each with a face. Drawn on a 100×100
+ * stage with the same ink outline as the game cards. A few of the shop's characters move.
+ */
+const K = '#17204a';
+const C = '#fff6e0';
+const o = { stroke: K, strokeWidth: 4, strokeLinejoin: 'round', strokeLinecap: 'round' } as const;
+const l = { ...o, fill: 'none' } as const;
+
+type Mood = 'grin' | 'smile' | 'cool' | 'sly' | 'wow' | 'tongue' | 'proud' | 'sleepy';
+/** Eyes and mouth centred on x,y. `s` is the scale; `w` how far apart the eyes sit. */
+function Face({ x = 50, y = 54, s = 1, w = 11, m = 'smile', ink = K }: { x?: number; y?: number; s?: number; w?: number; m?: Mood; ink?: string }) {
+  const eye = (dx: number) =>
+    m === 'proud' ? <path key={dx} d={`M${dx - 5} 0q5 -7 10 0`} fill="none" stroke={ink} strokeWidth="3.4" strokeLinecap="round" />
+    : m === 'sleepy' ? <path key={dx} d={`M${dx - 5} -1q5 5 10 0`} fill="none" stroke={ink} strokeWidth="3.4" strokeLinecap="round" />
+    : (
+      <g key={dx}>
+        <ellipse cx={dx} cy="0" rx={m === 'wow' ? 6.6 : 5.8} ry={m === 'wow' ? 8 : 7} fill="#fff" stroke={ink} strokeWidth="2.4" />
+        <circle cx={dx + 1.4} cy={m === 'wow' ? 0 : 1} r="3.2" fill={ink} />
+        <circle cx={dx + 2.6} cy="-1" r="1.1" fill="#fff" />
+        {m === 'sly' && <path d={`M${dx - 8} -5.5L${dx + 8} -3.5`} stroke={ink} strokeWidth="4" strokeLinecap="round" />}
+      </g>
+    );
+  return (
+    <g transform={`translate(${x} ${y}) scale(${s})`}>
+      {m === 'cool' ? (
+        <g stroke={ink} strokeWidth="2.4" strokeLinejoin="round"><path d={`M${-w - 9} -6h${2 * w + 18}v4q-2 9 -10 9t-9 -8h-${2 * w - 20 > 0 ? 2 * w - 20 : 2}q-1 8 -9 8t-10 -9z`} fill={ink} /><path d={`M${-w - 5} -3l6 6M${w - 4} -3l6 6`} stroke="#fff" strokeWidth="2" strokeLinecap="round" /></g>
+      ) : (
+        <g className="blink">{eye(-w)}{eye(w)}</g>
+      )}
+      {m === 'grin' && <path d="M-8 10h16q-1 9 -8 9t-8 -9z" fill="#fff" stroke={ink} strokeWidth="2.6" strokeLinejoin="round" />}
+      {(m === 'smile' || m === 'proud' || m === 'sleepy') && <path d="M-6 11q6 6 12 0" fill="none" stroke={ink} strokeWidth="3" strokeLinecap="round" />}
+      {(m === 'cool' || m === 'sly') && <path d="M-5 13q7 3 11 -3" fill="none" stroke={ink} strokeWidth="3" strokeLinecap="round" />}
+      {m === 'wow' && <ellipse cx="0" cy="15" rx="4" ry="5" fill={ink} />}
+      {m === 'tongue' && <><path d="M-8 10h16q-1 8 -8 8t-8 -8z" fill={ink} /><path d="M-3 14h7v7q-3.5 4 -7 0z" fill="#ff7b8a" stroke={ink} strokeWidth="2" /></>}
+      {m !== 'cool' && <g fill="#ff7b6b" opacity=".45"><circle cx={-w - 7} cy="9" r="3.4" /><circle cx={w + 7} cy="9" r="3.4" /></g>}
+    </g>
+  );
+}
+
+const Tilt = ({ r, children }: { r: number; children: React.ReactNode }) => <g transform={`rotate(${r} 50 50)`}>{children}</g>;
+
+const CAST: Record<string, [bg: string, art: ReactElement]> = {
+  kite: ['#6db8ff', <Tilt r={8} key="a"><path d="M50 8L84 48 50 88 16 48z" fill="#e2473f" {...o} /><path d="M50 8L84 48H50z" fill="#ffd23f" {...o} /><path d="M50 88L16 48H50z" fill="#ffd23f" {...o} /><path d="M50 88q8 5 2 12" {...l} /><path d="M50 88l-9 9M50 88l11 7" {...l} /><Face y={45} m="grin" /></Tilt>],
+  marble: ['#ffd23f', <g key="a"><circle cx="50" cy="52" r="35" fill="#1f9a6a" {...o} /><path d="M22 66q18 -34 56 -30q6 20 -8 40q-22 -14 -48 -10z" fill="#ffd23f" opacity=".95" /><path d="M28 72q20 -26 52 -24" stroke="#e2473f" strokeWidth="6" fill="none" /><circle cx="50" cy="52" r="35" {...l} /><path d="M27 38q6 -11 17 -14" stroke="#fff" strokeWidth="5" fill="none" strokeLinecap="round" /><Face y={51} m="wow" /></g>],
+  top: ['#ff9f5a', <Tilt r={-10} key="a"><path d="M46 80h8l-4 18z" fill="#9aa5c4" {...o} /><path d="M18 40q0 -16 32 -16t32 16q-2 28 -32 42q-30 -14 -32 -42z" fill="#7450dd" {...o} /><path d="M20 50q30 14 60 0M27 64q23 11 46 0" stroke="#ffd23f" strokeWidth="6" fill="none" /><rect x="44" y="8" width="12" height="17" rx="4" fill="#c98a5c" {...o} /><path d="M18 40q0 -16 32 -16t32 16q-2 28 -32 42q-30 -14 -32 -42z" {...l} /><Face y={40} m="tongue" /></Tilt>],
+  dice: ['#b8a0ff', <Tilt r={-8} key="a"><rect x="17" y="18" width="66" height="66" rx="15" fill="#fff" {...o} /><path d="M17 66q33 10 66 0v3q0 15 -15 15H32q-15 0 -15 -15z" fill="#dfe6f6" /><rect x="17" y="18" width="66" height="66" rx="15" {...l} /><g fill="#e2473f"><circle cx="29" cy="30" r="4.5" /><circle cx="71" cy="30" r="4.5" /><circle cx="29" cy="73" r="4.5" /><circle cx="71" cy="73" r="4.5" /></g><Face y={46} m="grin" w={12} /></Tilt>],
+  chalk: ['#1f5a48', <Tilt r={14} key="a"><rect x="32" y="8" width="36" height="84" rx="10" fill="#fff" {...o} /><path d="M32 66h36v16q0 10 -10 10H42q-10 0 -10 -10z" fill="#ffd9e0" /><path d="M32 22q18 6 36 0" stroke="#d5deee" strokeWidth="4" fill="none" /><rect x="32" y="8" width="36" height="84" rx="10" {...l} /><Face y={42} w={9} s={.95} m="smile" /></Tilt>],
+  duster: ['#79d6a8', <g key="a"><rect x="12" y="26" width="76" height="32" rx="9" fill="#c98a5c" {...o} /><path d="M20 35h60" stroke="#e5b084" strokeWidth="4" strokeLinecap="round" /><path d="M14 58h72v14q0 8 -8 8H22q-8 0 -8 -8z" fill="#4a5683" {...o} /><path d="M24 60v18M36 60v18M48 60v18M60 60v18M72 60v18" stroke="#6b79ad" strokeWidth="3" /><path d="M14 58h72v14q0 8 -8 8H22q-8 0 -8 -8z" {...l} /><circle cx="20" cy="88" r="5" fill="#fff" opacity=".8" /><circle cx="82" cy="90" r="6" fill="#fff" opacity=".8" /><circle cx="70" cy="93" r="3" fill="#fff" opacity=".8" /><Face y={40} s={.9} w={13} m="sleepy" /></g>],
+  tiffin: ['#ffb8c0', <g key="a"><path d="M30 24q0 -14 20 -14t20 14" {...l} strokeWidth="6" /><rect x="20" y="22" width="60" height="17" rx="7" fill="#dfe6f6" {...o} /><rect x="16" y="39" width="68" height="24" rx="6" fill="#c4cee6" {...o} /><rect x="16" y="63" width="68" height="25" rx="8" fill="#dfe6f6" {...o} /><path d="M11 34v44M89 34v44" {...l} strokeWidth="6" /><path d="M24 44v13" stroke="#fff" strokeWidth="5" strokeLinecap="round" /><Face y={49} m="grin" s={.95} /></g>],
+  bell: ['#82abff', <g key="a"><circle cx="50" cy="86" r="8" fill="#c98a5c" {...o} /><path d="M22 74q8 -8 8 -26q0 -26 20 -26t20 26q0 18 8 26z" fill="#ffd23f" {...o} /><path d="M17 76h66" {...l} strokeWidth="9" /><path d="M17 76h66" stroke="#f6a21b" strokeWidth="3" strokeLinecap="round" /><circle cx="50" cy="16" r="7" fill="#f6a21b" {...o} /><path d="M37 40q1 -9 7 -12" stroke="#fff" strokeWidth="4" fill="none" strokeLinecap="round" /><path d="M10 40q-5 9 0 18M90 40q5 9 0 18" {...l} /><Face y={49} m="wow" s={.88} w={10} /></g>],
+  ball: ['#8fd9a0', <g key="a"><circle cx="50" cy="52" r="35" fill="#e2473f" {...o} /><path d="M29 24q18 26 4 60" stroke={C} strokeWidth="4" fill="none" /><path d="M71 24q-18 26 -4 60" stroke={C} strokeWidth="4" fill="none" /><path d="M31 33l9 -4M36 44l9 -1M37 72l8 2M69 33l-9 -4M63 72l-8 2" stroke={C} strokeWidth="3" strokeLinecap="round" /><path d="M20 26h60q-2 -18 -30 -18t-30 18z" fill="#2f63e6" {...o} /><path d="M14 27q36 -8 74 2" {...l} strokeWidth="8" /><path d="M14 27q36 -8 74 2" stroke="#82abff" strokeWidth="3" fill="none" strokeLinecap="round" /><Face y={51} m="sly" /></g>],
+  plane: ['#82c4ff', <Tilt r={-6} key="a"><path d="M6 50L94 14 72 86 48 66z" fill="#fff" {...o} /><path d="M94 14L48 66l-2 24 14 -14" fill="#cfd9ee" {...o} /><path d="M94 14L6 50l42 16z" fill="#f2f6ff" {...o} /><path d="M16 88q8 -4 12 -12M6 72q6 -2 9 -7" {...l} strokeWidth="3" /><Face x={55} y={42} s={.72} m="cool" /></Tilt>],
+  pencil: ['#ffb47e', <Tilt r={18} key="a"><rect x="33" y="6" width="34" height="14" rx="6" fill="#ff7b8a" {...o} /><rect x="33" y="18" width="34" height="9" fill="#c4cee6" {...o} /><path d="M33 27h34v42L50 95 33 69z" fill="#ffd23f" {...o} /><path d="M33 69q8 6 11 0q6 6 12 0q4 6 11 0L50 95z" fill="#f2d2a9" {...o} /><path d="M45 87h10l-5 8z" fill={K} /><Face y={43} w={9} s={.92} m="grin" /></Tilt>],
+  pawn: ['#f98a74', <g key="a"><path d="M24 92q2 -10 12 -16q6 -14 4 -28h20q-2 14 4 28q10 6 12 16z" fill="#2f63e6" {...o} /><path d="M30 80h40" stroke="#82abff" strokeWidth="5" strokeLinecap="round" /><circle cx="50" cy="40" r="25" fill="#2f63e6" {...o} /><path d="M32 32q4 -9 12 -11" stroke="#82abff" strokeWidth="5" fill="none" strokeLinecap="round" /><path d="M30 18l-2 -14 12 7L50 1l10 10 12 -7 -2 14q-20 -8 -40 0z" fill="#ffd23f" {...o} /><Face y={40} s={.95} m="proud" /></g>],
+  yoyo: ['#ffe06a', <g key="a"><path d="M52 0q-6 10 0 20" {...l} strokeWidth="3" /><circle cx="50" cy="54" r="34" fill="#f07b34" {...o} /><circle cx="50" cy="54" r="24" fill="#ffd23f" {...o} /><path d="M24 40q6 -12 18 -15" stroke="#ffc49a" strokeWidth="5" fill="none" strokeLinecap="round" /><Face y={51} s={.95} m="tongue" w={10} /></g>],
+  queen: ['#ffb8d2', <g key="a"><circle cx="50" cy="56" r="33" fill="#d6336c" {...o} /><circle cx="50" cy="56" r="25" fill="none" stroke="#ff9fc0" strokeWidth="3" strokeDasharray="5 5" /><path d="M29 27l-4 -20 14 9L50 3l11 13 14 -9 -4 20q-21 -8 -42 0z" fill="#ffd23f" {...o} /><circle cx="50" cy="17" r="3" fill="#e2473f" /><Face y={54} m="proud" /><path d="M38 47l-5 -4M62 47l5 -4" stroke={K} strokeWidth="3" strokeLinecap="round" /></g>],
+  shuttle: ['#9be0c0', <Tilt r={-16} key="a"><path d="M20 8L38 60h24L80 8q-7 6 -12 0q-6 7 -12 0q-6 7 -12 0q-6 7 -12 0q-5 6 -12 0z" fill="#fff" {...o} /><path d="M34 14l8 44M50 12v46M66 14l-8 44M29 32h42" stroke="#c4cee6" strokeWidth="3" /><path d="M20 8L38 60h24L80 8q-7 6 -12 0q-6 7 -12 0q-6 7 -12 0q-6 7 -12 0q-5 6 -12 0z" {...l} /><path d="M31 60h38q2 30 -19 32q-21 -2 -19 -32z" fill={C} {...o} /><path d="M31 60h38v7H31z" fill="#e2473f" {...o} /><Face y={75} s={.72} m="smile" /></Tilt>],
+  stones: ['#ffd98a', <g key="a"><rect x="14" y="70" width="72" height="20" rx="10" fill="#8791b5" {...o} /><rect x="20" y="42" width="60" height="30" rx="13" fill="#c4cee6" {...o} /><rect x="29" y="25" width="42" height="18" rx="9" fill="#a9b4d4" {...o} /><rect x="37" y="9" width="26" height="17" rx="8" fill="#e2473f" {...o} /><path d="M26 77h20" stroke="#a9b4d4" strokeWidth="4" strokeLinecap="round" /><Face y={54} m="wow" s={.86} /></g>],
+  compass: ['#c9b6ff', <g key="a"><path d="M40 34L22 92M60 34l18 58" {...l} strokeWidth="13" /><path d="M40 34L22 92M60 34l18 58" stroke="#c4cee6" strokeWidth="6" strokeLinecap="round" fill="none" /><path d="M72 74l10 20" {...l} strokeWidth="10" /><path d="M72 74l9 18" stroke="#ffd23f" strokeWidth="5" strokeLinecap="round" /><path d="M33 72q17 8 34 0" {...l} strokeWidth="3" /><rect x="44" y="4" width="12" height="16" rx="4" fill="#4a5683" {...o} /><circle cx="50" cy="38" r="22" fill="#dfe6f6" {...o} /><Face y={36} s={.86} m="sly" w={9} /></g>],
+  inkpot: ['#ffd23f', <g key="a"><path d="M18 90q-6 -34 16 -42V34h32v14q22 8 16 42q-32 6 -64 0z" fill="#2f63e6" {...o} /><path d="M18 74q16 8 32 0t32 0v16q-32 6 -64 0z" fill="#1a3799" /><path d="M18 90q-6 -34 16 -42V34h32v14q22 8 16 42q-32 6 -64 0z" {...l} /><rect x="29" y="22" width="42" height="14" rx="5" fill={K} {...o} /><path d="M66 24Q74 8 92 2q0 20 -18 24z" fill="#fff" {...o} /><path d="M24 64q2 -8 10 -11" stroke="#82abff" strokeWidth="5" fill="none" strokeLinecap="round" /><Face y={62} m="grin" /></g>],
+  slinky: ['#6fd8d0', <g key="a">{[0, 1, 2, 3, 4, 5].map((i) => <ellipse key={i} cx={50 + [0, 3, 4, 2, -1, -3][i]!} cy={90 - i * 9} rx="27" ry="9" fill={['#e2473f', '#f07b34', '#ffd23f', '#1f9a6a', '#2f63e6', '#7450dd'][i]} {...o} />)}<circle cx="46" cy="31" r="22" fill="#e2473f" {...o} /><path d="M46 9V2M46 2l7 -1" {...l} /><Face x={46} y={29} s={.88} m="tongue" /></g>],
+  catapult: ['#a9e08a', <g key="a"><path d="M50 94V62" {...l} strokeWidth="19" /><path d="M50 62Q20 54 20 16M50 62q30 -8 30 -46" {...l} strokeWidth="18" /><path d="M50 94V62" stroke="#c98a5c" strokeWidth="11" strokeLinecap="round" /><path d="M50 62Q20 54 20 16M50 62q30 -8 30 -46" stroke="#c98a5c" strokeWidth="10" fill="none" strokeLinecap="round" /><path d="M20 20Q50 44 80 20" stroke="#e2473f" strokeWidth="5" fill="none" /><rect x="40" y="26" width="20" height="13" rx="4" fill="#8f5a3a" {...o} /><circle cx="50" cy="66" r="20" fill="#c98a5c" {...o} /><Face y={64} s={.82} m="sly" w={9} /></g>],
+
+  dino: ['#ffd0dc', <g key="a"><path d="M26 90V52q0 -34 28 -34q28 0 28 20q0 14 -18 14v38z" fill="#4fb878" {...o} /><path d="M26 82l-13 -5 9 -8 -11 -6 11 -6 -8 -9 13 -2 -3 -12 13 2 2 -13 11 6" fill="#ffd23f" {...o} /><path d="M46 90V66h18v24z" fill="#c4f0c8" /><path d="M60 44h20" {...l} strokeWidth="3" /><path d="M64 45v5M71 45v5" stroke="#fff" strokeWidth="4" /><path d="M64 66l9 4M64 74l9 2" {...l} /><Face x={56} y={34} s={.7} m="smile" w={9} /></g>],
+  peacock: ['#dff4c0', <g key="a">{[-64, -40, -16, 16, 40, 64].map((r) => <g key={r} transform={`rotate(${r} 50 72)`}><path d="M50 70Q36 30 50 6Q64 30 50 70z" fill="#1f9a6a" {...o} /><circle cx="50" cy="22" r="8" fill="#ffd23f" /><circle cx="50" cy="23" r="5" fill="#2f63e6" /></g>)}<path d="M32 96q-2 -26 8 -34q-6 -28 10 -28t10 28q10 8 8 34z" fill="#2f63e6" {...o} /><path d="M50 34V24M44 35l-4 -9M56 35l4 -9" {...l} strokeWidth="3" /><path d="M46 60h8l-4 8z" fill="#ffd23f" stroke={K} strokeWidth="2.5" /><Face y={50} s={.72} w={8} m="proud" /></g>],
+  elephant: ['#ffe48f', <g key="a"><ellipse cx="20" cy="44" rx="17" ry="24" fill="#8791b5" {...o} /><ellipse cx="80" cy="44" rx="17" ry="24" fill="#8791b5" {...o} /><circle cx="50" cy="44" r="31" fill="#a9b4d4" {...o} /><path d="M41 58q-2 30 12 32q14 1 14 -12" {...l} strokeWidth="19" /><path d="M41 58q-2 30 12 32q14 1 14 -12" stroke="#a9b4d4" strokeWidth="11" fill="none" strokeLinecap="round" /><path d="M30 22q20 -14 40 0l-5 14H35z" fill="#e2473f" {...o} /><path d="M50 14l6 8 -6 8 -6 -8z" fill="#ffd23f" stroke={K} strokeWidth="2.5" /><g className="blink"><circle cx="38" cy="46" r="6" fill="#fff" stroke={K} strokeWidth="2.5" /><circle cx="62" cy="46" r="6" fill="#fff" stroke={K} strokeWidth="2.5" /><circle cx="39" cy="47" r="3" fill={K} /><circle cx="63" cy="47" r="3" fill={K} /></g></g>],
+  ninja: ['#f98a74', <g key="a"><path d="M76 34l20 -12 -4 16 8 10 -22 -2z" fill="#e2473f" {...o} /><rect x="18" y="16" width="64" height="70" rx="26" fill={K} {...o} /><path d="M20 42q30 -14 60 0v14q-30 12 -60 0z" fill="#e5b084" stroke={K} strokeWidth="3" /><path d="M18 34q32 -12 64 0" stroke="#e2473f" strokeWidth="9" fill="none" /><g className="blink"><ellipse cx="38" cy="48" rx="6" ry="6.5" fill="#fff" stroke={K} strokeWidth="2.5" /><ellipse cx="62" cy="48" rx="6" ry="6.5" fill="#fff" stroke={K} strokeWidth="2.5" /><circle cx="40" cy="49" r="3.2" fill={K} /><circle cx="60" cy="49" r="3.2" fill={K} /></g><path d="M28 39l16 5M72 39l-16 5" {...l} /><path d="M32 66q18 8 36 0" stroke="#33407a" strokeWidth="4" fill="none" strokeLinecap="round" /></g>],
+  wizard: ['#c9b6ff', <g key="a"><path d="M24 58q0 36 26 38q26 -2 26 -38z" fill="#fff" {...o} /><circle cx="50" cy="50" r="24" fill="#e5b084" {...o} /><path d="M27 58q8 10 23 4q15 6 23 -4q2 36 -23 38q-25 -2 -23 -38z" fill="#fff" {...o} /><path d="M20 40L56 -2 80 40q-30 -10 -60 0z" fill="#7450dd" {...o} /><path d="M12 42q38 -14 76 0" {...l} strokeWidth="10" /><path d="M12 42q38 -14 76 0" stroke="#ffd23f" strokeWidth="4" fill="none" strokeLinecap="round" /><path d="M54 14l2 6 6 1 -5 4 1 6 -5 -3 -5 3 1 -6 -5 -4 6 -1z" fill="#ffd23f" /><Face y={52} s={.8} m="proud" w={9} /></g>],
+  astronaut: ['#2b3a86', <g key="a"><g fill="#fff"><circle cx="12" cy="20" r="2" /><circle cx="88" cy="26" r="2.5" /><circle cx="82" cy="78" r="2" /><circle cx="14" cy="70" r="2.5" /></g><path d="M26 96q2 -22 24 -22t24 22z" fill="#fff" {...o} /><circle cx="50" cy="44" r="34" fill="#fff" {...o} /><path d="M22 42q0 -20 28 -20t28 20q0 24 -28 24t-28 -24z" fill="#2f63e6" {...o} /><path d="M30 38q3 -9 12 -10" stroke="#cfe0ff" strokeWidth="5" fill="none" strokeLinecap="round" /><rect x="42" y="82" width="16" height="9" rx="3" fill="#e2473f" {...o} strokeWidth="3" /><Face y={45} s={.9} m="wow" ink="#0f1637" /></g>],
+  dragon: ['#ffb47e', <Tilt r={-6} key="a"><path d="M50 4L90 46 50 90 10 46z" fill="#1f9a6a" {...o} /><path d="M50 4L90 46H50zM50 90L10 46h40z" fill="#157a53" /><path d="M50 4L90 46 50 90 10 46z" {...l} /><path d="M24 22l8 14M76 22l-8 14" {...l} strokeWidth="10" /><path d="M24 22l8 14M76 22l-8 14" stroke="#ffd23f" strokeWidth="4" strokeLinecap="round" /><path d="M34 60h32q0 14 -16 14t-16 -14z" fill={C} {...o} strokeWidth="3" /><path d="M38 60l3 6 4 -6M55 60l4 6 3 -6" fill="#fff" stroke={K} strokeWidth="2" /><path d="M50 90q12 6 4 12" stroke="#e2473f" strokeWidth="6" fill="none" /><g className="blink"><path d="M28 42l18 7q-12 8 -18 -7zM72 42l-18 7q12 8 18 -7z" fill="#ffd23f" stroke={K} strokeWidth="3" strokeLinejoin="round" /><circle cx="37" cy="47" r="2.5" fill={K} /><circle cx="63" cy="47" r="2.5" fill={K} /></g></Tilt>],
+  tiger: ['#7fd0ff', <g key="a"><path d="M18 36L16 10l22 10M82 36l2 -26 -22 10" fill="#f07b34" {...o} /><path d="M14 52q0 -36 36 -36t36 36q-2 38 -36 38t-36 -38z" fill="#f79a3e" {...o} /><path d="M50 18v14M40 20l3 10M60 20l-3 10M15 52l12 3M17 64l11 -2M85 52l-12 3M83 64l-11 -2" {...l} strokeWidth="5" /><path d="M32 70q0 -12 18 -12t18 12q-2 16 -18 16t-18 -16z" fill="#fff" {...o} strokeWidth="3" /><path d="M44 60h12l-6 7z" fill={K} /><path d="M40 74q10 8 20 0" {...l} strokeWidth="3" /><path d="M43 76l3 6 2 -5M57 76l-3 6 -2 -5" fill="#fff" stroke={K} strokeWidth="2" /><g className="blink"><ellipse cx="34" cy="50" rx="6" ry="6.5" fill="#fff" stroke={K} strokeWidth="2.5" /><ellipse cx="66" cy="50" rx="6" ry="6.5" fill="#fff" stroke={K} strokeWidth="2.5" /><circle cx="36" cy="51" r="3.2" fill={K} /><circle cx="64" cy="51" r="3.2" fill={K} /></g><path d="M26 41l15 4M74 41l-15 4" {...l} /></g>],
+  rocket: ['#241a55', <g key="a"><g fill="#ffd23f"><path d="M14 22l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2zM86 14l1.5 4 4 1.5 -4 1.5 -1.5 4 -1.5 -4 -4 -1.5 4 -1.500z" /></g><g className="av-flame"><path d="M36 74q-2 16 14 26q16 -10 14 -26z" fill="#f07b34" {...o} strokeWidth="3" /><path d="M43 74q0 10 7 16q7 -6 7 -16z" fill="#ffd23f" /></g><path d="M30 56L16 76l16 -2M70 56l14 20 -16 -2" fill="#2f63e6" {...o} /><path d="M50 2q24 22 20 72H30Q26 24 50 2z" fill="#e2473f" {...o} /><path d="M50 2q12 11 17 28H33Q38 13 50 2z" fill="#ffd23f" {...o} /><Face y={48} s={.88} m="grin" w={9} /></g>],
+  cobra: ['#1f5a48', <g key="a"><path d="M22 96q-8 -14 14 -16t40 -2q14 6 2 18z" fill="#f6bd2c" {...o} /><path d="M40 90q0 -16 -4 -28Q8 58 14 32Q22 8 50 8t36 24q6 26 -22 30q-4 12 -4 28z" fill="#f6bd2c" {...o} /><path d="M42 88q2 -18 -4 -32q12 -6 24 0q-6 14 -4 32zM24 34q2 14 12 18M76 34q-2 14 -12 18" fill={C} stroke={K} strokeWidth="3" /><path d="M44 68h12M43 76h14M43 84h14" stroke="#d18a10" strokeWidth="3" /><path className="av-tongue" d="M50 48v12l-5 6M50 60l5 6" stroke="#e2473f" strokeWidth="4" fill="none" strokeLinecap="round" /><g className="blink"><path d="M28 28l18 8q-14 8 -18 -8zM72 28l-18 8q14 8 18 -8z" fill="#fff" stroke={K} strokeWidth="3" strokeLinejoin="round" /><circle cx="38" cy="34" r="3" fill="#e2473f" /><circle cx="62" cy="34" r="3" fill="#e2473f" /></g><path d="M42 46q8 4 16 0" {...l} strokeWidth="3" /><path d="M46 14l4 6 4 -6" {...l} strokeWidth="3" /></g>],
+  phoenix: ['#3a1230', <g key="a"><g className="av-flame"><path d="M50 -2q6 14 18 18q0 -8 6 -12q0 18 14 26q10 26 -8 42H20Q2 56 12 30Q26 22 26 4q6 4 6 12Q44 12 50 -2z" fill="#f07b34" {...o} /><path d="M50 16q6 12 16 16q12 18 4 36H30q-8 -18 4 -36q10 -4 16 -16z" fill="#ffd23f" /></g><path d="M22 96q0 -44 28 -46q28 2 28 46z" fill="#e2473f" {...o} /><path d="M34 96q2 -16 16 -20q14 4 16 20z" fill="#ffd23f" stroke={K} strokeWidth="3" /><path d="M42 66h16l-8 13z" fill="#fff" {...o} strokeWidth="3" /><g className="blink"><circle cx="37" cy="60" r="6" fill="#fff" stroke={K} strokeWidth="2.5" /><circle cx="63" cy="60" r="6" fill="#fff" stroke={K} strokeWidth="2.5" /><circle cx="39" cy="61" r="3" fill={K} /><circle cx="61" cy="61" r="3" fill={K} /></g><path d="M29 51l14 5M71 51l-14 5" {...l} /></g>],
+  disco: ['#d6336c', <g key="a"><path d="M50 0v14" {...l} /><circle cx="50" cy="52" r="36" fill="#c4cee6" {...o} /><g className="av-disco"><g fill="#fff"><rect x="20" y="40" width="12" height="11" /><rect x="46" y="20" width="13" height="10" /><rect x="66" y="62" width="12" height="10" /></g><g fill="#6fd8d0"><rect x="33" y="29" width="12" height="10" /><rect x="60" y="73" width="12" height="9" /></g><g fill="#ffd23f"><rect x="62" y="30" width="12" height="10" /><rect x="24" y="64" width="12" height="10" /></g><g fill="#b8a0ff"><rect x="44" y="76" width="13" height="9" /><rect x="74" y="42" width="10" height="11" /></g></g><path d="M16 40h68M16 62h68M32 21q-9 31 0 62M68 21q9 31 0 62M50 16v72" stroke="#8791b5" strokeWidth="2" fill="none" /><circle cx="50" cy="52" r="36" {...l} /><Face y={50} s={1.05} m="cool" w={12} /></g>],
+};
+
+export const hasAvatar = (key: string) => key in CAST;
+
+/** A character on its coloured background, filling a square. Accepts any stored avatar id. */
+export function AvatarArt({ avatar, className, round = true }: { avatar: string; className?: string; round?: boolean }) {
+  const key = shopItem(avatar)?.look ?? avatarKey(avatar);
+  if (key.startsWith('champ-')) return <Medallion game={key.slice(6)} className={className} />;
+  const [bg, art] = CAST[key] ?? CAST.kite!;
+  return (
+    <svg viewBox="0 0 100 100" className={className} aria-hidden style={round ? { borderRadius: '50%' } : undefined}>
+      <rect width="100" height="100" fill={bg} />
+      <g transform="translate(50 52) scale(.88) translate(-50 -50)">{art}</g>
+    </svg>
+  );
+}
+
+/** The champion's medallion: the game's own picture in a gold rim. */
+function Medallion({ game, className }: { game: string; className?: string }) {
+  const meta = getGame(game)?.meta;
+  const p = INKS[meta?.accent ?? 'blue'] ?? INKS.blue!;
+  return (
+    <svg viewBox="0 0 100 100" className={className} aria-hidden style={{ borderRadius: '50%' }}>
+      <circle cx="50" cy="50" r="50" fill="#c98a10" />
+      <circle cx="50" cy="50" r="47" fill="#ffd84d" />
+      {Array.from({ length: 24 }, (_, i) => <circle key={i} cx={50 + 43.5 * Math.cos((i * Math.PI) / 12)} cy={50 + 43.5 * Math.sin((i * Math.PI) / 12)} r="2" fill="#c98a10" />)}
+      <circle cx="50" cy="50" r="38" fill={p.bg} stroke={K} strokeWidth="2.5" />
+      <svg x="14" y="14" width="72" height="72" viewBox="0 0 300 300" style={{ borderRadius: '50%' }}>{SCENES[game]?.(p)}</svg>
+    </svg>
+  );
+}
+````
+
+**components/Chakri.tsx**
+
+````tsx
+import clsx from 'clsx';
+import { CHAKRI_FINISHES, getGame, parseChakri } from '@recess/shared';
+import { INKS, SCENES } from './art/scenes';
+
+const K = '#17204a';
+/** A wavy bottle-top edge. */
+const EDGE = (() => {
+  const n = 22;
+  return Array.from({ length: n * 2 }, (_, i) => { const a = (i * Math.PI) / n; const r = i % 2 ? 55 : 59.5; return `${i ? 'L' : 'M'}${(60 + r * Math.cos(a)).toFixed(1)} ${(60 + r * Math.sin(a)).toFixed(1)}`; }).join('') + 'Z';
+})();
+const RIM = ['#ffffff', '#33407a', '#dfe6ff', '#ffd23f'];
+export const RARITY_INK = { common: '#5b6fa8', rare: '#2f63e6', epic: '#7450dd', legendary: '#b9821a' } as const;
+
+export const chakriName = (id: string) => {
+  const c = parseChakri(id)!;
+  return `${CHAKRI_FINISHES[c.n - 1]!.name} ${getGame(c.game)?.meta.name}`;
+};
+
+/** One spinning disc. `found` false shows only the shape you're missing. */
+export function Chakri({ id, found = true, className }: { id: string; found?: boolean; className?: string }) {
+  const c = parseChakri(id)!;
+  const meta = getGame(c.game)!.meta;
+  const p = INKS[meta.accent] ?? INKS.blue!;
+  const n = c.n;
+  if (!found)
+    return (
+      <svg viewBox="0 0 120 120" className={className} aria-hidden>
+        <path d={EDGE} fill="none" stroke="var(--ink-3)" strokeWidth="2.5" strokeDasharray="5 5" opacity=".55" />
+        <circle cx="60" cy="60" r="44" fill="var(--paper-3)" />
+        <svg x="22" y="22" width="76" height="76" viewBox="0 0 300 300" style={{ filter: 'brightness(0)', opacity: 0.13 }}>{SCENES[c.game]?.(p)}</svg>
+      </svg>
+    );
+  const bg = n === 2 ? '#131a3d' : n === 4 ? '#f6bd2c' : p.bg;
+  return (
+    <span className={clsx('chakri block', className)}>
+      <svg viewBox="0 0 120 120" className="chakri-disc block w-full" aria-hidden>
+        <defs>
+          <linearGradient id="ch-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff4c2" /><stop offset=".45" stopColor="#f0b52c" /><stop offset="1" stopColor="#b9821a" /></linearGradient>
+          <linearGradient id="ch-prism" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ff5f9e" /><stop offset=".25" stopColor="#ffe14d" /><stop offset=".5" stopColor="#4dffb0" /><stop offset=".75" stopColor="#4db8ff" /><stop offset="1" stopColor="#c44dff" /></linearGradient>
+          <clipPath id="ch-in"><circle cx="60" cy="60" r="46" /></clipPath>
+        </defs>
+        <path d={EDGE} fill={n === 4 ? 'url(#ch-gold)' : n === 3 ? 'url(#ch-prism)' : RIM[n - 1]} stroke={K} strokeWidth="2.6" strokeLinejoin="round" />
+        <circle cx="60" cy="60" r="48.5" fill={bg} stroke={K} strokeWidth="2.6" />
+        <g clipPath="url(#ch-in)">
+          {Array.from({ length: 12 }, (_, i) => <path key={i} d="M60 60L54 0h12z" fill={n === 2 ? '#26326b' : n === 4 ? '#ffe48f' : p.light} opacity={n === 1 ? 0.45 : 0.6} transform={`rotate(${i * 30} 60 60)`} />)}
+          {n === 2 && [[28, 30], [90, 26], [96, 70], [24, 76], [60, 18]].map(([x, y], i) => <circle key={i} cx={x} cy={y} r={i % 2 ? 1.6 : 2.2} fill="#fff" />)}
+          <svg x="17" y="18" width="86" height="86" viewBox="0 0 300 300" style={n === 4 ? { filter: 'sepia(1) saturate(2.6) hue-rotate(-8deg) contrast(1.05)' } : n === 2 ? { filter: 'saturate(1.25) brightness(.92)' } : undefined}>{SCENES[c.game]?.(n === 2 ? { ...p, bg: '#131a3d', deep: '#0c1130' } : p)}</svg>
+          {n === 3 && <rect className="chakri-prism" x="0" y="0" width="120" height="120" fill="url(#ch-prism)" opacity=".42" />}
+          {n > 1 && <rect className="sheen" x="0" y="-10" width="24" height="140" fill="#fff" opacity={n === 4 ? 0.55 : 0.28} transform="skewX(-18)" />}
+        </g>
+        <path d="M24 44Q32 24 52 19" stroke="#fff" strokeWidth="4" fill="none" strokeLinecap="round" opacity=".75" />
+        <circle cx="60" cy="60" r="4" fill={K} opacity=".9" /><circle cx="60" cy="60" r="1.7" fill="#fff" />
+      </svg>
+    </span>
+  );
+}
+
+/** The chips packet everything comes in. `open` tears the top strip away. */
+export function PacketArt({ className, open, tint = '#e2473f' }: { className?: string; open?: boolean; tint?: string }) {
+  const zig = (y: number, up: boolean) => Array.from({ length: 21 }, (_, i) => `L${10 + i * 7} ${y + (i % 2 ? (up ? -5 : 5) : 0)}`).join('');
+  return (
+    <svg viewBox="0 0 160 210" className={className} aria-hidden>
+      <path d={`M10 ${open ? 34 : 14}${zig(open ? 34 : 14, true)}V196${zig(196, false).split('L').reverse().filter(Boolean).map((s) => 'L' + s).join('')}Z`} fill={tint} stroke={K} strokeWidth="4" strokeLinejoin="round" />
+      <path d="M22 40Q30 110 20 182M138 40q-8 70 2 142" stroke="#fff" strokeWidth="5" opacity=".35" fill="none" strokeLinecap="round" />
+      <path d={`M12 ${open ? 46 : 30}H148M12 182H148`} stroke={K} strokeWidth="2.5" strokeDasharray="4 4" opacity=".6" />
+      <g transform="translate(80 118)">
+        {Array.from({ length: 16 }, (_, i) => <path key={i} d="M0 0L-7 -52h14z" fill="#ffd23f" transform={`rotate(${i * 22.5})`} />)}
+        <circle r="37" fill="#fff6e0" stroke={K} strokeWidth="3.5" />
+        <circle r="29" fill="#2f63e6" stroke={K} strokeWidth="3" />
+        <path d="M-12 12L12 -12M-12 -12L12 12" stroke="#ffd83f" strokeWidth="8" strokeLinecap="round" />
+      </g>
+      <g textAnchor="middle" style={{ fontFamily: 'var(--font-poster)' }}><text x="80" y="66" fontSize="23" fill="#fff6e0" stroke={K} strokeWidth="6" strokeLinejoin="round" paintOrder="stroke">Chakri</text><text x="80" y="177" fontSize="13" fill="#fff6e0">free inside!</text></g>
+      {!open && <path d="M10 14v16h140V14" fill="none" />}
+    </svg>
+  );
+}
+````
+
+**components/celebrate/cheers.ts**
+
+````ts
+/**
+ * How each game celebrates a win: three different scenes per game, so the same win rarely looks
+ * the same twice. `move` is the choreography (see stage.ts), `props` are the stickers it uses,
+ * `text` is painted across it and `say` is what the announcer calls out (public/voice).
+ */
+export type Move = 'smash' | 'rain' | 'orbit' | 'stampede' | 'cannons' | 'vortex' | 'tower' | 'wave' | 'stamp' | 'curtain' | 'rocket' | 'train' | 'tumble' | 'bubbles';
+export interface Cheer { move: Move; text: string; props: string[]; say: string }
+const c = (move: Move, text: string, props: string, say: string): Cheer => ({ move, text, props: props.split(' '), say });
+
+export const CHEERS: Record<string, [Cheer, Cheer, Cheer]> = {
+  'hand-cricket': [c('smash', 'Out of the park!', '⚾ 🏏 🏟️', 'That’s out of the park! What a hit!'), c('wave', 'The crowd goes wild!', '👏 🥳 🏏 🙌', 'Listen to that crowd!'), c('cannons', 'Champions!', '🏆 🏏 🧤 ⚾', 'Champions! Lift that trophy!')],
+  'name-place-animal-thing': [c('stamp', 'Full marks!', '💯 📝 ✏️', 'Full marks! Straight A’s!'), c('orbit', 'Around the world!', '🌍 🦁 🗺️ 🥭', 'Name, place, animal, winner!'), c('vortex', 'Big brain!', '🧠 💡 📚 ✨', 'What a big brain!')],
+  'tic-tac-toe': [c('stamp', 'Three in a row!', '✏️ ⭐ 📝', 'Three in a row! Easy!'), c('train', 'Lined up!', '⭐ 🌟 ⭐ 🌟', 'All lined up, and it’s a win!'), c('tumble', 'Checkmate-ish!', '🎯 ✏️ ⭐', 'They never saw it coming!')],
+  'dots-and-boxes': [c('tower', 'Boxed them in!', '📦 🎁 🧊 🎁', 'Boxed them right in!'), c('rain', 'All mine!', '🎁 📦 🐝', 'Mine, mine, mine, all mine!'), c('wave', 'Landlord!', '📦 👑 🎁', 'You own the whole street!')],
+  sos: [c('rocket', 'S.O.S. received!', '🛟 🌊 📞', 'Message received, loud and clear!'), c('bubbles', 'Rescued it!', '🛟 🐚 🌊', 'What a rescue!'), c('stamp', 'Signal sent!', '📣 🔤 ⚡', 'Signal sent, game over!')],
+  'rock-paper-scissors': [c('smash', 'Rock solid!', '✊ 🪨 💥', 'Rock solid! Boom!'), c('orbit', 'Mind reader!', '✊ ✋ ✌️ 🔮', 'You read their mind!'), c('cannons', 'Snip snip!', '✌️ ✋ 📝', 'Too quick! Hands down!')],
+  'dumb-charades': [c('curtain', 'Take a bow!', '🎭 🌼 🎬', 'Take a bow, superstar!'), c('rain', 'Blockbuster!', '🍿 🎟️ 🎬', 'It’s a blockbuster!'), c('stampede', 'Red carpet!', '📸 🎬 🎭 🌟', 'The cameras love you!')],
+  'word-chain': [c('train', 'Unbroken!', '🔗 🔤 🔗 🔠', 'Unbroken! What a chain!'), c('vortex', 'Wordsmith!', '🪶 📚 🔤', 'A true wordsmith!'), c('stamp', 'Last word!', '📣 🔤 ⚡', 'And you get the last word!')],
+  'snake-and-ladder': [c('rocket', 'Home on 100!', '🪜 🚀 💯', 'One hundred! You’re home!'), c('train', 'Snake charmer!', '🐍 🎵 🐍 🎶', 'Not even the snakes could stop you!'), c('tower', 'Top of the world!', '🪜 🎲 ⭐', 'Right to the top!')],
+  'memory-cards': [c('orbit', 'Total recall!', '🃏 🧠 🐘', 'Total recall! Incredible!'), c('tumble', 'Perfect match!', '🃏 ✨ 📌', 'It’s a perfect match!'), c('rain', 'You knew it!', '🔮 🃏 ✨', 'You just knew, didn’t you?')],
+  hangman: [c('rocket', 'Saved!', '🎈 🗝️ 🎉', 'Saved, at the very last letter!'), c('stamp', 'Cracked it!', '🗝️ 🔎 🔤', 'You cracked the code!'), c('bubbles', 'Phew!', '😅 🎈 ✨', 'Phew! That was close!')],
+  'would-you-rather': [c('tumble', 'Called it!', '🪙 👁️ ✨', 'You called it!'), c('orbit', 'Mind meld!', '🧠 👁️ 🔮', 'You know them too well!'), c('wave', 'People person!', '🤔 🙌 😜 🥳', 'What a people person!')],
+  'twenty-questions': [c('smash', 'Case closed!', '🔍 🕵️ 💡', 'Case closed, detective!'), c('vortex', 'Elementary!', '❓ 🔍 💡', 'Elementary!'), c('stamp', 'Solved!', '🕵️ 🗝️ ❓', 'Solved, with questions to spare!')],
+  tambola: [c('cannons', 'Full house!', '🎟️ 🔢 🎉 🌼', 'Full house! Full house!'), c('bubbles', 'Lucky numbers!', '🍀 🔢 🎟️', 'Your lucky numbers came up!'), c('rain', 'Jackpot!', '🪙 🎟️ 🔔', 'It’s your lucky day!')],
+  ludo: [c('stampede', 'Home run!', '🎲 🦁 🐘 🏠', 'All four are home!'), c('tumble', 'Six! Six! Six!', '🎲 👑 🎲', 'The king of Ludo!'), c('curtain', 'All hail!', '👑 🤴 🎺', 'All hail the king!')],
+  'paper-football': [c('smash', 'Gooaaal!', '⚽ 🥅 👟', 'Goal! What a goal!'), c('wave', 'They’re on their feet!', '⚽ 📣 🙌 👏', 'The whole stadium is on its feet!'), c('cannons', 'Golden boot!', '👟 ⚽ 🏆', 'And the golden boot goes to you!')],
+  'chinese-whispers': [c('bubbles', 'Loud and clear!', '👂 📞 🤫', 'Loud and clear!'), c('train', 'Pass it on!', '🤫 👂 📣 📞', 'Pass it on, you won!'), c('stamp', 'Heard it first!', '📣 👂 ⚡', 'You heard it here first!')],
+  'truth-or-dare': [c('vortex', 'Fearless!', '🔥 🥤 ⚡', 'Absolutely fearless!'), c('rocket', 'Dare accepted!', '🦸 🌶️ 🔥', 'Dare accepted, and nailed!'), c('orbit', 'Nothing to hide!', '🤫 🥤 💌', 'Nothing left to hide!')],
+  antakshari: [c('curtain', 'Encore!', '🎤 🎶 🌼', 'Encore! Encore!'), c('wave', 'Chart topper!', '🎵 🎤 🥁 🎶', 'Straight to number one!'), c('cannons', 'What a voice!', '🎤 🎵 🪗', 'What a voice!')],
+  'guess-the-drawing': [c('stamp', 'Masterpiece!', '🎨 🖍️ 🖼️', 'It’s a masterpiece!'), c('cannons', 'Colour explosion!', '🖍️ 🎨 🌈', 'Hang it in a gallery!'), c('curtain', 'Unveiled!', '🖼️ 🎨 ✨', 'Going once, going twice, sold!')],
+  carrom: [c('smash', 'Queen covered!', '👑 🎯 💥', 'Queen, and covered!'), c('orbit', 'Board cleared!', '🎯 ⭐ 🐯', 'Cleared the board!'), c('tumble', 'Pocketed!', '🎯 👑 ⭐', 'Straight into the pocket!')],
+  goli: [c('smash', 'Kancha king!', '💎 🪐 💥', 'King of the marbles!'), c('rain', 'Pockets full!', '💎 🪐 🔮', 'Your pockets are full!'), c('cannons', 'What a shot!', '🎯 💎 ✨', 'What a shot!')],
+  stapoo: [c('tower', 'Home square!', '🪨 🧱 🏠 ⭐', 'Hop, hop, home!'), c('stampede', 'Didn’t touch a line!', '👟 🪨 🌟', 'Not one line touched!'), c('bubbles', 'Light as air!', '🎈 👟 ☁️', 'Light as air!')],
+  kabaddi: [c('stampede', 'Super raid!', '🐂 🐺 🦅', 'Super raid! Unstoppable!'), c('smash', 'Le panga!', '💪 💥 🐯', 'Kabaddi, kabaddi, kabaddi! You win!'), c('wave', 'All out!', '🙌 💪 👏 🐂', 'All out! It’s all over!')],
+  'kho-kho': [c('stampede', 'Untouchable!', '🏃 🐆 ⚡', 'Nobody could touch you!'), c('train', 'Kho! Kho! Kho!', '👟 📯 🏃 📣', 'Kho! Kho! Kho! And that’s the game!'), c('rocket', 'Lightning feet!', '👟 ⚡ 🏃', 'Lightning feet!')],
+  lagori: [c('tower', 'All seven up!', '🪨 🧱 🪨 🧱', 'All seven stones are up!'), c('smash', 'Stacked!', '🗿 🧱 💥', 'Stacked and standing!'), c('cannons', 'Pitthu!', '⚾ 🧱 🎉', 'Pitthu! What a finish!')],
+  'connect-four': [c('rain', 'Four in a row!', '🔴 🟡 🔴 🟡', 'Four in a row!'), c('train', 'Connected!', '🟡 🔴 🟡 🔴', 'All connected!'), c('tower', 'Dropped it in!', '🔴 🟡 🥇', 'Dropped it in, and won it!')],
+  'type-racer': [c('stampede', 'Chequered flag!', '🏎️ 🛺 🏁 ⚡', 'And there’s the chequered flag!'), c('rocket', 'Full throttle!', '🚀 ⌨️ ⚡', 'Full throttle!'), c('wave', 'Pole position!', '🏁 🏎️ 🏆 🏁', 'Pole position!')],
+  'typing-test': [c('cannons', 'Lightning fingers!', '⌨️ ⚡ 🔤', 'Lightning fingers!'), c('rain', 'Smoking keys!', '🔤 🔠 🔥', 'Those keys are smoking!'), c('stamp', 'New pace!', '⏱️ ⌨️ 💯', 'That was quick!')],
+  'wordle-race': [c('tower', 'All green!', '🟩 🟩 🟨 🟩', 'All green! Genius!'), c('stamp', 'Word up!', '🔤 🟩 ✨', 'You got the word!'), c('vortex', 'Word wizard!', '🧙 🪄 🔤', 'You’re a word wizard!')],
+  'sequence-memory': [c('orbit', 'Perfect recall!', '🧠 ✨ 🧩', 'Perfect recall!'), c('bubbles', 'In the zone!', '🪩 ✨ 🎶', 'You are in the zone!'), c('vortex', 'Photographic!', '📸 🧠 ⚡', 'A photographic memory!')],
+  'trump-cards': [c('tumble', 'Trumped!', '🃏 👑 🎴', 'Trumped! Every last card!'), c('rain', 'The whole deck!', '🎴 🃏 ⭐', 'You’ve got the whole deck!'), c('stampede', 'Card shark!', '🦈 🃏 🌊', 'Watch out, card shark!')],
+};
+export const DEFAULT_CHEERS = CHEERS['tic-tac-toe']!;
+
+/** Tambola callers have a line for the famous numbers. */
+export const HOUSIE: Record<number, string> = {
+  1: 'First on the board. Number one!', 2: 'One little duck. Two.', 3: 'Cup of tea. Three.', 4: 'Knock at the door. Four.', 5: 'High five! Five.', 6: 'Hit it for six!', 7: 'Lucky seven!', 8: 'Garden gate. Eight.', 9: 'Doctor’s orders. Nine.', 10: 'A perfect ten!',
+  11: 'Legs eleven!', 12: 'One dozen. Twelve.', 13: 'Unlucky for some. Thirteen.', 16: 'Sweet sixteen!', 18: 'Now you can vote. Eighteen!', 20: 'Two and oh. One score. Twenty.', 21: 'Key of the door. Twenty-one.', 22: 'Two little ducks. Twenty-two. Quack quack!', 24: 'Two dozen. Twenty-four.', 25: 'Quarter century. Twenty-five!',
+  30: 'Blind thirty! Three and zero.', 33: 'All the threes. Thirty-three!', 36: 'Three dozen. Thirty-six.', 40: 'Life begins at forty!', 44: 'All the fours. Forty-four!', 45: 'Halfway there. Forty-five.', 47: 'Year of independence. Forty-seven!', 50: 'Half century! Fifty!', 55: 'All the fives. Fifty-five!', 57: 'All the beans. Fifty-seven.',
+  60: 'Three score. Sixty.', 65: 'Retirement age. Sixty-five.', 66: 'Clickety-click! Sixty-six.', 69: 'Same either way up. Sixty-nine.', 75: 'Diamond jubilee. Seventy-five!', 77: 'Sunset strip. Seventy-seven!', 80: 'Eight and blank. Eighty!', 83: 'World Cup year! Eighty-three!', 88: 'Two snowmen, side by side. Eighty-eight!', 90: 'Top of the house. Ninety!',
+};
+````
+
+**components/celebrate/stage.ts**
+
+````ts
+import { stickerUrl } from '@/components/Sticker';
+import type { Cheer, Move } from './cheers';
+
+/**
+ * The celebration stage: fourteen choreographies drawn on one canvas. Each gets the game's own
+ * props and lettering, so 32 games × 3 scenes never look alike. Runs about four seconds.
+ */
+interface Actor { img: HTMLImageElement; x: number; y: number; vx: number; vy: number; s: number; r: number; vr: number; born: number; life: number; kind?: number; a?: number }
+
+const INK = '#17204a';
+const CREAM = '#fff6e0';
+const SHOW = ['#ffd23f', '#e2473f', '#2f63e6', '#1f9a6a', '#7450dd', '#f07b34'];
+const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+const pick = <T,>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)]!;
+const out3 = (k: number) => 1 - (1 - k) ** 3;
+const back = (k: number) => 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2;
+const clamp = (k: number) => Math.max(0, Math.min(1, k));
+
+export function perform(canvas: HTMLCanvasElement, cheer: Cheer, done: () => void): () => void {
+  const x = canvas.getContext('2d')!;
+  const dpr = Math.min(1.75, window.devicePixelRatio || 1);
+  const W = (canvas.width = window.innerWidth * dpr);
+  const H = (canvas.height = window.innerHeight * dpr);
+  const U = Math.min(W, H * 1.1) / 100; // one unit of stage
+  const imgs = cheer.props.map((p) => Object.assign(new Image(), { src: stickerUrl(p) }));
+  const actors: Actor[] = [];
+  const bits: { x: number; y: number; vx: number; vy: number; c: string; s: number; r: number; vr: number; born: number; life: number }[] = [];
+  const add = (a: Partial<Actor>, t: number, i = Math.floor(Math.random() * imgs.length)) => actors.push({ img: imgs[i % imgs.length]!, x: 0, y: 0, vx: 0, vy: 0, s: 10 * U, r: 0, vr: 0, born: t, life: 4, ...a });
+  const burst = (cx: number, cy: number, n: number, t: number, v = 60) => {
+    for (let i = 0; i < n; i++) {
+      const a = rnd(0, 7);
+      const k = rnd(0.3, 1) * v * U;
+      bits.push({ x: cx, y: cy, vx: Math.cos(a) * k, vy: Math.sin(a) * k - 15 * U, c: pick(SHOW), s: rnd(1, 2.4) * U, r: a, vr: rnd(-9, 9), born: t, life: rnd(1.1, 2.1) });
     }
+  };
+  const once = new Set<string>();
+  const at = (id: string, when: number, t: number, fn: () => void) => {
+    if (t >= when && !once.has(id)) once.add(id), fn();
+  };
+  let shake = 0;
+
+  const scenes: Record<Move, (t: number, dt: number) => void> = {
+    smash(t) {
+      const k = clamp(t / 0.55);
+      if (k < 1) {
+        const s = (4 + 62 * k ** 4) * U;
+        draw(imgs[0]!, W / 2 + Math.sin(k * 7) * 18 * U * (1 - k), H * 0.46 - (1 - k) * 22 * U, s, k * 11);
+      }
+      at('hit', 0.55, t, () => {
+        shake = 1;
+        burst(W / 2, H * 0.46, 70, t, 85);
+        for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.28; add({ x: W / 2, y: H * 0.46, vx: Math.cos(a) * rnd(35, 75) * U, vy: Math.sin(a) * rnd(35, 75) * U - 20 * U, vr: rnd(-6, 6), s: rnd(8, 15) * U, kind: 1 }, t, i); }
+      });
+      if (t > 0.55 && t < 3) {
+        // Cracks in the glass.
+        x.save();
+        x.globalAlpha = clamp((3 - t) / 0.8) * 0.9;
+        x.strokeStyle = CREAM;
+        x.lineWidth = 0.6 * U;
+        for (let i = 0; i < 11; i++) {
+          const a = (i / 11) * 6.28 + 0.3;
+          x.beginPath();
+          x.moveTo(W / 2, H * 0.46);
+          for (let j = 1; j < 5; j++) x.lineTo(W / 2 + Math.cos(a + ((i * j * 37) % 10) / 34) * j * 14 * U * out3(clamp((t - 0.55) / 0.2)), H * 0.46 + Math.sin(a + ((i * j * 53) % 10) / 34) * j * 14 * U * out3(clamp((t - 0.55) / 0.2)));
+          x.stroke();
+        }
+        x.restore();
+      }
+    },
+    rain(t) { if (t < 2.2 && Math.random() < 0.5) add({ x: rnd(0, W), y: -10 * U, vy: rnd(10, 40) * U, vx: rnd(-6, 6) * U, vr: rnd(-3, 3), s: rnd(8, 15) * U, kind: 2 }, t); },
+    orbit(t) {
+      const n = 12;
+      const grow = t < 2.6 ? back(clamp(t / 0.7)) : 1 + (t - 2.6) * 2.4;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * 6.28 + t * 1.5;
+        const depth = Math.sin(a);
+        draw(imgs[i % imgs.length]!, W / 2 + Math.cos(a) * 40 * U * grow, H * 0.45 + depth * 21 * U * grow, (11 + depth * 4) * U * clamp(t / 0.4), Math.sin(t * 3 + i) * 0.3, clamp((3.6 - t) / 0.7));
+      }
+      at('b', 2.6, t, () => burst(W / 2, H * 0.45, 60, t, 80));
+    },
+    stampede(t) {
+      if (t < 2.6 && Math.random() < 0.42) { const y = rnd(0.2, 0.92); add({ x: -14 * U, y: y * H, vx: rnd(75, 130) * U, s: (8 + y * 10) * U, kind: 3, life: 3 }, t); }
+      x.save();
+      x.globalAlpha = 0.5 * clamp(t / 0.2) * clamp((3 - t) / 0.6);
+      x.strokeStyle = CREAM;
+      x.lineCap = 'round';
+      for (let i = 0; i < 18; i++) { const p = (t * (1.1 + (i % 5) * 0.2) + i * 0.13) % 1.3; x.lineWidth = (0.4 + (i % 3) * 0.3) * U; x.beginPath(); x.moveTo((p - 0.25) * W, ((i * 61) % 100) / 100 * H); x.lineTo((p - 0.12) * W, ((i * 61) % 100) / 100 * H); x.stroke(); }
+      x.restore();
+      at('s', 0.05, t, () => (shake = 0.5));
+    },
+    cannons(t) {
+      for (const [i, w] of [0, 0.45, 0.9, 1.35].entries()) at(`c${i}`, w, t, () => { for (const side of [0, 1]) { for (let j = 0; j < 7; j++) add({ x: side ? W : 0, y: H, vx: (side ? -1 : 1) * rnd(20, 75) * U, vy: -rnd(75, 130) * U, vr: rnd(-6, 6), s: rnd(8, 14) * U, kind: 1 }, t, j); burst(side ? W : 0, H, 18, t, 110); } });
+    },
+    vortex(t) {
+      const n = 22;
+      if (t < 1.35) for (let i = 0; i < n; i++) { const k = clamp((t - i * 0.016) / 1.2); const r = (1 - k ** 2) * 75 * U; const a = i * 0.9 + k * 9; draw(imgs[i % imgs.length]!, W / 2 + Math.cos(a) * r, H * 0.45 + Math.sin(a) * r * 0.75, (13 - k * 7) * U, a, clamp(k * 5)); }
+      at('x', 1.3, t, () => { shake = 0.7; burst(W / 2, H * 0.45, 80, t, 90); for (let i = 0; i < 18; i++) { const a = (i / 18) * 6.28; add({ x: W / 2, y: H * 0.45, vx: Math.cos(a) * 70 * U, vy: Math.sin(a) * 70 * U - 12 * U, vr: rnd(-7, 7), s: rnd(9, 14) * U, kind: 1 }, t, i); } });
+    },
+    tower(t) {
+      const n = 7;
+      const size = Math.min(13 * U, H / 11);
+      const lean = t > 2.1 ? Math.min(1.5, (t - 2.1) ** 2 * 1.6) : Math.sin(t * 7) * 0.012;
+      x.save();
+      x.translate(W * 0.5, H * 0.97);
+      x.rotate(lean);
+      for (let i = 0; i < n; i++) { const k = clamp((t - i * 0.2) / 0.22); if (k > 0) { draw(imgs[i % imgs.length]!, Math.sin(i * 2.3) * 1.2 * U, -size * (i + 0.5) * 0.92 - (1 - k * k) * 60 * U, size * 1.12, Math.sin(i * 5) * 0.08, clamp((3.4 - t) / 0.5)); } at(`t${i}`, i * 0.2 + 0.2, t, () => (shake = 0.22)); }
+      x.restore();
+      at('fall', 2.85, t, () => { shake = 0.8; burst(W * 0.75, H * 0.85, 50, t, 70); });
+    },
+    wave(t) {
+      const n = Math.ceil(W / (12 * U)) + 1;
+      for (let row = 0; row < 3; row++) for (let i = 0; i < n; i++) { const p = Math.max(0, Math.sin(t * 5 - i * 0.55 - row * 0.4)); draw(imgs[(i + row) % imgs.length]!, (i + (row % 2) / 2) * 12 * U, H - (row * 9 - 2) * U - p * 17 * U + (1 - out3(clamp(t / 0.5))) * 40 * U + clamp((t - 3) / 0.6) * 60 * U, (13 - row) * U, p * 0.25); }
+      if (t < 2.4 && Math.random() < 0.2) burst(rnd(0.1, 0.9) * W, H * rnd(0.1, 0.4), 12, t, 35);
+    },
+    stamp(t) {
+      const n = 9;
+      for (let i = 0; i < n; i++) { const w = 0.35 + i * 0.13; const k = clamp((t - w) / 0.16); if (k <= 0) continue; const a = (i / n) * 6.28 - 1.2; draw(imgs[i % imgs.length]!, W / 2 + Math.cos(a) * 41 * U, H * 0.45 + Math.sin(a) * 27 * U, (14 + (1 - k) * 26) * U, Math.sin(i * 9) * 0.5, k * clamp((3.4 - t) / 0.5)); at(`p${i}`, w + 0.14, t, () => { shake = 0.3; burst(W / 2 + Math.cos(a) * 41 * U, H * 0.45 + Math.sin(a) * 27 * U, 8, t, 32); }); }
+    },
+    curtain(t) {
+      const open = out3(clamp((t - 0.35) / 1.1)) - out3(clamp((t - 2.9) / 0.7)) * 0;
+      for (const side of [-1, 1]) {
+        x.save();
+        x.globalAlpha = clamp((3.3 - t) / 0.4);
+        const w = W * 0.56 * (1 - open * 0.8);
+        const x0 = side < 0 ? 0 : W - w;
+        x.fillStyle = '#b3262e';
+        x.fillRect(x0, 0, w, H);
+        for (let i = 0; i < 9; i++) { x.fillStyle = i % 2 ? '#d63b34' : '#8f1d27'; x.fillRect(x0 + (i * w) / 9, 0, w / 13, H); }
+        x.fillStyle = '#ffd23f';
+        x.fillRect(side < 0 ? w - U : W - w, 0, U, H);
+        x.restore();
+      }
+      // A spotlight and flowers thrown on stage.
+      const g = x.createRadialGradient(W / 2, H * 0.45, 5 * U, W / 2, H * 0.45, 55 * U);
+      g.addColorStop(0, `rgba(255,246,200,${0.5 * open * clamp((3.4 - t) / 0.5)})`);
+      g.addColorStop(1, 'rgba(255,246,200,0)');
+      x.fillStyle = g;
+      x.fillRect(0, 0, W, H);
+      if (t > 0.8 && t < 2.5 && Math.random() < 0.28) { const l = Math.random() < 0.5; add({ x: l ? 0 : W, y: H * 0.95, vx: (l ? 1 : -1) * rnd(20, 60) * U, vy: -rnd(60, 95) * U, vr: rnd(-5, 5), s: rnd(8, 13) * U, kind: 1 }, t); }
+    },
+    rocket(t) {
+      const k = clamp(t / 0.95);
+      const py = H * 1.05 - out3(k) * H * 0.75;
+      if (k < 1) { draw(imgs[1 % imgs.length]!, W / 2 + Math.sin(k * 16) * 1.5 * U, py, 17 * U, Math.sin(k * 16) * 0.05); if (Math.random() < 0.9) bits.push({ x: W / 2 + rnd(-2, 2) * U, y: py + 9 * U, vx: rnd(-6, 6) * U, vy: rnd(20, 50) * U, c: pick(['#ffd23f', '#f07b34', '#fff6e0']), s: rnd(1.2, 3) * U, r: 0, vr: 3, born: t, life: 0.6 }); }
+      for (const [i, w] of [0.95, 1.35, 1.75, 2.15].entries()) at(`r${i}`, w, t, () => { const [cx, cy] = [[0.5, 0.3], [0.22, 0.25], [0.78, 0.22], [0.5, 0.16]][i]!; shake = i ? 0.2 : 0.7; burst(cx! * W, cy! * H, 46, t, 70); for (let j = 0; j < 9; j++) { const a = (j / 9) * 6.28; add({ x: cx! * W, y: cy! * H, vx: Math.cos(a) * 45 * U, vy: Math.sin(a) * 45 * U, vr: rnd(-4, 4), s: rnd(7, 12) * U, kind: 1 }, t, j); } });
+    },
+    train(t) {
+      const n = 14;
+      for (let i = 0; i < n; i++) { const p = t * 0.52 - i * 0.052; if (p < -0.1 || p > 1.4) continue; const q = (d: number) => [d * 1.2 * W - 0.1 * W, H * 0.5 + Math.sin(d * 11) * H * 0.3] as const; const [ax, ay] = q(p); const [bx, by] = q(p + 0.01); draw(imgs[i % imgs.length]!, ax, ay, (i ? 13 : 18) * U, Math.atan2(by - ay, bx - ax) * 0.4); if (Math.random() < 0.05) burst(ax, ay, 4, t, 18); }
+    },
+    tumble(t) {
+      const k = clamp(t / 1.05);
+      const y = H * 0.44 - Math.abs(Math.cos(k * 3.14 * 1.5)) * (1 - k) * 55 * U - (1 - clamp(k * 3)) * 60 * U;
+      const flip = Math.cos(k * 28 * (1 - k * 0.4));
+      if (t < 1.6) { x.save(); x.translate(W / 2, y); x.scale(k < 1 ? Math.max(0.08, Math.abs(flip)) : 1, 1); draw(imgs[0]!, 0, 0, 40 * U * clamp((1.6 - t) / 0.3), (1 - k) * 5); x.restore(); }
+      at('land', 1.05, t, () => { shake = 0.8; burst(W / 2, H * 0.44, 60, t, 75); });
+      if (t > 1.1 && t < 2.3 && Math.random() < 0.35) add({ x: rnd(0, W), y: -8 * U, vy: rnd(25, 55) * U, vr: rnd(-6, 6), s: rnd(7, 12) * U, kind: 2 }, t);
+    },
+    bubbles(t) { if (t < 2.4 && Math.random() < 0.4) add({ x: rnd(0.05, 0.95) * W, y: H + 8 * U, vy: -rnd(28, 55) * U, s: rnd(9, 17) * U, kind: 4, a: rnd(0, 6), life: rnd(1.4, 2.6) }, t); },
+  };
+
+  function draw(img: HTMLImageElement, cx: number, cy: number, s: number, r = 0, alpha = 1) {
+    if (!img.complete || !img.naturalWidth || alpha <= 0 || s <= 0) return;
+    x.save();
+    x.globalAlpha *= alpha;
+    x.translate(cx, cy);
+    x.rotate(r);
+    x.drawImage(img, -s / 2, -s / 2, s, s);
+    x.restore();
   }
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: file.name });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-  return 'saved';
+
+  /** Painted lettering that slams in, letter by letter, on up to two lines. */
+  const lines = (() => {
+    const words = cheer.text.split(' ');
+    if (cheer.text.length < 12 || words.length < 2) return [cheer.text];
+    let best = 1;
+    for (let i = 1; i < words.length; i++) if (Math.abs(words.slice(0, i).join(' ').length - words.slice(i).join(' ').length) < Math.abs(words.slice(0, best).join(' ').length - words.slice(best).join(' ').length)) best = i;
+    return [words.slice(0, best).join(' '), words.slice(best).join(' ')];
+  })();
+  const lead = { smash: 0.55, vortex: 1.3, tumble: 1.05, rocket: 0.95, tower: 0.5, curtain: 0.7 }[cheer.move as string] ?? 0.15;
+  const longest = Math.max(...lines.map((s) => s.length));
+  const fs = Math.min((W * 0.92) / (longest * 0.56), 19 * U, H * 0.2);
+  function letters(t: number) {
+    if (t < lead) return;
+    x.save();
+    x.font = `${fs}px Shrikhand, serif`;
+    x.textBaseline = 'middle';
+    x.lineJoin = 'round';
+    const fade = clamp((3.9 - t) / 0.45);
+    x.globalAlpha = fade;
+    x.translate(W / 2, H * 0.45);
+    x.rotate(-0.045);
+    lines.forEach((line, li) => {
+      const total = x.measureText(line).width;
+      let cx = -total / 2;
+      const y = (li - (lines.length - 1) / 2) * fs * 1.04;
+      const spots = [...line].map((ch) => { const w = x.measureText(ch).width; const p = cx + w / 2; cx += w; return [ch, p, w] as const; });
+      for (const pass of [0, 1]) spots.forEach(([ch, p, w], i) => {
+        const k = clamp((t - lead - (i + li * 5) * 0.025) / 0.26);
+        if (k <= 0) return;
+        const pop = back(k);
+        x.save();
+        x.translate(p, y + Math.sin(t * 5 + i * 0.6) * fs * 0.018 * k);
+        x.scale(pop * (1 + (1 - k) * 0.9), pop * (1 + (1 - k) * 0.9));
+        if (pass === 0) { x.strokeStyle = INK; x.lineWidth = fs * 0.24; x.strokeText(ch, -w / 2, fs * 0.055); x.strokeText(ch, -w / 2, 0); }
+        else { x.fillStyle = li % 2 ? '#ffd23f' : CREAM; x.fillText(ch, -w / 2, 0); }
+        x.restore();
+      });
+    });
+    x.restore();
+  }
+
+  let raf = 0;
+  let start = 0;
+  let last = 0;
+  const frame = (now: number) => {
+    if (!start) start = last = now;
+    const t = (now - start) / 1000;
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    x.clearRect(0, 0, W, H);
+    // The room dims so the show reads over any board.
+    x.fillStyle = `rgba(17,22,52,${0.5 * clamp(t / 0.25) * clamp((3.9 - t) / 0.5)})`;
+    x.fillRect(0, 0, W, H);
+    if (shake > 0.01) { x.translate(rnd(-1, 1) * shake * 2.4 * U, rnd(-1, 1) * shake * 2.4 * U); shake *= 0.86; }
+    scenes[cheer.move](t, dt);
+    for (let i = bits.length - 1; i >= 0; i--) {
+      const b = bits[i]!;
+      const age = t - b.born;
+      if (age > b.life) { bits.splice(i, 1); continue; }
+      b.vy += 95 * U * dt; b.vx *= 0.985; b.x += b.vx * dt; b.y += b.vy * dt; b.r += b.vr * dt;
+      x.save(); x.globalAlpha = clamp((b.life - age) * 3); x.translate(b.x, b.y); x.rotate(b.r); x.fillStyle = b.c; x.fillRect(-b.s, -b.s / 2, b.s * 2, b.s); x.restore();
+    }
+    for (let i = actors.length - 1; i >= 0; i--) {
+      const a = actors[i]!;
+      const age = t - a.born;
+      if (age > a.life || a.y > H + 30 * U || a.x > W + 30 * U) { actors.splice(i, 1); continue; }
+      if (a.kind === 1 || a.kind === 2) a.vy += 95 * U * dt;
+      if (a.kind === 2 && a.y > H - a.s * 0.4 && a.vy > 0) { a.vy *= -0.55; a.vx += rnd(-12, 12) * U; a.y = H - a.s * 0.4; }
+      a.x += a.vx * dt; a.y += a.vy * dt; a.r += a.vr * dt;
+      const hop = a.kind === 3 ? -Math.abs(Math.sin(t * 13 + a.born * 9)) * 4 * U : 0;
+      const sway = a.kind === 4 ? Math.sin(t * 3 + (a.a ?? 0)) * 4 * U : 0;
+      if (a.kind === 4 && age > a.life - 0.12) { burst(a.x + sway, a.y, 5, t, 25); actors.splice(i, 1); continue; }
+      draw(a.img, a.x + sway, a.y + hop, a.s, a.r + (a.kind === 3 ? Math.sin(t * 13 + a.born * 9) * 0.15 : 0), clamp((3.9 - t) / 0.5));
+    }
+    letters(t);
+    if (t < 4) raf = requestAnimationFrame(frame);
+    else { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H); done(); }
+  };
+  let stopped = false;
+  void Promise.race([Promise.all([document.fonts.load('40px Shrikhand'), ...imgs.map((i) => i.decode().catch(() => undefined))]), new Promise((r) => setTimeout(r, 900))]).then(() => { if (!stopped) raf = requestAnimationFrame(frame); });
+  return () => { stopped = true; cancelAnimationFrame(raf); };
+}
+````
+
+**lib/sound.ts**
+
+````ts
+/**
+ * Sound effects, made on the spot (nothing to download). Four packs: each is a small set of
+ * instruments, and every cue is a phrase played on them, with a little variation each time so
+ * repeated moves never sound like a machine.
+ */
+let ctx: AudioContext | null = null;
+let out: AudioNode | null = null;
+let enabled = true;
+type Pack = 'classic' | 'wood' | 'tabla' | 'arcade' | 'musicbox';
+let pack: Pack = 'classic';
+
+export const setSoundEnabled = (v: boolean) => void (enabled = v);
+export const soundOn = () => enabled;
+/** The sound pack from the shop (null for the usual sounds). */
+export const setSoundPack = (p: string | null | undefined) => void (pack = (['wood', 'tabla', 'arcade', 'musicbox'] as string[]).includes(p ?? '') ? (p as Pack) : 'classic');
+
+export function ac() {
+  if (!ctx) {
+    const A = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!A) return null;
+    ctx = new A();
+    // Everything goes through a gentle limiter and a touch of room.
+    const limit = ctx.createDynamicsCompressor();
+    limit.threshold.value = -14;
+    limit.connect(ctx.destination);
+    const room = ctx.createConvolver();
+    const n = Math.floor(ctx.sampleRate * 0.55);
+    const ir = ctx.createBuffer(2, n, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) for (let i = 0, d = ir.getChannelData(ch); i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3.2;
+    room.buffer = ir;
+    const wet = ctx.createGain();
+    wet.gain.value = 0.14;
+    const bus = ctx.createGain();
+    bus.connect(limit);
+    bus.connect(room).connect(wet).connect(limit);
+    out = bus;
+  }
+  if (ctx.state === 'suspended') void ctx.resume();
+  return ctx;
+}
+
+const vary = (x: number, by = 0.03) => x * (1 + (Math.random() - 0.5) * 2 * by);
+
+/** Partials that ring and fade: bells, wood bars, plucked strings. */
+function ring(freq: number, at: number, dur: number, gain: number, partials: [number, number, number][], type: OscillatorType = 'sine') {
+  const a = ac()!;
+  const t = a.currentTime + at;
+  for (const [mult, level, decay] of partials) {
+    const o = a.createOscillator();
+    const g = a.createGain();
+    o.type = type;
+    o.frequency.value = freq * mult;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(gain * level, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur * decay);
+    o.connect(g).connect(out!);
+    o.start(t);
+    o.stop(t + dur * decay + 0.03);
+  }
+}
+/** A burst of filtered noise: taps, chalk, claps, cymbals. */
+function hiss(at: number, dur: number, gain: number, freq: number, q = 1, kind: BiquadFilterType = 'bandpass') {
+  const a = ac()!;
+  const t = a.currentTime + at;
+  const n = Math.ceil(a.sampleRate * dur);
+  const buf = a.createBuffer(1, n, a.sampleRate);
+  for (let i = 0, d = buf.getChannelData(0); i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2;
+  const s = a.createBufferSource();
+  s.buffer = buf;
+  const f = a.createBiquadFilter();
+  f.type = kind;
+  f.frequency.value = freq;
+  f.Q.value = q;
+  const g = a.createGain();
+  g.gain.value = gain;
+  s.connect(f).connect(g).connect(out!);
+  s.start(t);
+}
+/** A drum: pitch drops as it's struck. */
+function thump(from: number, to: number, at: number, dur: number, gain: number) {
+  const a = ac()!;
+  const t = a.currentTime + at;
+  const o = a.createOscillator();
+  const g = a.createGain();
+  o.frequency.setValueAtTime(from, t);
+  o.frequency.exponentialRampToValueAtTime(to, t + dur * 0.6);
+  g.gain.setValueAtTime(gain, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(out!);
+  o.start(t);
+  o.stop(t + dur + 0.02);
+}
+
+const MARIMBA: [number, number, number][] = [[1, 1, 1], [3.93, 0.28, 0.35], [9.2, 0.07, 0.15]];
+const BELL: [number, number, number][] = [[1, 1, 1], [2.01, 0.5, 0.8], [2.99, 0.32, 0.55], [4.2, 0.2, 0.35], [5.4, 0.1, 0.25]];
+const TINY: [number, number, number][] = [[1, 1, 1], [5.8, 0.18, 0.4]];
+
+/** One note and one knock per pack; everything else is built from them. */
+const PACKS: Record<Pack, { note(f: number, at: number, len?: number, g?: number): void; knock(at: number, g?: number): void }> = {
+  classic: { note: (f, at, len = 0.45, g = 0.16) => ring(vary(f, 0.004), at, len, g, MARIMBA), knock: (at, g = 0.3) => (hiss(at, 0.045, g, vary(2100, 0.15), 1.4), thump(vary(420), 190, at, 0.07, g * 0.4)) },
+  wood: { note: (f, at, len = 0.3, g = 0.2) => (ring(vary(f / 2, 0.006), at, len, g, [[1, 1, 1], [2.7, 0.4, 0.4]]), hiss(at, 0.03, 0.12, 1500, 2)), knock: (at, g = 0.5) => (hiss(at, 0.03, g, vary(1250, 0.2), 3), thump(vary(310), 120, at, 0.11, g * 0.7)) },
+  tabla: { note: (f, at, len = 0.5, g = 0.24) => (ring(vary(f / 2, 0.005), at, len, g, [[1, 1, 1], [2.02, 0.5, 0.6], [3.01, 0.3, 0.4]]), hiss(at, 0.02, 0.1, 3200, 1)), knock: (at, g = 0.5) => (Math.random() < 0.5 ? thump(vary(210), 78, at, 0.34, g * 0.9) : (ring(vary(392), at, 0.32, g * 0.45, [[1, 1, 1], [2.02, 0.5, 0.6]]), hiss(at, 0.02, g * 0.3, 3600))) },
+  arcade: { note: (f, at, len = 0.16, g = 0.05) => ring(f, at, len, g, [[1, 1, 1]], 'square'), knock: (at, g = 0.06) => (ring(vary(620, 0.1), at, 0.06, g, [[1, 1, 1]], 'square'), ring(vary(930, 0.1), at + 0.04, 0.06, g, [[1, 1, 1]], 'square')) },
+  musicbox: { note: (f, at, len = 1, g = 0.12) => ring(vary(f * 2, 0.002), at, len, g, TINY), knock: (at, g = 0.12) => ring([1568, 1760, 2093, 2349][Math.floor(Math.random() * 4)]!, at, 0.7, g, TINY) },
+};
+
+const run = (notes: number[], step: number, len?: number, g?: number) => notes.forEach((f, i) => PACKS[pack].note(f, i * step, len, g));
+const N = { C4: 261.6, E4: 329.6, G4: 392, A4: 440, C5: 523.3, D5: 587.3, E5: 659.3, F5: 698.5, G5: 784, A5: 880, B5: 987.8, C6: 1046.5, E6: 1318.5, G6: 1568 };
+
+const cues = {
+  tap: () => PACKS[pack].knock(0),
+  move: () => (PACKS[pack].knock(0), PACKS[pack].note([N.C5, N.D5, N.E5, N.G5][Math.floor(Math.random() * 4)]!, 0.03, 0.2, pack === 'arcade' ? 0.035 : 0.09)),
+  turn: () => run([N.G5, N.C6], 0.11),
+  error: () => (thump(190, 90, 0, 0.16, 0.3), thump(160, 80, 0.13, 0.2, 0.3)),
+  win: () => {
+    run([N.C5, N.E5, N.G5, N.C6, N.G5, N.C6, N.E6], 0.1, 0.6);
+    [N.C4, N.E4, N.G4].forEach((f) => PACKS[pack].note(f, 0.62, 1.1));
+    for (let i = 0; i < 14; i++) hiss(0.65 + Math.random() * 0.9, 0.06, 0.06, 1100 + Math.random() * 1600, 1.2);
+    hiss(0.6, 0.9, 0.07, 7000, 0.5, 'highpass');
+  },
+  lose: () => run([N.G4, N.E4, N.C4], 0.16, 0.5),
+  bell: () => [0, 0.17, 0.34, 0.51].forEach((t) => ring(vary(1180, 0.01), t, 0.9, 0.09, BELL)),
+  join: () => run([N.E5, N.A5], 0.09, 0.3),
+  coin: () => [0, 0.09, 0.17].forEach((t, i) => ring([1975, 2637, 3136][i]!, t, 0.35, 0.06, TINY)),
+  /** Foil tearing. */
+  rip: () => { for (let i = 0; i < 9; i++) hiss(i * 0.026, 0.05, 0.16 + Math.random() * 0.1, 2600 + Math.random() * 3800, 0.8); },
+  shake: () => { for (let i = 0; i < 4; i++) hiss(i * 0.09, 0.07, 0.12, 3800, 0.7); },
+  /** What you found, better by rarity. */
+  common: () => run([N.C5, N.G5], 0.1),
+  rare: () => run([N.C5, N.E5, N.G5, N.B5], 0.09, 0.7),
+  epic: () => (run([N.C5, N.E5, N.G5, N.C6, N.E6], 0.085, 0.9), hiss(0.4, 0.8, 0.06, 7600, 0.5, 'highpass')),
+  legendary: () => {
+    thump(120, 45, 0, 0.7, 0.5);
+    run([N.C5, N.F5, N.A5, N.C6, N.E5, N.G5, N.C6, N.E6, N.G6], 0.09, 1.2);
+    hiss(0.7, 1.4, 0.09, 6500, 0.4, 'highpass');
+  },
+  badge: () => (run([N.G4, N.C5, N.E5, N.G5], 0.08, 0.6), [N.C5, N.E5, N.G5].forEach((f) => PACKS[pack].note(f, 0.4, 1))),
+  crunch: () => { for (let i = 0; i < 5; i++) hiss(i * 0.03 + Math.random() * 0.02, 0.035, 0.22, 1400 + Math.random() * 2600, 1.1); },
+  boom: () => (thump(150, 38, 0, 0.6, 0.7), hiss(0, 0.4, 0.2, 500, 0.5, 'lowpass')),
+  pop: () => thump(vary(300, 0.3), 900, 0, 0.08, 0.16),
+  whoosh: () => hiss(0, 0.45, 0.14, 900, 0.6),
+};
+
+export type Cue = keyof typeof cues;
+
+export function play(cue: Cue) {
+  if (!enabled || typeof window === 'undefined') return;
+  try {
+    if (ac()) cues[cue]();
+  } catch {
+    /* audio unavailable – ignore */
+  }
+}
+/** Hear a pack without switching to it. */
+export function tryPack(p: string) {
+  const was = pack;
+  setSoundPack(p);
+  play('move');
+  setTimeout(() => { setSoundPack(p); play('move'); setSoundPack(was); }, 220);
+  setTimeout(() => { setSoundPack(p); play('turn'); setSoundPack(was); }, 440);
+  setSoundPack(was);
+}
+
+// ── The announcer ────────────────────────────────────────────────────────────
+
+let voiceOn = true;
+let speaking: HTMLAudioElement | null = null;
+export const setVoiceEnabled = (v: boolean) => {
+  voiceOn = v;
+  if (!v) speaking?.pause();
+};
+/** Play a recorded line from public/voice (e.g. "win/ludo-2", "housie/47"). One voice at a time. */
+export function say(line: string, { force, after = 0 }: { force?: boolean; after?: number } = {}) {
+  if (typeof window === 'undefined' || (!force && (!enabled || !voiceOn))) return;
+  setTimeout(() => {
+    speaking?.pause();
+    speaking = new Audio(`/voice/${line}.mp3`);
+    speaking.volume = 0.9;
+    void speaking.play().catch(() => undefined);
+  }, after);
 }
 ````
 
@@ -5945,7 +6991,7 @@ SERVE_WEB_DIST=
 
 LOG_LEVEL=info
 # How long quick play looks for a real opponent before it offers a bot.
-BOT_OFFER_SECONDS=12
+BOT_OFFER_SECONDS=7
 # Seconds a dropped player has to reconnect before forfeiting a running game.
 RECONNECT_GRACE_SECONDS=60
 # Matches shorter than this earn no coins (stops instant-forfeit farming)
@@ -5957,6 +7003,8 @@ AUTH_RATE_LIMIT=
 # Leave unset when the web app is served by the API or uses the Vite dev proxy.
 # Set it when the web app is hosted separately (e.g. Vercel): https://api.example.com
 # VITE_API_URL=
+# Contact address shown in the footer and on About (nothing is shown when it's empty).
+# VITE_CONTACT_EMAIL=
 ````
 
 **package.json**
@@ -5965,7 +7013,7 @@ AUTH_RATE_LIMIT=
 {
   "name": "recess",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "workspaces": [
     "packages/*",
@@ -6140,6 +7188,9 @@ COPY tsconfig.base.json ./
 COPY scripts scripts
 COPY packages packages
 COPY apps apps
+# Shown in the footer. Hosts that pass their settings to the build (Render does) fill it in.
+ARG VITE_CONTACT_EMAIL
+ENV VITE_CONTACT_EMAIL=$VITE_CONTACT_EMAIL
 RUN npm run build && npm prune --omit=dev
 
 FROM node:22-alpine

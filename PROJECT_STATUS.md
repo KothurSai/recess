@@ -1,21 +1,23 @@
 # Project status
 
-_Last updated: 24 Dec 2026_
+_Last updated: 25 Dec 2026_
 
 ## Summary
 
 32 games are implemented and playable in real-time multiplayer on the server-authoritative engine: the 26 from the brief plus Connect 4, Type Racer, Typing Test, Wordle Race, Sequence Memory and Trump Cards (Guess the Drawing was upgraded into Skribbl). Registered players earn and spend coins (wallet, daily rewards, Tuck Shop cosmetics, friendly stakes in private rooms). The app has had a production-hardening pass (dependency upgrades, strict CSP, caching, compression, installable manifest). Games added after the MVP are verified by unit tests and browser smoke tests; they have had less long-form play-testing than the original 8, so expect balance tweaks.
 
-Release 0.3.0 (24 Dec 2026) adds the new look, the card album, Trump Cards and the school ID card; see CHANGELOG.md. The site is not on a public address yet.
+Release 0.4.0 (25 Dec 2026) adds new avatars, chakri packets, a rebuilt shop, celebrations for every game, a recorded announcer, friend-written Truth or Dare, call links, bug reports and more; see CHANGELOG.md. The site is not on a public address yet.
+
+Release 0.3.0 (24 Dec 2026) added the new look, the card album, Trump Cards and the school ID card; see CHANGELOG.md.
 
 ## Test results
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Engine unit + fuzz tests | `npm test -w @recess/shared` | **253 passed** (every bot plays every game to the end) |
-| Backend integration, multiplayer, economy, attack and moderation tests | `npm test -w @recess/server` | **83 passed** |
+| Engine unit + fuzz tests | `npm test -w @recess/shared` | **264 passed** (every bot plays every game to the end) |
+| Backend integration, multiplayer, economy, attack and moderation tests | `npm test -w @recess/server` | **94 passed** |
 | Web logic (Pick for us) | `npm test -w @recess/web` | **2 passed** |
-| Browser E2E (Playwright, Chrome), production build | `npm run test:e2e` | **82 passed** in one run |
+| Browser E2E (Playwright, Chrome), production build | `npm run test:e2e` | **89 passed** in one run |
 | Every game played start to finish in Chrome, laptop and phone sizes, then its replay opened | `npm run test:full -w @recess/web` | **32 of 32** games, **24 of 24** replays, no page errors |
 | Upgrade of an existing embedded (PGlite) database with data | one-off script | passed |
 | Backup, restore into an empty database, row counts compared | `scripts/backup.sh` | passed |

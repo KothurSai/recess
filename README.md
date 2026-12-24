@@ -20,6 +20,13 @@ RECESS brings back the games people played on the last page of their notebooks, 
 - Guest mode (no sign-up) plus accounts with email/password and optional Google sign-in
 - Friends, invites, direct challenges, online presence, blocking and reporting
 - Replays of finished turn-based games, with an optional share link
+- Chakris: 128 spinning discs, four for each game, from packets you earn by playing. Odds are shown, there are no duplicates, and packets are never sold
+- Three celebrations for every game (96 in all) with a recorded announcer, and a “beat me” poster to share a win
+- 32 original avatars, plus a champion's medallion for each game
+- Tuck Shop with a fitting room: tables, move effects, name plates, sound packs, finishers and gear that show up in real games
+- Attendance streak with an automatic sick note, friend streaks, and “Almost there” goals ([the research behind them](docs/ENGAGEMENT.md))
+- Video call link for private rooms ([how to add one-tap calls](docs/VIDEO_CALLS.md))
+- Bug reports from players, read on the moderation desk
 - Card album: every game is an illustrated collectible card; finish a game to get it, keep playing for a bronze, silver and gold edge
 - School ID card you can save or share as a picture
 - “Pick for us”: a random game and house rule for groups that can’t decide

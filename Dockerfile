@@ -11,6 +11,9 @@ COPY tsconfig.base.json ./
 COPY scripts scripts
 COPY packages packages
 COPY apps apps
+# Shown in the footer. Hosts that pass their settings to the build (Render does) fill it in.
+ARG VITE_CONTACT_EMAIL
+ENV VITE_CONTACT_EMAIL=$VITE_CONTACT_EMAIL
 RUN npm run build && npm prune --omit=dev
 
 FROM node:22-alpine

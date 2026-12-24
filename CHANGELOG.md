@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.4.0, 25 December 2026
+
+### Added
+- **Characters.** 20 free avatars and 12 shop ones made from the games' own objects (Lattu, Goli, Tiffin, Googly…), four of them animated. Champions of a game earn its medallion. Old avatars turn into a matching character
+- **Chakris.** 128 collectible discs, four finishes for each game. Games fill a packet; you tear it open. The odds are on the packet, you never get one you have, a full set pays 100 coins, and packets are never sold
+- **Celebrations.** Three different scenes for each game, with the game's own props and lettering, and an announcer. Badges, level-ups and new ranks get their own moment
+- **Recorded announcer** for wins, badges and Tambola numbers, instead of the browser's robot voice
+- **Shop:** tables, move effects, name plates and sound packs that work in every game; a fitting room; four picks at 25% off each day; saving for an item. Gear is bigger on the board and hangs over your table
+- **Share a win** as a poster with a “beat me” link
+- **Truth or Dare:** another player makes up the question, or uses the pack
+- **Video call link** in private rooms (Google Meet, Zoom…)
+- **Report a bug**, from the footer, a game, the results or About. Reports appear on the moderation desk
+- **About page and footer** with the maker's links
+- Sick notes (one missed day a week keeps your streak), friend streaks, “Almost there” goals, and a break reminder after 90 minutes
+- “You're already in a game” now offers to leave it on the spot; 30 seconds after wandering off, a reminder asks whether to stay or leave
+- Four new badges
+
+### Changed
+- Bots take a different time over every move, wait for tokens to finish moving, each keep their own pace, and sometimes react
+- A bot is offered after 7 to 8 seconds (was 12)
+- Snake and Ladder has a new board: curling snakes, wooden ladders, printed squares and real pawns, with six token colours
+- Notifications, toasts and badges redesigned. The side menu's highlight stays inside its rail
+- Sounds are played on modelled instruments instead of beeps
+
+### Database
+- Migration `0005`: `bug_reports`, and `crunches`, `packets` and `sick_day` on `wallets`. Runs by itself on start. Everyone gets one packet to open
+
+
 ## 0.3.0, 24 December 2026
 
 ### Added
