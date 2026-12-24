@@ -1,5 +1,5 @@
 import { and, eq, gt, lt, sql } from 'drizzle-orm';
-import { AVATARS, levelFromXp, type PublicUser } from '@recess/shared';
+import { AVATARS, isFreeAvatar, levelFromXp, type PublicUser } from '@recess/shared';
 import type { Db } from '../db/client.js';
 import { sessions, userProfiles, userSettings, users } from '../db/schema.js';
 import { newToken, sha256 } from '../lib/crypto.js';
@@ -24,7 +24,7 @@ export function toPublic(u: Pick<UserRow, 'id' | 'username' | 'displayName' | 'a
   return { id: u.id, username: u.username, displayName: u.displayName, avatar: u.avatar, isGuest: u.isGuest, level: levelFromXp(xp).level };
 }
 
-export const safeAvatar = (a: string | undefined) => (a && (AVATARS as readonly string[]).includes(a) ? a : AVATARS[Math.floor(Math.random() * AVATARS.length)]!);
+export const safeAvatar = (a: string | undefined) => (a && isFreeAvatar(a) ? a : AVATARS[Math.floor(Math.random() * AVATARS.length)]!);
 
 export async function usernameTaken(db: Db, username: string, exceptId?: string) {
   const rows = await db.select({ id: users.id }).from(users).where(sql`lower(${users.username}) = lower(${username})`).limit(1);

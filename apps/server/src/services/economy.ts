@@ -1,12 +1,20 @@
-import { and, asc, desc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lt, notLike, sql } from 'drizzle-orm';
 import {
   COINS,
   cleanCosmetics,
   dailyRewardFor,
+  PACKET,
+  chakriId,
+  dealsFor,
+  drawChakri,
+  parseChakri,
+  priceToday,
   featuredGameFor,
   listGameMeta,
   shopItem,
   splitPot,
+  SICK_NOTE_EVERY,
+  streakToday,
   utcDateKey,
   type CoinReason,
   type Cosmetics,
@@ -87,7 +95,8 @@ export async function walletInfo(db: Db, userId: string, now = new Date()): Prom
     const w = await lockWallet(tx, userId);
     const owned = await tx.select({ id: inventory.itemId }).from(inventory).where(eq(inventory.userId, userId)).orderBy(asc(inventory.acquiredAt));
     const mastery = await tx.select({ gameId: gameStatistics.gameId, points: gameStatistics.mastery }).from(gameStatistics).where(eq(gameStatistics.userId, userId));
-    const streak = currentStreak(w.loginStreak, w.lastClaimDay, today);
+    const { streak, note } = streakToday(w.loginStreak, w.lastClaimDay, w.sickDay, today);
+    const rest = w.sickDay ? (Date.parse(today) - Date.parse(w.sickDay)) / 86_400_000 : Infinity;
     return {
       balance: w.balance,
       lifetimeEarned: w.lifetimeEarned,
@@ -100,15 +109,12 @@ export async function walletInfo(db: Db, userId: string, now = new Date()): Prom
       featuredGame: featuredGame(now),
       firstWinAvailable: w.firstWinDay !== today,
       mastery: Object.fromEntries(mastery.map((m) => [m.gameId, m.points])),
+      deals: dealsFor(today),
+      crunches: w.crunches,
+      packets: w.packets,
+      sickNote: note ? 'covering' : rest > SICK_NOTE_EVERY ? 'ready' : 'used',
     };
   });
-}
-
-/** Streak still alive if the last claim was today or yesterday. */
-function currentStreak(streak: number, lastClaimDay: string | null, today: string) {
-  if (!lastClaimDay) return 0;
-  const yesterday = utcDateKey(new Date(Date.parse(`${today}T00:00:00Z`) - 86400000));
-  return lastClaimDay === today || lastClaimDay === yesterday ? streak : 0;
 }
 
 export async function claimDaily(db: Db, userId: string, now = new Date()) {
@@ -117,12 +123,16 @@ export async function claimDaily(db: Db, userId: string, now = new Date()) {
   return db.transaction(async (tx) => {
     const w = await lockWallet(tx, userId);
     if (w.lastClaimDay === today) throw new HttpError(409, 'You already collected today’s coins — come back tomorrow');
-    const streak = currentStreak(w.loginStreak, w.lastClaimDay, today) + 1;
+    const kept = streakToday(w.loginStreak, w.lastClaimDay, w.sickDay, today);
+    const streak = kept.streak + 1;
     const day = ((streak - 1) % 7) + 1;
     const amount = dailyRewardFor(day);
-    await tx.update(wallets).set({ loginStreak: streak, lastClaimDay: today }).where(eq(wallets.userId, userId));
+    await tx.update(wallets).set({ loginStreak: streak, lastClaimDay: today, ...(kept.note ? { sickDay: utcDateKey(new Date(Date.parse(today) - 86_400_000)) } : {}) }).where(eq(wallets.userId, userId));
+    // Day 3 and day 7 come with a packet.
+    const packet = day === 3 || day === 7;
+    if (packet) await tx.update(wallets).set({ packets: w.packets + 1 }).where(eq(wallets.userId, userId));
     const balance = await moveCoins(tx, userId, amount, 'daily', `Day ${day} reward`, { ref: today, earned: true });
-    return { amount, day, streak, balance: balance ?? w.balance };
+    return { amount, day, streak, packet, sickNote: kept.note, balance: balance ?? w.balance };
   });
 }
 
@@ -132,10 +142,42 @@ export async function grantItem(tx: Tx, userId: string, itemId: string): Promise
   return rows.length > 0;
 }
 
+/** A finished game adds crunches; a full packet goes on the pile. */
+export async function addCrunches(tx: Tx, userId: string, gained: number) {
+  const w = await lockWallet(tx, userId);
+  const sum = w.crunches + gained;
+  const next = { crunches: sum % PACKET.size, packets: w.packets + Math.floor(sum / PACKET.size) };
+  await tx.update(wallets).set(next).where(eq(wallets.userId, userId));
+  return { gained, ...next };
+}
+
+/** Tear open one packet: always a chakri the player doesn't have, or coins once they have them all. */
+export async function openPacket(db: Db, userId: string, rnd: () => number) {
+  if (await isGuest(db, userId)) throw new HttpError(403, 'Create a free account to collect chakris');
+  return db.transaction(async (tx) => {
+    const w = await lockWallet(tx, userId);
+    if (w.packets < 1) throw new HttpError(409, 'No packets left. Play a few games to fill the next one.');
+    await tx.update(wallets).set({ packets: w.packets - 1 }).where(eq(wallets.userId, userId));
+    const owned = new Set((await tx.select({ id: inventory.itemId }).from(inventory).where(eq(inventory.userId, userId))).map((r) => r.id));
+    const played = await tx.select({ g: gameStatistics.gameId }).from(gameStatistics).where(eq(gameStatistics.userId, userId));
+    const chakri = drawChakri(owned, listGameMeta().map((g) => g.id), new Set(played.map((p) => p.g)), rnd);
+    if (!chakri) {
+      await moveCoins(tx, userId, PACKET.allFoundCoins, 'chakri', 'Packet (you have every chakri)', { earned: true });
+      return { chakri: null, coins: PACKET.allFoundCoins, setComplete: false, found: 128 };
+    }
+    await tx.insert(inventory).values({ userId, itemId: chakri });
+    owned.add(chakri);
+    const { game } = parseChakri(chakri)!;
+    const setComplete = [1, 2, 3, 4].every((n) => owned.has(chakriId(game, n)));
+    if (setComplete) await moveCoins(tx, userId, PACKET.setBonus, 'chakri', 'Full set of chakris', { ref: game, earned: true });
+    return { chakri, coins: setComplete ? PACKET.setBonus : 0, setComplete, found: [...owned].filter((id) => parseChakri(id)).length };
+  });
+}
+
 export async function buyItem(db: Db, userId: string, itemId: string) {
   const item = shopItem(itemId);
   if (!item) throw new HttpError(404, 'That item isn’t in the shop');
-  if (item.mastery) throw new HttpError(403, 'This one can’t be bought. Reach Captain in the game to unlock it.');
+  if (item.mastery) throw new HttpError(403, 'This one can’t be bought. You earn it by playing the game.');
   if (await isGuest(db, userId)) throw new HttpError(403, 'Create a free account to use the shop');
   return db.transaction(async (tx) => {
     await lockWallet(tx, userId);
@@ -143,13 +185,13 @@ export async function buyItem(db: Db, userId: string, itemId: string) {
     if (have) throw new HttpError(409, 'You already own that');
     let balance: number | null;
     try {
-      balance = await moveCoins(tx, userId, -item.price, 'purchase', item.name);
+      balance = await moveCoins(tx, userId, -priceToday(item, dealsFor(utcDateKey())), 'purchase', item.name);
     } catch (e) {
       if (e instanceof CoinError) throw new HttpError(400, e.message);
       throw e;
     }
     await tx.insert(inventory).values({ userId, itemId });
-    const [{ n }] = (await tx.select({ n: sql<number>`count(*)::int` }).from(inventory).where(eq(inventory.userId, userId))) as [{ n: number }];
+    const [{ n }] = (await tx.select({ n: sql<number>`count(*)::int` }).from(inventory).where(and(eq(inventory.userId, userId), notLike(inventory.itemId, 'chakri-%')))) as [{ n: number }];
     return { balance: balance!, owned: n };
   });
 }
@@ -162,7 +204,7 @@ export async function equipItem(db: Db, userId: string, slot: ItemSlot, itemId: 
       const item = shopItem(itemId);
       if (!item || item.slot !== slot) throw new HttpError(400, 'That item doesn’t go there');
       const [have] = await tx.select().from(inventory).where(and(eq(inventory.userId, userId), eq(inventory.itemId, itemId)));
-      if (!have) throw new HttpError(403, item.mastery ? 'Reach Captain in the game to unlock it' : 'Buy it in the shop first');
+      if (!have) throw new HttpError(403, item.mastery ? 'You earn this one by playing the game' : 'Buy it in the shop first');
     }
     if (slot === 'avatar') {
       if (!itemId) throw new HttpError(400, 'Pick a free avatar in your settings instead');

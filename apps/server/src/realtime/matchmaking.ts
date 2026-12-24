@@ -6,7 +6,7 @@ interface Waiting { user: QueueUser; since: number; offered: boolean; timer: Nod
 
 /**
  * Quick Play. People come first: an open public lobby for the game, then anyone else waiting.
- * If nobody turns up within `offerMs`, the player is offered a bot (and keeps their place in
+ * If nobody turns up within `offerMs` (plus up to a second), the player is offered a bot (and keeps their place in
  * the queue until they take it). A user can wait in only one queue at a time.
  */
 export class Matchmaker {
@@ -17,7 +17,7 @@ export class Matchmaker {
     private rooms: RoomManager,
     private notify: { status(userId: string, s: QueueStatus | null): void; matched(userId: string, code: string): void },
     private isBlocked: (a: string, b: string) => Promise<boolean>,
-    private offerMs = 12_000,
+    private offerMs = 7_000,
   ) {}
 
   queuedFor(userId: string) {
@@ -27,8 +27,7 @@ export class Matchmaker {
   private check(user: QueueUser, gameId: string) {
     const mod = getGame(gameId);
     if (!mod) throw new Error('That game isn’t available yet');
-    const active = this.rooms.inActiveGame(user.id);
-    if (active) throw new Error(`You’re still in a game (room ${active})`);
+    this.rooms.assertNotPlaying(user.id);
     return mod;
   }
 
@@ -42,7 +41,7 @@ export class Matchmaker {
     this.check(user, gameId);
     this.leave(user.id);
     const q = this.queues.get(gameId) ?? [];
-    const w: Waiting = { user, since: Date.now(), offered: false, timer: setTimeout(() => this.offer(user.id), this.offerMs) };
+    const w: Waiting = { user, since: Date.now(), offered: false, timer: setTimeout(() => this.offer(user.id), this.offerMs + Math.min(1000, this.offerMs / 7) * Math.random()) };
     q.push(w);
     this.queues.set(gameId, q);
     this.userQueue.set(user.id, gameId);

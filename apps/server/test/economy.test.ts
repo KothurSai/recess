@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { COINS, type MatchReward, type RoomSnapshot, type TicTacToeState, type WalletInfo } from '@recess/shared';
+import { COINS, dealsFor, priceToday, shopItem, utcDateKey, type MatchReward, type RoomSnapshot, type TicTacToeState, type WalletInfo } from '@recess/shared';
+import { eq } from 'drizzle-orm';
+import { wallets } from '../src/db/schema.js';
 import { MemoryStore } from '../src/lib/store.js';
 import { createDb } from '../src/db/client.js';
 import { holdStakes, payMatchCoins, refundOrphanStakes, walletInfo } from '../src/services/economy.js';
@@ -77,7 +79,7 @@ describe('wallet and shop', () => {
     expect((await a.client.post('/api/shop/buy', { itemId: 'nope' })).status).toBe(404);
     const bought = await a.client.post<WalletInfo>('/api/shop/buy', { itemId: 'frame-chalk' });
     expect(bought.status).toBe(200);
-    expect(bought.body.balance).toBe(COINS.startingBalance - 80);
+    expect(bought.body.balance).toBe(COINS.startingBalance - priceToday(shopItem('frame-chalk')!, dealsFor(utcDateKey())));
     expect(bought.body.owned).toContain('frame-chalk');
     expect((await a.client.post('/api/shop/buy', { itemId: 'frame-chalk' })).status).toBe(409);
     expect((await a.client.post('/api/shop/equip', { slot: 'dice', itemId: 'frame-chalk' })).status).toBe(400);
@@ -189,7 +191,9 @@ describe('friendly stakes', () => {
     const rich = await registerUser(srv.url);
     const poor = await registerUser(srv.url);
     await poor.client.post('/api/shop/buy', { itemId: 'avatar-dino' }); // 100 → can't afford it
-    await poor.client.post('/api/shop/buy', { itemId: 'name-red' }); // 100 − 60 = 40
+    // Set directly: shop prices change with the day's picks.
+    await wallet(poor.client);
+    await srv.built.deps.db.update(wallets).set({ balance: 40 }).where(eq(wallets.userId, poor.id));
     const pr = await connect(srv.url, rich.client.cookie, rich.id);
     const pp = await connect(srv.url, poor.client.cookie, poor.id);
     await privateRoom(pr, pp);

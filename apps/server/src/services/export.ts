@@ -1,6 +1,6 @@
 import { desc, eq, or } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
-import { appeals, blocks, coinLedger, friendships, gameStatistics, inventory, matchPlayers, matches, moderationActions, notifications, reports, sessions, userAchievements, userProfiles, userSettings, users, wallets } from '../db/schema.js';
+import { appeals, blocks, bugReports, coinLedger, friendships, gameStatistics, inventory, matchPlayers, matches, moderationActions, notifications, reports, sessions, userAchievements, userProfiles, userSettings, users, wallets } from '../db/schema.js';
 import { deviceName } from './security.js';
 import type { UserRow } from './users.js';
 
@@ -33,6 +33,7 @@ export async function exportAccount(db: Db, me: UserRow) {
     items: (await db.select().from(inventory).where(mine(inventory))).map(drop),
     notifications: (await db.select({ title: notifications.title, body: notifications.body, at: notifications.createdAt }).from(notifications).where(mine(notifications))),
     reportsYouSent: (await db.select({ reason: reports.reason, details: reports.details, status: reports.status, at: reports.createdAt }).from(reports).where(eq(reports.reporterId, me.id))),
+    bugsYouReported: (await db.select({ message: bugReports.message, context: bugReports.context, at: bugReports.createdAt }).from(bugReports).where(eq(bugReports.userId, me.id))),
     moderationOfYourAccount: (await db.select({ action: moderationActions.action, reason: moderationActions.reason, until: moderationActions.until, at: moderationActions.createdAt }).from(moderationActions).where(eq(moderationActions.targetId, me.id))),
     appeals: (await db.select({ message: appeals.message, status: appeals.status, response: appeals.response, at: appeals.createdAt }).from(appeals).where(mine(appeals))),
   };

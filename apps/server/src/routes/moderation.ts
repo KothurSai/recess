@@ -3,7 +3,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { and, asc, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Deps } from '../context.js';
-import { MOD_ACTIONS, appeals, coinLedger, moderationActions, notifications, reports, riskFlags, userProfiles, users, wallets } from '../db/schema.js';
+import { MOD_ACTIONS, appeals, bugReports, coinLedger, moderationActions, notifications, reports, riskFlags, userProfiles, users, wallets } from '../db/schema.js';
 import { HttpError, badRequest, conflict, notFound } from '../lib/errors.js';
 import type { Realtime } from '../realtime/socket.js';
 import { decide } from '../services/moderation.js';
@@ -28,8 +28,8 @@ export function moderationRoutes(app: FastifyInstance, deps: Deps, rt: Realtime)
 
   app.get('/api/mod/overview', async (req) => {
     const me = requireStaff(req);
-    const n = async (t: typeof reports | typeof appeals | typeof riskFlags) => (await db.select({ n: count() }).from(t).where(eq(t.status, 'open')))[0]!.n;
-    return { role: me.role, reports: await n(reports), appeals: await n(appeals), flags: await n(riskFlags) };
+    const n = async (t: typeof reports | typeof appeals | typeof riskFlags | typeof bugReports) => (await db.select({ n: count() }).from(t).where(eq(t.status, 'open')))[0]!.n;
+    return { role: me.role, reports: await n(reports), appeals: await n(appeals), flags: await n(riskFlags), bugs: await n(bugReports) };
   });
 
   app.get('/api/mod/reports', async (req) => {
@@ -47,6 +47,21 @@ export function moderationRoutes(app: FastifyInstance, deps: Deps, rt: Realtime)
     const ids = [...new Set(rows.map((x) => x.t.id))];
     const tally = ids.length ? await db.select({ id: reports.reportedId, n: sql<number>`count(distinct ${reports.reporterId})::int` }).from(reports).where(inArray(reports.reportedId, ids)).groupBy(reports.reportedId) : [];
     return { reports: rows.map(({ r, t, by }) => ({ id: r.id, reason: r.reason, details: r.details, evidence: r.evidence, roomCode: r.roomCode, status: r.status, createdAt: r.createdAt, target: who(t), reporter: who(by), reporters: tally.find((x) => x.id === t.id)?.n ?? 1 })) };
+  });
+
+  app.get('/api/mod/bugs', async (req) => {
+    requireStaff(req);
+    const rows = await db.select({ b: bugReports, u: users }).from(bugReports).leftJoin(users, eq(users.id, bugReports.userId)).orderBy(desc(eq(bugReports.status, 'open')), desc(bugReports.createdAt)).limit(100);
+    return { bugs: rows.map(({ b, u }) => ({ id: b.id, message: b.message, context: b.context, status: b.status, createdAt: b.createdAt, from: who(u) })) };
+  });
+
+  app.post('/api/mod/bugs/:id', async (req) => {
+    requireStaff(req);
+    const { id } = parse(z.object({ id: uuid }), req.params);
+    const { status } = parse(z.object({ status: z.enum(['open', 'done']) }), req.body);
+    const done = await db.update(bugReports).set({ status }).where(eq(bugReports.id, id)).returning({ id: bugReports.id });
+    if (!done.length) throw notFound();
+    return { ok: true };
   });
 
   /** Close a report, with or without doing something about it. */

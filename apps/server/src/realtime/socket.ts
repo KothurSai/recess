@@ -4,7 +4,7 @@ import { fastifyCookie } from '@fastify/cookie';
 import { GameError, clientEvents, type Ack, type ClientEvent, type Cosmetics, type ServerToClient, SERVER_RESTARTING } from '@recess/shared';
 import { webOrigins } from '../config.js';
 import { SESSION_COOKIE, type Deps } from '../context.js';
-import { RoomError, RoomManager } from '../rooms/RoomManager.js';
+import { BusyError, RoomError, RoomManager } from '../rooms/RoomManager.js';
 import { isSuspended, sessionFor, touchUser, toPublic, getProfileXp, type UserRow } from '../services/users.js';
 import { areFriends, friendIds, isBlockedBetween } from '../services/social.js';
 import { recordMatch } from '../services/progression.js';
@@ -96,7 +96,7 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
       async recordMatch(rec) {
         const { matchId, rewards } = await recordMatch(db, rec, new Date(), { minMatchSeconds: cfg.COIN_MIN_MATCH_SECONDS });
         for (const r of rewards) {
-          emitTo(r.userId, 'match:reward', { xp: r.xp, coins: r.coins, breakdown: r.breakdown, balance: r.balance, levelUp: r.levelUp, capped: r.capped, mastery: r.mastery, newCard: r.newCard });
+          emitTo(r.userId, 'match:reward', { xp: r.xp, coins: r.coins, breakdown: r.breakdown, balance: r.balance, levelUp: r.levelUp, capped: r.capped, mastery: r.mastery, newCard: r.newCard, packet: r.packet, streak: r.streak });
           emitTo(r.userId, 'wallet:changed', { balance: r.balance });
           for (const a of r.achievements) emitTo(r.userId, 'notify', { kind: 'achievement', title: `${a.icon} ${a.name}`, body: 'Achievement unlocked!' });
           if (r.levelUp) emitTo(r.userId, 'notify', { kind: 'level-up', title: `Level ${r.levelUp}!`, body: `+${r.xp} XP this match` });
@@ -208,6 +208,7 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
           const data = await handler(parsed.data as ReturnType<(typeof clientEvents)[E]['parse']>);
           ack({ ok: true, data });
         } catch (e) {
+          if (e instanceof BusyError) return ack({ ok: false, error: e.message, busy: e.busy });
           if (e instanceof RoomError || e instanceof GameError) return ack({ ok: false, error: e.message });
           if (e instanceof Error && (event.startsWith('queue:') || event === 'bot:play')) return ack({ ok: false, error: e.message });
           log.error({ err: (e as Error).message, event }, 'socket handler failed');
@@ -252,6 +253,10 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
     });
     on('room:stake', ({ amount }) => rooms.setStake(user.id, amount));
     on('room:react', ({ emoji }) => rooms.react(user.id, emoji));
+    on('room:call', async ({ url }) => {
+      await seldom(user.id, 'call', 10, 60, 'Give it a moment');
+      rooms.setCall(user.id, url);
+    });
     on('room:lobby', () => rooms.toLobby(user.id));
     on('room:rematch', ({ vote }) => rooms.rematch(user.id, vote));
     on('room:chat', ({ text }) => {

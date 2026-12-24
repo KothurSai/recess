@@ -2,10 +2,10 @@ import type { FastifyInstance } from 'fastify';
 import { and, desc, eq, ilike, inArray, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Deps } from '../context.js';
-import { blocks, friendRequests, matchPlayers, matches, notifications, reports, userProfiles, userSettings, users } from '../db/schema.js';
+import { bugReports, blocks, friendRequests, matchPlayers, matches, notifications, reports, userProfiles, userSettings, users } from '../db/schema.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import type { Realtime } from '../realtime/socket.js';
-import { addFriendship, areFriends, friendsWithProfiles, isBlockedBetween, removeFriendship } from '../services/social.js';
+import { addFriendship, areFriends, friendStreaks, friendsWithProfiles, isBlockedBetween, removeFriendship } from '../services/social.js';
 import { checkSocialAchievements } from '../services/progression.js';
 import { getProfileXp, toPublic } from '../services/users.js';
 import { parse, requireAccount, requireUser } from './helpers.js';
@@ -25,9 +25,10 @@ export function socialRoutes(app: FastifyInstance, deps: Deps, rt: Realtime) {
     const me = requireAccount(req);
     const friends = await friendsWithProfiles(db, me.id);
     const online = await visibleOnline(friends.map((f) => f.id));
+    const together = await friendStreaks(db, me.id, friends.map((f) => f.id));
     return {
       friends: friends
-        .map((f) => ({ ...f, online: online.has(f.id), roomCode: online.has(f.id) ? rt.rooms.roomOf(f.id) : null }))
+        .map((f) => ({ ...f, streak: together.get(f.id) ?? 0, online: online.has(f.id), roomCode: online.has(f.id) ? rt.rooms.roomOf(f.id) : null }))
         .sort((a, b) => Number(b.online) - Number(a.online) || a.displayName.localeCompare(b.displayName)),
     };
   });
@@ -165,6 +166,20 @@ export function socialRoutes(app: FastifyInstance, deps: Deps, rt: Realtime) {
     // Chat isn't stored, so keep the lines a moderator needs, and only if the reporter could see them.
     const evidence = body.roomCode && rt.rooms.roomOf(me.id) === body.roomCode ? rt.rooms.saidBy(body.roomCode, body.userId) : [];
     await db.insert(reports).values({ reporterId: me.id, reportedId: body.userId, reason: body.reason, details: body.details, roomCode: body.roomCode ?? null, evidence });
+    reply.code(201);
+    return { ok: true };
+  });
+
+  /** Something's broken? Anyone can say so, signed in or not. */
+  app.post('/api/bugs', { config: { rateLimit: { max: 6, timeWindow: '1 hour' } } }, async (req, reply) => {
+    const body = parse(
+      z.object({
+        message: z.string().trim().min(5, 'Tell us a little more (at least 5 characters)').max(2000),
+        context: z.object({ page: z.string().max(120), game: z.string().max(40), browser: z.string().max(300), screen: z.string().max(20) }).partial().default({}),
+      }),
+      req.body,
+    );
+    await db.insert(bugReports).values({ userId: req.user?.id ?? null, message: body.message, context: body.context as Record<string, string> });
     reply.code(201);
     return { ok: true };
   });

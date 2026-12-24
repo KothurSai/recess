@@ -36,6 +36,13 @@
       "when": 1798122132666,
       "tag": "0004_foreign_key_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798140222744,
+      "tag": "0005_chakris_bug_reports",
+      "breakpoints": true
     }
   ]
 }

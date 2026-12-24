@@ -184,6 +184,8 @@ export async function buildApp(cfg: Config, opts: { store?: EphemeralStore; migr
         setHeaders(res, filePath) {
           const p = filePath.replaceAll('\\', '/');
           if (p.includes('/assets/')) res.header('cache-control', 'public, max-age=31536000, immutable');
+          // Stickers and voice lines never change once published.
+          else if (/\/(stickers|voice)\//.test(p)) res.header('cache-control', 'public, max-age=2592000');
           else res.header('cache-control', 'public, max-age=3600');
         },
       });

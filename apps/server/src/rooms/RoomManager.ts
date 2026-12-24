@@ -9,6 +9,8 @@ import { hasReplay,
   newSeat,
   getGame,
   STAKE_OPTIONS,
+  REACTIONS,
+  callUrl,
   type Cosmetics,
   type AnyGameModule,
   type BotSeat,
@@ -119,6 +121,8 @@ interface Room {
   /** Removed by the host; can't come back unless invited. */
   removed: string[];
   chat: ChatMessage[];
+  /** Video call link for the room. */
+  call?: { url: string; by: string } | null;
   /** What each bot is thinking (server only). */
   bots: BotSeat[];
   botSkill: number;
@@ -130,6 +134,12 @@ interface Room {
 }
 
 export class RoomError extends Error {}
+/** The player is in the middle of another game; says which, so the app can offer to leave it. */
+export class BusyError extends RoomError {
+  constructor(readonly busy: { code: string; gameId: string }) {
+    super(`You’re still in a game (room ${busy.code}). Leave it first.`);
+  }
+}
 
 const MAX_SPECTATORS = 20;
 const SNAPSHOT_TTL = 6 * 3600;
@@ -521,6 +531,24 @@ export class RoomManager {
     this.changed(room);
   }
 
+  /** Share (or take down) a video call link with the room. */
+  setCall(userId: string, raw: string | null) {
+    const { room, member } = this.ctx(userId);
+    if (!room.isPrivate) throw new RoomError('Video calls are for private rooms with people you know');
+    if (raw === null) {
+      if (!room.call) return;
+      if (room.call.by !== userId && room.hostId !== userId) throw new RoomError('Only the host or whoever added the call can remove it');
+      room.call = null;
+      this.systemChat(room, `${member.user.displayName} removed the video call`);
+    } else {
+      const url = callUrl(raw);
+      if (!url) throw new RoomError('That doesn’t look like a Google Meet or Zoom link');
+      room.call = { url, by: userId };
+      this.systemChat(room, `${member.user.displayName} started a video call. Tap “Join call” at the top.`);
+    }
+    this.changed(room);
+  }
+
   /** Floating emoji reactions; rate-limited per member, not stored. */
   react(userId: string, emoji: string) {
     const { room, member } = this.ctx(userId);
@@ -529,6 +557,19 @@ export class RoomManager {
     member.lastReactAt = now;
     const p = { from: userId, emoji, id: randomUUID() };
     for (const m of people(room)) this.emit(m.user.id, 'room:reaction', p);
+    // Bots join in now and then.
+    if (this.rng.next() < 0.45) this.botReact(room, emoji);
+  }
+
+  private botReact(room: Room, to: string | null) {
+    const bots = [...room.members.values()].filter((m) => m.bot && !m.spectator);
+    if (!bots.length) return;
+    const from = this.rng.pick(bots).user.id;
+    const emoji = to && this.rng.next() < 0.4 ? to : this.rng.pick(REACTIONS);
+    setTimeout(() => {
+      const r = this.rooms.get(room.code);
+      if (r?.members.has(from)) for (const m of people(r)) this.emit(m.user.id, 'room:reaction', { from, emoji, id: randomUUID() });
+    }, 900 + this.rng.next() * 2400).unref();
   }
 
   /** Escrow keys of staked games currently being played (for the restart sweep). */
@@ -649,6 +690,7 @@ export class RoomManager {
       outcome: room.outcome,
       rematchVotes: [...room.rematchVotes],
       matchId: room.matchId,
+      ...(room.call ? { call: room.call } : {}),
     };
   }
 
@@ -762,9 +804,13 @@ export class RoomManager {
     if (room.hostId !== userId) throw new RoomError('Only the host can do that');
   }
 
+  assertNotPlaying(userId: string) {
+    const code = this.inActiveGame(userId);
+    if (code) throw new BusyError({ code, gameId: this.rooms.get(code)!.gameId });
+  }
+
   private ensureFree(userId: string) {
-    const active = this.inActiveGame(userId);
-    if (active) throw new RoomError(`You’re still in a game (room ${active}). Leave it first.`);
+    this.assertNotPlaying(userId);
     if (this.userRoom.has(userId)) this.leave(userId);
   }
 

@@ -2,6 +2,9 @@ import { and, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import {
   ACHIEVEMENTS,
   COINS,
+  PACKET,
+  championAvatar,
+  listGameMeta,
   MASTERY_POINTS,
   MASTERY_REWARD_TIER,
   MASTERY_TIERS,
@@ -30,7 +33,7 @@ import {
 } from '../db/schema.js';
 import type { MatchRecord } from '../rooms/RoomManager.js';
 import { recordBotResult } from './bots.js';
-import { balanceOf, grantItem, featuredGame, moveCoins, payFirstWin, payMatchCoins, settleStakes } from './economy.js';
+import { addCrunches, balanceOf, grantItem, featuredGame, moveCoins, payFirstWin, payMatchCoins, settleStakes } from './economy.js';
 
 export interface Reward {
   userId: string;
@@ -46,9 +49,12 @@ export interface Reward {
   mastery: { game: string; tier: string; item: string | null } | null;
   /** First counted game: the game's card joins the player's album. */
   newCard: string | null;
+  /** Crunches towards the next chakri packet. */
+  packet: { gained: number; crunches: number; packets: number } | null;
+  streak: number;
 }
 
-const emptyReward = (userId: string): Reward => ({ userId, xp: 0, levelUp: null, achievements: [], challenges: [], coins: 0, breakdown: [], balance: 0, capped: false, mastery: null, newCard: null });
+const emptyReward = (userId: string): Reward => ({ userId, xp: 0, levelUp: null, achievements: [], challenges: [], coins: 0, breakdown: [], balance: 0, capped: false, mastery: null, newCard: null, packet: null, streak: 0 });
 
 export const seasonKey = (d = new Date()) => `S:${d.getUTCFullYear()}-Q${Math.floor(d.getUTCMonth() / 3) + 1}`;
 export const weekKey = (d = new Date()) => `W:${isoWeekKey(d)}`;
@@ -152,13 +158,16 @@ async function applyProgression(
     reward.capped = capped;
     if (paid > 0) reward.breakdown.push({ label: featured ? `${solo ? 'Practice' : win ? 'Win' : draw ? 'Draw' : 'Played'} (featured ×${COINS.featuredMultiplier})` : vsBots ? (win ? 'Beat the bot' : 'Played a bot') : solo ? 'Practice run' : win ? 'Win' : draw ? 'Draw' : 'Played', coins: paid });
     reward.coins += paid;
+    let crunches: number = win ? PACKET.win : PACKET.play;
     if (win) {
       const bonus = await payFirstWin(tx, userId, today);
       if (bonus) {
         reward.breakdown.push({ label: 'First win of the day', coins: bonus });
         reward.coins += bonus;
+        crunches += PACKET.firstWinOfDay;
       }
     }
+    reward.packet = await addCrunches(tx, userId, crunches);
   }
 
   const next = {
@@ -280,10 +289,17 @@ async function applyProgression(
   if (tierNow > masteryFor((gs?.mastery ?? 0) - masteryGain).tier) {
     const item = tierNow >= MASTERY_REWARD_TIER ? masteryItem(gameId) : undefined;
     const fresh = item ? await grantItem(tx, userId, item.id) : false;
-    reward.mastery = { game: gameId, tier: MASTERY_TIERS[tierNow]!.name, item: fresh ? item!.name : null };
-    await tx.insert(notifications).values({ userId, kind: 'info', title: `${meta?.name ?? 'Game'}: ${MASTERY_TIERS[tierNow]!.name}`, body: fresh ? `You unlocked “${item!.name}”. Equip it in the shop.` : 'You moved up a mastery tier.' });
+    // Champions also get the game's medallion to wear.
+    const medal = tierNow >= MASTERY_REWARD_TIER + 1 ? championAvatar(gameId) : undefined;
+    const freshMedal = medal ? await grantItem(tx, userId, medal.id) : false;
+    reward.mastery = { game: gameId, tier: MASTERY_TIERS[tierNow]!.name, item: fresh ? item!.name : freshMedal ? `${meta?.name} Champion medallion` : null };
+    await tx.insert(notifications).values({ userId, kind: 'info', title: `${meta?.name ?? 'Game'}: ${MASTERY_TIERS[tierNow]!.name}`, body: fresh ? `You unlocked “${item!.name}”. Equip it in the shop.` : freshMedal ? 'You unlocked the champion’s medallion. Wear it as your avatar.' : 'You moved up a mastery tier.' });
   }
   if (tierNow >= MASTERY_REWARD_TIER) earned.add('team-captain');
+  if (reward.newCard) {
+    const [{ n }] = (await tx.select({ n: sql<number>`count(*)::int` }).from(gameStatistics).where(and(eq(gameStatistics.userId, userId), gt(gameStatistics.mastery, 0)))) as [{ n: number }];
+    if (n >= listGameMeta().length) earned.add('whole-school');
+  }
   if (vsBots && win) {
     const beaten = await tx.select({ g: gameStatistics.gameId }).from(gameStatistics).where(and(eq(gameStatistics.userId, userId), gt(gameStatistics.botWins, 0)));
     if (beaten.length >= 5) earned.add('bot-buster');
@@ -308,6 +324,7 @@ async function applyProgression(
   if (next.gamesPlayed >= 100) earned.add('centurion');
   xp += await grantAchievements(tx, userId, [...earned], reward);
 
+  reward.streak = win && !vsBots ? next.winStreak : 0;
   const before = levelFromXp(prof.xp).level;
   const total = prof.xp + xp;
   const after = levelFromXp(total).level;

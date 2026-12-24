@@ -155,6 +155,21 @@ export const reports = pgTable(
   (t) => [index('reports_status_idx').on(t.status, t.createdAt), index('reports_reported_idx').on(t.reportedId), index('reports_reporter_idx').on(t.reporterId)],
 );
 
+/** Problems players told us about. Kept without the account if it's deleted. */
+export const bugReports = pgTable(
+  'bug_reports',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    message: text('message').notNull(),
+    /** Page, game and browser, to help reproduce it. */
+    context: jsonb('context').$type<Record<string, string>>().notNull().default({}),
+    status: text('status', { enum: ['open', 'done'] }).notNull().default('open'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('bug_reports_status_idx').on(t.status, t.createdAt), index('bug_reports_user_idx').on(t.userId)],
+);
+
 /** Catalog mirror of the game registry (seeded) so matches have a FK target. */
 export const games = pgTable('games', {
   id: text('id').primaryKey(),
@@ -323,6 +338,11 @@ export const wallets = pgTable(
     lastClaimDay: text('last_claim_day'),
     firstWinDay: text('first_win_day'),
     equipped: jsonb('equipped').notNull().default({}),
+    /** Crunches towards the next chakri packet, and packets not opened yet. Everyone starts with one, and the next half full. */
+    crunches: integer('crunches').notNull().default(2),
+    packets: integer('packets').notNull().default(1),
+    /** The last missed day a sick note covered. */
+    sickDay: text('sick_day'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [check('wallets_balance_nonneg', sql`${t.balance} >= 0`), index('wallets_lifetime_idx').on(t.lifetimeEarned)],

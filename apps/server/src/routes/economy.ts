@@ -1,13 +1,14 @@
 import type { FastifyInstance } from 'fastify';
+import { randomInt } from 'node:crypto';
 import { z } from 'zod';
 import { SHOP_ITEMS, type ItemSlot } from '@recess/shared';
 import type { Deps } from '../context.js';
 import type { Realtime } from '../realtime/socket.js';
-import { buyItem, claimDaily, equipItem, ledger, walletInfo } from '../services/economy.js';
+import { buyItem, claimDaily, equipItem, ledger, openPacket, walletInfo } from '../services/economy.js';
 import { grantAndApply } from '../services/progression.js';
 import { parse, requireAccount } from './helpers.js';
 
-const SLOTS = ['avatar', 'frame', 'nameColour', 'dice', 'cardBack', 'celebration', 'gear'] as const satisfies readonly ItemSlot[];
+const SLOTS = ['avatar', 'table', 'effect', 'plate', 'sound', 'frame', 'nameColour', 'dice', 'cardBack', 'celebration', 'gear'] as const satisfies readonly ItemSlot[];
 
 export function economyRoutes(app: FastifyInstance, { db }: Deps, rt: Realtime) {
   const tight = { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } };
@@ -26,8 +27,19 @@ export function economyRoutes(app: FastifyInstance, { db }: Deps, rt: Realtime) 
   app.post('/api/wallet/daily', tight, async (req) => {
     const me = requireAccount(req);
     const r = await claimDaily(db, me.id);
+    if (r.streak >= 7) await db.transaction((tx) => grantAndApply(tx, me.id, ['perfect-attendance']));
     rt.io.to(`user:${me.id}`).emit('wallet:changed', { balance: r.balance });
     return r;
+  });
+
+  app.post('/api/packets/open', tight, async (req) => {
+    const me = requireAccount(req);
+    const r = await openPacket(db, me.id, () => randomInt(1_000_000) / 1_000_000);
+    const ids = [...(r.found >= 10 ? ['chakri-hunter'] : []), ...(r.setComplete ? ['full-set'] : [])];
+    const reward = ids.length ? await db.transaction((tx) => grantAndApply(tx, me.id, ids)) : null;
+    const wallet = await walletInfo(db, me.id);
+    rt.io.to(`user:${me.id}`).emit('wallet:changed', { balance: wallet.balance });
+    return { chakri: r.chakri, coins: r.coins, setComplete: r.setComplete, achievements: reward?.achievements.map((a) => a.name) ?? [], wallet };
   });
 
   app.get('/api/shop', async () => ({ items: SHOP_ITEMS }));
