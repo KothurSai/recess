@@ -16,6 +16,8 @@
     "db:migrate": "npm run db:migrate -w @recess/server",
     "db:generate": "npm run db:generate -w @recess/server",
     "start": "node apps/server/dist/index.js",
+    "staff": "npm run staff -w @recess/server --",
+    "secrets": "node scripts/scan-secrets.mjs",
     "verify": "node scripts/verify-deploy.mjs"
   },
   "devDependencies": {

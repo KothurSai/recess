@@ -98,7 +98,7 @@ export const passwordResets = pgTable('password_resets', {
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   usedAt: timestamp('used_at', { withTimezone: true }),
   createdAt: createdAt(),
-});
+}, (t) => [index('password_resets_user_idx').on(t.userId)]);
 
 /** Undirected friendship stored once with user_a < user_b. */
 export const friendships = pgTable(
@@ -133,7 +133,7 @@ export const blocks = pgTable(
     blockedId: uuid('blocked_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
     createdAt: createdAt(),
   },
-  (t) => [primaryKey({ columns: [t.blockerId, t.blockedId] })],
+  (t) => [primaryKey({ columns: [t.blockerId, t.blockedId] }), index('blocks_blocked_idx').on(t.blockedId)],
 );
 
 export const reports = pgTable(
@@ -152,7 +152,7 @@ export const reports = pgTable(
     handledAt: timestamp('handled_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
-  (t) => [index('reports_status_idx').on(t.status, t.createdAt)],
+  (t) => [index('reports_status_idx').on(t.status, t.createdAt), index('reports_reported_idx').on(t.reportedId), index('reports_reporter_idx').on(t.reporterId)],
 );
 
 /** Catalog mirror of the game registry (seeded) so matches have a FK target. */
@@ -175,7 +175,7 @@ export const gameRooms = pgTable(
     createdAt: createdAt(),
     closedAt: timestamp('closed_at', { withTimezone: true }),
   },
-  (t) => [index('game_rooms_code_idx').on(t.code)],
+  (t) => [index('game_rooms_code_idx').on(t.code), index('game_rooms_host_idx').on(t.hostId)],
 );
 
 export const matches = pgTable(
@@ -277,7 +277,7 @@ export const leaderboardEntries = pgTable(
     wins: integer('wins').notNull().default(0),
     played: integer('played').notNull().default(0),
   },
-  (t) => [primaryKey({ columns: [t.period, t.gameId, t.userId] }), index('leaderboard_rank_idx').on(t.period, t.gameId, t.points)],
+  (t) => [primaryKey({ columns: [t.period, t.gameId, t.userId] }), index('leaderboard_rank_idx').on(t.period, t.gameId, t.points), index('leaderboard_user_idx').on(t.userId)],
 );
 
 export const dailyChallengeProgress = pgTable(
@@ -368,7 +368,7 @@ export const stakes = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     settledAt: timestamp('settled_at', { withTimezone: true }),
   },
-  (t) => [primaryKey({ columns: [t.roundKey, t.userId] }), index('stakes_status_idx').on(t.status, t.createdAt)],
+  (t) => [primaryKey({ columns: [t.roundKey, t.userId] }), index('stakes_status_idx').on(t.status, t.createdAt), index('stakes_user_idx').on(t.userId)],
 );
 
 export const recoveryCodes = pgTable(

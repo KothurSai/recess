@@ -29,6 +29,9 @@ services:
       # Sign-ups/log-ins per minute from one IP address (friends often share one Wi-Fi).
       - key: AUTH_RATE_LIMIT
         value: 30
+      # Locks two-step sign-in secrets. Render makes it up once; changing it later breaks everyone's codes.
+      - key: ENCRYPTION_KEY
+        generateValue: true
       # Optional, add in the dashboard:
       #   WEB_ORIGIN, API_URL – both https://your.domain, only with a custom domain
       #   SMTP_URL, MAIL_FROM – password-reset email. Free Render blocks ports 25/465/587: use 2525

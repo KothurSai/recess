@@ -9,3 +9,5 @@ test-results
 .data
 apps/web/e2e-shots/
 dump.rdb
+backups/
+*.dump

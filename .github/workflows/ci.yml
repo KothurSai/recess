@@ -1,0 +1,38 @@
+name: Checks
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '17 3 * * 1' # new advisories turn up in code that hasn't changed
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: recess, POSTGRES_PASSWORD: recess, POSTGRES_DB: recess_test }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U recess" --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run secrets
+      - name: Known vulnerabilities in what we ship
+        run: npm audit --omit=dev --audit-level=moderate
+      - run: npm run build
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+        env:
+          DATABASE_URL: postgres://recess:recess@localhost:5432/recess_test
+          E2E_DATABASE_URL: postgres://recess:recess@localhost:5432/recess_test
