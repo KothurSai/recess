@@ -62,7 +62,8 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 export async function recordMatch(db: Db, rec: MatchRecord, now = new Date(), opts: { minMatchSeconds?: number } = {}): Promise<{ matchId: string; rewards: Reward[] }> {
   return db.transaction(async (tx) => {
     const ids = rec.players.map((p) => p.id);
-    const existing = await tx.select({ id: users.id, isGuest: users.isGuest }).from(users).where(inArray(users.id, ids));
+    // Locked: an account deleted at this very moment must not take the other players' result with it.
+    const existing = await tx.select({ id: users.id, isGuest: users.isGuest }).from(users).where(inArray(users.id, ids)).for('key share');
     const guestById = new Map(existing.map((u) => [u.id, u.isGuest]));
     const players = rec.players.filter((p) => guestById.has(p.id));
 

@@ -24,6 +24,8 @@ const schema = z.object({
   /** 32+ characters. Encrypts two-step sign-in secrets; without it (in production) that feature is off. */
   ENCRYPTION_KEY: z.string().min(32).optional().or(z.literal('').transform(() => undefined)),
   /** Days a finished game can be replayed. 0 turns replays off. */
+  /** Off when a restricted database role runs the app and an owner runs `npm run db:migrate` first. */
+  MIGRATE_ON_START: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
   REPLAY_DAYS: z.coerce.number().int().min(0).max(365).default(30),
   SESSION_TTL_DAYS: z.coerce.number().int().default(30),
   /** Override the Secure cookie flag. Unset = Secure in production (or with cross-site cookies). */

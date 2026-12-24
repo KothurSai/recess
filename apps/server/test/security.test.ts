@@ -4,6 +4,7 @@ import { eq, sql } from 'drizzle-orm';
 import { coinLedger, notifications, recoveryCodes, stakes, users, wallets } from '../src/db/schema.js';
 import { stepNow, totpAt } from '../src/services/security.js';
 import { sweepEconomy } from '../src/services/moderation.js';
+import { safeError } from '../src/lib/log-safe.js';
 import { MemoryStore } from '../src/lib/store.js';
 import { Client, connect, registerUser, resetDb, sleep, startServer, type TestServer } from './helpers.js';
 
@@ -273,5 +274,34 @@ describe('coins', () => {
     expect(await sweepEconomy(db)).toBe(0);
     const [w] = await db.select().from(wallets).where(eq(wallets.userId, a.id));
     expect(w!.balance).toBe(100); // nothing was taken
+  });
+});
+
+describe('deleting an account in the middle of things', () => {
+  let t: TestServer;
+  beforeAll(async () => void (t = await startServer({ AUTH_RATE_LIMIT: '1000' })));
+  afterAll(() => t.close());
+  it('BUG-05 the other player still gets their result', async () => {
+    for (let i = 0; i < 8; i++) {
+      const [a, b] = [await registerUser(t.url), await registerUser(t.url)];
+      const [pa, pb] = [await connect(t.url, a.client.cookie, a.id), await connect(t.url, b.client.cookie, b.id)];
+      const { data } = await pa.emit<{ code: string }>('room:create', { gameId: 'tic-tac-toe', isPrivate: true });
+      await pb.emit('room:join', { code: data!.code });
+      await pb.emit('room:ready', { ready: true });
+      expect((await pa.emit('room:start')).ok).toBe(true);
+      expect((await a.client.req('DELETE', '/api/me', { password: PW })).status).toBe(200);
+      const snap = await pb.waitFor((x) => !!x.matchId);
+      expect(snap.outcome!.winners).toEqual([b.id]);
+      pa.socket.close(); pb.socket.close();
+    }
+  });
+  it('SEC-16 failed queries are logged without their values', async () => {
+    const u = await registerUser(t.url);
+    const e = await t.built.deps.db.insert(users).values({ username: u.username, displayName: 'x', email: 'private@example.com', passwordHash: 'scrypt-secret', avatar: 'fox', isGuest: false }).then(() => null, (x: Error) => x);
+    expect(e!.message).toContain('scrypt-secret'); // what used to be written to the log
+    const logged = JSON.stringify([safeError(e), safeError(e!.message)]);
+    expect(logged).toContain('insert into');
+    expect(logged).not.toMatch(/scrypt-secret|private@example/);
+    expect(logged).toContain('23505');
   });
 });

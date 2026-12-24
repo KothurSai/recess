@@ -126,7 +126,7 @@ No secrets are committed. Integrations that need credentials (Google, SMTP) are 
 
 ### Free: Render + Neon (`render.yaml` included)
 
-Follow **[DEPLOY.md](DEPLOY.md)**: step-by-step setup, how to test the live site, the free limits and troubleshooting. Once it's up, `npm run verify -- https://your-site` plays real games against the public address and checks 13 things.
+Follow **[DEPLOYMENT.md](DEPLOYMENT.md)**: step-by-step setup, how to test the live site, the free limits and troubleshooting. Once it's up, `npm run verify -- https://your-site` plays real games against the public address and checks 13 things.
 
 ### Option A — single service on a paid/always-on host
 

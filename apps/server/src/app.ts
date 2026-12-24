@@ -12,6 +12,7 @@ import { type Config, webOrigins } from './config.js';
 import { SESSION_COOKIE, type Deps } from './context.js';
 import { createDb } from './db/client.js';
 import { migrateAndSeedReference } from './db/migrate.js';
+import { safeError } from './lib/log-safe.js';
 import { HttpError, suspended } from './lib/errors.js';
 import { clientIp } from './lib/client-ip.js';
 import { Handover } from './lib/handover.js';
@@ -46,6 +47,7 @@ export async function buildApp(cfg: Config, opts: { store?: EphemeralStore; migr
         ? false
         : {
             level: cfg.LOG_LEVEL,
+            serializers: { err: safeError },
             // Never log credentials or session material.
             redact: ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]', '*.password', '*.token'],
             ...(cfg.NODE_ENV === 'development' ? { transport: { target: 'pino-pretty', options: { translateTime: 'HH:MM:ss', ignore: 'pid,hostname' } } } : {}),
@@ -57,7 +59,7 @@ export async function buildApp(cfg: Config, opts: { store?: EphemeralStore; migr
 
   const handle = await createDb(cfg.DATABASE_URL, cfg.DATABASE_POOL_MAX);
   const { db } = handle;
-  if (opts.migrate !== false) await migrateAndSeedReference(handle);
+  if (opts.migrate !== false && cfg.MIGRATE_ON_START) await migrateAndSeedReference(handle);
   if (handle.kind === 'pglite') app.log.warn('Using embedded PGlite database (local development only — use PostgreSQL in production)');
   const store = opts.store ?? (await createStore(cfg.REDIS_URL, app.log));
   const deps: Deps = { cfg, db, store, mailer: createMailer(cfg, app.log), log: app.log, drop: () => undefined };
