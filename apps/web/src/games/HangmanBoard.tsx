@@ -25,6 +25,10 @@ function Gallows({ wrong, lives }: { wrong: number; lives: number }) {
   const shown = Math.round((wrong / lives) * PARTS.length);
   return (
     <svg viewBox="0 0 180 200" className="h-48 w-auto text-ink" role="img" aria-label={`${wrong} of ${lives} wrong guesses`}>
+      {/* Faint pencil guide, so an untouched page doesn't look empty. */}
+      <g fill="none" stroke="currentColor" strokeWidth={3} strokeDasharray="2 7" strokeLinecap="round" opacity={0.22}>
+        {PARTS.map((d, i) => (d === 'circle' ? <circle key={i} cx={130} cy={60} r={18} /> : <path key={i} d={d} />))}
+      </g>
       {PARTS.map((d, i) =>
         i < shown ? (
           d === 'circle' ? (
@@ -90,17 +94,17 @@ export default function HangmanBoard({ game: g, snap, me, isPlayer, act, pending
         </form>
       ) : g.phase === 'setting' ? null : (
         <div className="grid items-center gap-6 md:grid-cols-[auto_1fr]">
-          <div className="flex justify-center">
+          <div key={g.wrong} className={clsx('flex justify-center', g.wrong > 0 && 'nudge')}>
             <Gallows wrong={g.wrong} lives={g.lives} />
           </div>
           <div className="space-y-4 text-center md:text-left">
             {g.hint && <p className="text-sm font-semibold uppercase text-ink-3">Hint: {g.hint}</p>}
             <p className="break-words font-hand text-5xl font-bold tracking-[0.35em] sm:text-6xl" aria-label={`Word: ${g.masked.replace(/_/g, 'blank ')}`}>
-              {g.masked}
+              {[...g.masked].map((c, i) => <span key={`${i}${c}`} className={clsx('inline-block', /[a-z]/i.test(c) && 'stamp')}>{c === ' ' ? '\u00a0' : c}</span>)}
             </p>
             {iAmSetter && g.secret && g.phase === 'guessing' && <p className="text-sm text-ink-2">Your word: <b>{g.secret}</b></p>}
             {(g.phase === 'reveal' || g.phase === 'done') && g.secret && (
-              <p className="text-lg">
+              <p className="rise text-lg">
                 The word was <b className="hl">{g.secret}</b>
               </p>
             )}
@@ -128,7 +132,7 @@ export default function HangmanBoard({ game: g, snap, me, isPlayer, act, pending
                   onClick={() => void act({ type: 'letter', letter: l })}
                   className={clsx(
                     'size-10 rounded-lg border-2 font-display text-lg font-bold uppercase transition sm:size-11',
-                    used ? (hit ? 'border-good/50 bg-good/15 text-good' : 'border-rule text-ink-3 line-through') : 'border-ink/70 bg-paper-2 enabled:hover:bg-hi enabled:hover:text-hi-ink',
+                    used ? (hit ? 'stamp border-good/50 bg-good/15 text-good' : 'border-rule text-ink-3 line-through') : 'border-ink/70 bg-paper-2 enabled:hover:bg-hi enabled:hover:text-hi-ink',
                     !myTurn && !used && 'opacity-60',
                   )}
                 >

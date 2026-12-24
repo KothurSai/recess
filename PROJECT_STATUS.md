@@ -10,9 +10,11 @@ _Last updated: 24 Dec 2026_
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Engine unit + fuzz tests | `npm test -w @recess/shared` | **239 passed** (every bot plays every game to the end) |
+| Engine unit + fuzz tests | `npm test -w @recess/shared` | **242 passed** (every bot plays every game to the end) |
 | Backend integration + Socket.IO multiplayer + economy | `npm test -w @recess/server` | **51 passed** (includes bots, matchmaking, unique names, deploy hand-over, crash takeover, origin refusal) |
 | Browser E2E (Playwright, Chrome) | `npm run test:e2e` | **70 passed** across two runs (34 bot, name and small-phone checks; 36 multiplayer, shop and stakes checks) |
+| Every game played start to finish in Chrome, laptop and phone sizes | `npm run test:full -w @recess/web` | **31 of 31**, no page errors |
+| Every game with a player who never moves (720 simulated matches) | one-off script | all finish |
 | Production-mode E2E (HTTPS, 0.1 CPU / 512 MB container), 23 Dec build, not repeated since | `E2E_BASE_URL=… npm run test:e2e` | **34 passed** |
 | Public-address check, same container, 23 Dec build | `npm run verify -- https://site` | **13 of 13 passed** |
 | Replacing / killing the server mid-game | two containers | game continued and saved both times |
@@ -114,7 +116,8 @@ Manually reviewed in a browser via screenshots: landing (light, dark, mobile), h
 - 93 pieces of game gear and per-game mastery with five tiers
 - “Versus” opening, step-by-step tokens, weighted disc drops, drawn winning lines, fists that pump before the reveal
 - On phones a running game takes the whole screen; every board is checked at 360 px wide
-- Fixed: choosing a game in Home → Quick play did nothing; Kabaddi could hang when a whole team was benched after someone left; two-player Dumb Charades always tied; Quick Play could never start Chinese Whispers; the Wordle Race keyboard and the Tambola ticket ran off phone screens
+- Fixed: choosing a game in Home → Quick play did nothing; Kabaddi could hang when a whole team was benched after someone left; two-player Dumb Charades always tied; Quick Play could never start Chinese Whispers; the Wordle Race keyboard and the Tambola ticket ran off phone screens; Goli could freeze when a marble stopped touching another; Rock Paper Scissors gear wasn’t shown on the board
+- Fairer rules: Goli allows two shots in a row and one on the break (going first won 85% of simulated games, now 48%); Stapoo allows two boxes a turn and finishes the round; a level Kho Kho match goes to the faster chase
 
 ## In progress
 

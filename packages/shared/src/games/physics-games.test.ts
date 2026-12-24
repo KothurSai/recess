@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { simulate } from '../physics.js';
 import { carrom, CARROM_TABLE, initialDiscs, strikerSpot, type CarromState } from './carrom.js';
-import { goli, initialMarbles, RING, type GoliState } from './goli.js';
+import { goli, initialMarbles, MAX_RUN, RING, type GoliState } from './goli.js';
 import { stapoo, boxAt, boxCentre, hopPath, STAPOO_ROWS, ROW_DEPTH, type StapooState } from './stapoo.js';
 import { P, start } from './test-helpers.js';
 
@@ -105,11 +105,30 @@ describe('Goli', () => {
     // Shoot straight along the cross from the left edge of the ring at full power.
     state = goli.apply(state, p, { type: 'shoot', from: Math.PI, angle: 0, power: 1 }, ctx) as GoliState;
     const got = state.captured[p]!;
-    if (got > 0) {
-      expect(state.players[state.turn]).toBe(p);
-      expect(state.last!.continues).toBe(true);
-    } else expect(state.players[state.turn]).not.toBe(p);
+    // Hit or miss, the opening shot never earns another.
+    expect(got).toBeGreaterThanOrEqual(0);
+    expect(state.players[state.turn]).not.toBe(p);
     expect(state.shots[p]).toBe(1);
+  });
+
+  it('never leaves a player without a legal shot, however the marbles stop', () => {
+    let turns = 0;
+    for (let seed = 1; seed <= 150; seed++) {
+      let { state, ctx } = start(goli, P(2 + (seed % 3)), { shotsEach: 30, marbles: 17 }, seed);
+      let run = 0;
+      let who = '';
+      while (!state.finished) {
+        const now = state.players[state.turn]!;
+        run = now === who ? run + 1 : 1;
+        who = now;
+        // (Once everyone else is out of shots, the last player finishes alone.)
+        const othersCanShoot = state.players.some((p) => p !== now && state.shots[p]! < state.cfg.shotsEach);
+        if (othersCanShoot) expect(run).toBeLessThanOrEqual(MAX_RUN);
+        state = goli.tick!(state, ctx.advance(40_000)) as GoliState; // throws if the automatic shot is illegal
+        turns++;
+      }
+    }
+    expect(turns).toBeGreaterThan(500);
   });
 
   it('ends when shots run out', () => {
@@ -122,6 +141,27 @@ describe('Goli', () => {
 });
 
 describe('Stapoo', () => {
+  it('passes the court on after two boxes and gives the rest of the round a last turn', () => {
+    let { state, ctx } = start(stapoo, P(2), { wobble: 'low' });
+    const [a, b] = state.players as [string, string];
+    const clear = (who: string) => {
+      state = { ...state, phase: 'hop', path: [0], hopIndex: 0 };
+      state = stapoo.apply(state, who, { type: 'hop', row: 0 }, ctx) as StapooState;
+    };
+    clear(a);
+    expect(state.players[state.turn]).toBe(a);
+    clear(a);
+    expect(state.players[state.turn]).toBe(b);
+    state = { ...state, turn: 0, run: 0, levels: { [a]: 8, [b]: 8 } };
+    clear(a);
+    expect(state.phase).toBe('throw');
+    expect(state.players[state.turn]).toBe(b);
+    clear(b);
+    expect(state.phase).toBe('done');
+    expect(stapoo.outcome(state)!.draw).toBe(true);
+  });
+
+
   it('maps positions to boxes, with lines as misses', () => {
     expect(boxAt(0, ROW_DEPTH / 2)).toBe(1);
     expect(boxAt(-60, ROW_DEPTH * 3.5)).toBe(4);

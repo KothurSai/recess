@@ -3,6 +3,7 @@ import clsx from 'clsx';
 import { CHARADES_EMOJI, CHARADES_GESTURES, type CharadesState, type CharadesTurn } from '@recess/shared';
 import { Button, Countdown, Input } from '@/components/ui';
 import { play } from '@/lib/sound';
+import { Emblem, gearOf } from '@/components/Gear';
 import { PlayerStrip, TEAM_LABEL, playerById, type BoardProps } from './common';
 
 type TurnView = Omit<CharadesTurn, 'prompt'> & { prompt: string | null; shape: number[]; packLabel: string };
@@ -41,7 +42,7 @@ export default function CharadesBoard({ game: g, snap, me, isPlayer, act, pendin
                 <p className="font-display text-lg font-bold">{TEAM_LABEL[k]}{myTeam === k && <span className="font-sans text-sm font-normal text-ink-3"> (your team)</span>}</p>
                 <span className="font-hand text-4xl font-bold leading-none">{g.teamPoints[k]}</span>
               </div>
-              <p className="truncate text-sm text-ink-2">{g.teams![k]!.map(name).join(', ')}</p>
+              <p className="truncate text-sm text-ink-2">{g.teams![k]!.map((id, i) => <span key={id}>{i > 0 && ', '}{name(id)} <Emblem look={gearOf(snap, id)} /></span>)}</p>
             </div>
           ))}
         </div>
@@ -59,7 +60,7 @@ export default function CharadesBoard({ game: g, snap, me, isPlayer, act, pendin
       </div>
 
       {/* Prompt card */}
-      <div className="rounded-3xl border-2 border-ink/70 bg-paper-2 p-6 text-center shadow-ink">
+      <div key={`${g.history.length}${g.phase === 'reveal'}`} className="flip-in rounded-3xl border-2 border-ink/70 bg-paper-2 p-6 text-center shadow-ink">
         <p className="text-sm text-ink-3">{t.packLabel}</p>
         {t.prompt ? (
           <p className="mt-1 font-display text-3xl font-extrabold sm:text-4xl">{t.prompt}</p>
@@ -90,7 +91,7 @@ export default function CharadesBoard({ game: g, snap, me, isPlayer, act, pendin
       {t.clues.length > 0 && (
         <div className="flex flex-wrap gap-2" aria-label="Clues from the actor" aria-live="polite">
           {t.clues.map((c, i) => (
-            <span key={i} className={clsx('rounded-2xl border-2 bg-paper-2 px-3 py-1.5 text-xl', i === t.clues.length - 1 ? 'border-ink' : 'border-rule')}>
+            <span key={i} className={clsx('stamp rounded-2xl border-2 bg-paper-2 px-3 py-1.5 text-xl', i === t.clues.length - 1 ? 'border-ink' : 'border-rule')}>
               {c.map((tok) => GESTURE_LABEL[tok] ?? tok).join(' ')}
             </span>
           ))}

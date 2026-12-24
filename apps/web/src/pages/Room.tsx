@@ -665,6 +665,7 @@ function RewardPanel() {
         </div>
       </div>
       <ul className="min-w-48 flex-1 space-y-0.5 text-sm">
+        {reward.coins === 0 && reward.breakdown.length === 0 && !reward.capped && <li>Very short games don’t pay coins.</li>}
         {reward.breakdown.map((b, i) => (
           <motion.li key={b.label} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.2 + i * 0.12 }} className="flex justify-between gap-3">
             <span>{b.label}</span>

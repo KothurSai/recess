@@ -44,6 +44,8 @@ export interface KhoKhoState {
   runners: Record<string, Runner>;
   chaser: Chaser;
   tags: [number, number];
+  /** Time each team has spent chasing. Level on tags? The faster chase wins, as in the real sport. */
+  chaseMs: [number, number];
   inningsTags: { by: string; runner: string; at: number }[];
   message: string;
   left: string[];
@@ -80,7 +82,7 @@ export const khoKho: GameModule<KhoKhoState, KhoKhoAction, KhoKhoConfig> = {
       'One team chases, the other runs. Teams swap after each innings.',
       'The chaser can’t cross the middle lane except around the posts at each end, and can’t turn back until reaching a post.',
       'Next to a sitting square, press K (or tap Kho!) to hand over to a teammate — the new chaser can go either way, on either side.',
-      'Tag runners to get them out. Most tags wins.',
+      'Tag runners to get them out. Most tags wins; if it’s level, the team that chased faster wins.',
       'Move with the arrow keys / WASD, or drag on your phone.',
     ],
   },
@@ -102,6 +104,7 @@ export const khoKho: GameModule<KhoKhoState, KhoKhoAction, KhoKhoConfig> = {
       runners: {},
       chaser: { x: 0, y: 0, r: KHO.r, dx: 0, dy: 0, dirX: 0, controller: '', lastKho: 0 },
       tags: [0, 0],
+      chaseMs: [0, 0],
       inningsTags: [],
       message: '',
       left: [],
@@ -204,6 +207,8 @@ export const khoKho: GameModule<KhoKhoState, KhoKhoAction, KhoKhoConfig> = {
     }
     const allOut = Object.values(s.runners).every((r) => r.out);
     if (allOut || ctx.now - s.playStart >= s.cfg.inningsSeconds * 1000) {
+      s.chaseMs ??= [0, 0];
+      s.chaseMs[s.chasing] += Math.min(ctx.now - s.playStart, s.cfg.inningsSeconds * 1000);
       s.phase = 'result';
       s.phaseEnds = ctx.now + RESULT_MS;
       s.message = allOut ? 'All runners tagged!' : 'Time! Innings over';
@@ -250,6 +255,11 @@ export const khoKho: GameModule<KhoKhoState, KhoKhoAction, KhoKhoConfig> = {
     const scores = Object.fromEntries([...s.teams[0].map((p) => [p, a]), ...s.teams[1].map((p) => [p, b])]);
     for (const t of [0, 1] as const)
       if (s.teams[t].every((p) => s.left.includes(p))) return { winners: s.teams[(1 - t) as 0 | 1], draw: false, scores, summary: 'Opponents left the field' };
+    const [ta, tb] = s.chaseMs ?? [0, 0];
+    if (a === b && a > 0 && Math.abs(ta - tb) >= 100) {
+      const f = ta < tb ? 0 : 1;
+      return { winners: s.teams[f], draw: false, scores, summary: `${f === 0 ? 'Blue' : 'Orange'} team wins: level on ${a} tag${a === 1 ? '' : 's'}, but ${(Math.abs(ta - tb) / 1000).toFixed(1)}s faster` };
+    }
     if (a === b) return { winners: [], draw: true, scores, summary: `Level on ${a} tags each` };
     const w = a > b ? 0 : 1;
     return { winners: s.teams[w], draw: false, scores, summary: `${w === 0 ? 'Blue' : 'Orange'} team wins on tags, ${Math.max(a, b)}–${Math.min(a, b)}` };

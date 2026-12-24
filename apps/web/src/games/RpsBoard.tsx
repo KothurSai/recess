@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { reducedMotion, spring } from '@/lib/motion';
 import { motion } from 'framer-motion';
 import clsx from 'clsx';
 import type { Hand, RpsMatch, RpsState } from '@recess/shared';
 import { Countdown } from '@/components/ui';
 import { play } from '@/lib/sound';
+import { Emblem, gearOf } from '@/components/Gear';
 import { playerById, type BoardProps } from './common';
 
 type MatchView = Omit<RpsMatch, 'picks'> & { thrown: string[]; ownPick: Hand | null };
@@ -40,7 +41,7 @@ export default function RpsBoard({ game: g, snap, me, isPlayer, act, pending }: 
       )}
 
       {mine && isPlayer ? (
-        <MatchCard m={mine} me={me} name={name} need={need} act={act} pending={pending} deadline={mine.deadline} total={g.cfg.pickSeconds} />
+        <MatchCard gear={(id) => <Emblem look={gearOf(snap, id)} />} m={mine} me={me} name={name} need={need} act={act} pending={pending} deadline={mine.deadline} total={g.cfg.pickSeconds} />
       ) : (
         <p className="text-center text-lg text-ink-2">{out ? 'You’re out of the tournament — cheer on the others!' : 'Watching the matches…'}</p>
       )}
@@ -84,7 +85,7 @@ function Reveal({ hand, label, flip }: { hand: Hand; label: string; flip?: boole
   );
 }
 
-function MatchCard({ m, me, name, need, act, pending, deadline, total }: { m: MatchView; me: string; name(id: string | null): string; need: number; act(a: unknown): Promise<boolean>; pending: boolean; deadline: number | null; total: number }) {
+function MatchCard({ gear, m, me, name, need, act, pending, deadline, total }: { m: MatchView; me: string; name(id: string | null): string; need: number; act(a: unknown): Promise<boolean>; pending: boolean; deadline: number | null; total: number; gear(id: string): ReactNode }) {
   const iAmA = m.a === me;
   const opp = iAmA ? m.b : m.a;
   const myWins = iAmA ? m.winsA : m.winsB;
@@ -96,12 +97,12 @@ function MatchCard({ m, me, name, need, act, pending, deadline, total }: { m: Ma
     <div className="mx-auto max-w-xl space-y-6">
       <div className="flex items-center justify-center gap-6 text-center">
         <div>
-          <p className="font-semibold">You</p>
+          <p className="flex items-center justify-center gap-1.5 font-semibold">You {gear(me)}</p>
           <p className="font-hand text-6xl font-bold leading-none">{myWins}</p>
         </div>
         <span className="font-display text-2xl text-ink-3">vs</span>
         <div>
-          <p className="max-w-36 truncate font-semibold">{name(opp)}</p>
+          <p className="flex max-w-36 items-center justify-center gap-1.5 font-semibold"><span className="truncate">{name(opp)}</span> {opp && gear(opp)}</p>
           <p className="font-hand text-6xl font-bold leading-none">{oppWins}</p>
         </div>
       </div>

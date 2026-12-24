@@ -45,7 +45,7 @@ export default function TwentyQBoard({ game: g, snap, me, isPlayer, act, pending
         waitingFor={g.phase === 'secret' ? `${nameOf(g.names, g.answerer)} is thinking of something…` : g.phase === 'reveal' ? (g.solvedBy ? `${nameOf(g.names, g.solvedBy)} got it!` : 'Nobody got it!') : undefined}
         total={g.cfg.turnSeconds}
       >
-        {g.phase !== 'secret' && <span className={clsx('rounded-full px-3 py-1 font-display font-bold', left <= 5 ? 'bg-bad/15 text-bad' : 'bg-paper-3')}>{left} questions left</span>}
+        {g.phase !== 'secret' && <span key={left} className={clsx('stamp rounded-full px-3 py-1 font-display font-bold', left <= 5 ? 'bg-bad/15 text-bad' : 'bg-paper-3')}>{left} questions left</span>}
       </TurnBanner>
 
       {g.phase === 'secret' && iAnswer && (
@@ -78,13 +78,13 @@ export default function TwentyQBoard({ game: g, snap, me, isPlayer, act, pending
             {g.kind && <li className="text-sm text-ink-3">It’s a kind of: <b>{KINDS.find((k) => k.value === g.kind)?.label ?? g.kind}</b></li>}
             {g.log.length === 0 && <li className="text-ink-3">No questions yet. Start broad: “Is it alive?”</li>}
             {g.log.map((e, i) => (
-              <li key={i} className="flex items-start justify-between gap-3">
+              <li key={i} className="rise flex items-start justify-between gap-3">
                 <span>
                   <span className="text-sm text-ink-3">{nameOf(g.names, e.player)}{e.kind === 'guess' ? ' guessed' : ''}: </span>
                   <span className={clsx(e.kind === 'guess' && 'font-semibold')}>{e.text}</span>
                 </span>
                 {e.answer ? (
-                  <span className={clsx('shrink-0 rounded-full px-2.5 py-0.5 text-sm font-bold', e.answer === 'yes' || e.answer === 'correct' ? 'bg-good/15 text-good' : e.answer === 'no' || e.answer === 'wrong' ? 'bg-bad/15 text-bad' : 'bg-paper-3')}>
+                  <span className={clsx('stamp shrink-0 rounded-full px-2.5 py-0.5 text-sm font-bold', e.answer === 'yes' || e.answer === 'correct' ? 'bg-good/15 text-good' : e.answer === 'no' || e.answer === 'wrong' ? 'bg-bad/15 text-bad' : 'bg-paper-3')}>
                     {ANSWER_LABEL[e.answer]}
                   </span>
                 ) : (
@@ -100,12 +100,12 @@ export default function TwentyQBoard({ game: g, snap, me, isPlayer, act, pending
               </p>
             )}
             {(g.phase === 'reveal' || g.phase === 'done') && g.secret && (
-              <p className="rounded-xl bg-paper-3 p-3 text-center text-lg">
+              <p className="flip-in rounded-xl bg-paper-3 p-3 text-center text-lg">
                 It was <b className="hl">{g.secret}</b>
               </p>
             )}
             {g.phase === 'answering' && iAnswer && pendingQ && (
-              <div className="space-y-2 rounded-2xl border-2 border-ink/70 p-4">
+              <div key={g.log.length} className="rise space-y-2 rounded-2xl border-2 border-ink/70 p-4">
                 <p className="font-semibold">“{pendingQ.text}”</p>
                 <div className="grid grid-cols-2 gap-2">
                   {(pendingQ.kind === 'guess' ? (['correct', 'wrong'] as const) : (['yes', 'no', 'sometimes', 'unknown'] as const)).map((a) => (

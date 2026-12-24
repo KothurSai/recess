@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Emblem, gearOf } from '@/components/Gear';
 import clsx from 'clsx';
 import { autoValid, type NpatRound, type NpatState } from '@recess/shared';
 import { Button, Countdown } from '@/components/ui';
@@ -15,7 +16,7 @@ export default function NpatBoard({ game: g, snap, me, isPlayer, act, pending }:
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <div className="grid size-20 place-items-center rounded-2xl bg-ink font-display text-6xl font-extrabold text-paper shadow-ink" aria-label={`Letter ${round.letter}`}>
+          <div key={g.round} className="flip-in grid size-20 place-items-center rounded-2xl bg-ink font-display text-6xl font-extrabold text-paper shadow-ink" aria-label={`Letter ${round.letter}`}>
             {round.letter}
           </div>
           <div>
@@ -28,7 +29,7 @@ export default function NpatBoard({ game: g, snap, me, isPlayer, act, pending }:
         <Countdown deadline={snap.deadline} total={g.phase === 'answering' ? g.cfg.roundSeconds : g.phase === 'review' ? g.cfg.reviewSeconds : undefined} />
       </div>
       {g.stopCalledBy && g.phase === 'answering' && (
-        <p className="rounded-xl bg-bad/10 px-4 py-2 text-center font-display text-lg font-bold text-bad" role="alert">
+        <p className="stamp rounded-xl bg-bad/10 px-4 py-2 text-center font-display text-lg font-bold text-bad" role="alert">
           {g.stopCalledBy === me ? 'You shouted STOP!' : `${name(g.stopCalledBy)} shouted STOP!`} Pens down in seconds.
         </p>
       )}
@@ -44,7 +45,7 @@ export default function NpatBoard({ game: g, snap, me, isPlayer, act, pending }:
           .sort((a, b) => (g.totals[b] ?? 0) - (g.totals[a] ?? 0))
           .map((p) => (
             <span key={p} className="rounded-full border-2 border-rule bg-paper-2 px-3 py-1">
-              {name(p)} <span className="font-hand text-xl font-bold">{g.totals[p] ?? 0}</span>
+              {name(p)} <Emblem look={gearOf(snap, p)} /> <span className="font-hand text-xl font-bold">{g.totals[p] ?? 0}</span>
             </span>
           ))}
       </section>
@@ -94,7 +95,7 @@ function Sheet({ g, round, me, isPlayer, act, pending, name }: { g: View; round:
                 aria-label={`${c} starting with ${round.letter}`}
                 autoFocus={i === 0}
               />
-              {v && <span className={clsx('text-lg', ok ? 'text-good' : 'text-bad')} aria-label={ok ? 'starts with the right letter' : 'must start with the letter'}>{ok ? '✓' : '✗'}</span>}
+              {v && <span key={String(ok)} className={clsx('stamp text-lg', ok ? 'text-good' : 'text-bad')} aria-label={ok ? 'starts with the right letter' : 'must start with the letter'}>{ok ? '✓' : '✗'}</span>}
             </label>
           );
         })}
@@ -150,7 +151,7 @@ function Review({ g, round, me, isPlayer, isHost, act, name, cats }: { g: View; 
           </thead>
           <tbody>
             {g.players.map((p) => (
-              <tr key={p} className="border-b border-rule last:border-b-0 align-top">
+              <tr key={p} className="rise border-b border-rule last:border-b-0 align-top" style={{ animationDelay: `${g.players.indexOf(p) * 90}ms` }}>
                 <td className="px-3 py-2 font-semibold">{name(p)}{p === me && <span className="font-normal text-ink-3"> (you)</span>}</td>
                 {cats.map((_, c) => {
                   const a = round.answers[p]?.[c] ?? '';
@@ -165,7 +166,7 @@ function Review({ g, round, me, isPlayer, isHost, act, name, cats }: { g: View; 
                     <td key={c} className="px-3 py-2">
                       <span className={clsx('font-hand text-2xl leading-tight', struck && a && 'text-bad line-through', !a && 'text-ink-3')}>{a || '—'}</span>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs">
-                        {pts !== undefined && <span className={clsx('rounded px-1.5 font-bold', pts === 10 ? 'bg-good/20 text-good' : pts === 5 ? 'bg-hi text-hi-ink' : 'bg-ink/10 text-ink-3')}>{pts}</span>}
+                        {pts !== undefined && <span className={clsx('stamp rounded px-1.5 font-bold', pts === 10 ? 'bg-good/20 text-good' : pts === 5 ? 'bg-hi text-hi-ink' : 'bg-ink/10 text-ink-3')}>{pts}</span>}
                         {shared && valid && <span className="text-ink-3">shared</span>}
                         {ch.length > 0 && <span className="text-bad">{ch.length} challenge{ch.length > 1 ? 's' : ''}</span>}
                         {forced && <span className="font-semibold">host: {forced}</span>}

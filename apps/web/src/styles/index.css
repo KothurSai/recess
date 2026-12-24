@@ -230,7 +230,18 @@ body {
 @keyframes stamp { 0% { transform: scale(1.7) rotate(-8deg); opacity: 0; } 60% { transform: scale(0.94) rotate(1deg); opacity: 1; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
 .stamp { animation: stamp 340ms cubic-bezier(0.16, 1, 0.3, 1) both; transform-box: fill-box; transform-origin: center; }
 
+/* ── Word games: cards turn over, links slot in, rows settle, misses jolt ─ */
+@keyframes flip-in { from { transform: perspective(700px) rotateX(-88deg); opacity: 0; } 60% { transform: perspective(700px) rotateX(10deg); opacity: 1; } to { transform: perspective(700px) rotateX(0); } }
+.flip-in { animation: flip-in 460ms cubic-bezier(0.16, 1, 0.3, 1) both; transform-origin: 50% 0; }
+@keyframes link-in { from { transform: translateX(48px) rotate(5deg); opacity: 0; } 65% { transform: translateX(-4px) rotate(-1deg); opacity: 1; } to { transform: none; } }
+.link-in { animation: link-in 420ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes rise { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
+.rise { animation: rise 320ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes nudge { 0%, 100% { transform: none; } 20% { transform: translateX(-7px); } 45% { transform: translateX(6px); } 70% { transform: translateX(-3px); } }
+.nudge { animation: nudge 340ms ease-out; }
+
 @media (prefers-reduced-motion: reduce) {
+  .flip-in, .link-in, .rise, .nudge { animation: none; }
   .radar-ring { animation: none; opacity: 0.4; }
   .pump, .stamp { animation: none; }
 }

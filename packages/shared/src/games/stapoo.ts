@@ -42,6 +42,8 @@ export interface StapooState {
   levels: Record<string, number>; // next box to clear (1..9; 9 = finished)
   turnsTaken: Record<string, number>;
   turn: number;
+  /** Boxes cleared in the current turn. */
+  run: number;
   phase: 'throw' | 'hop' | 'done';
   stone: StapooThrow | null;
   path: number[];
@@ -83,6 +85,9 @@ export function hopPath(stoneBox: number): number[] {
   return [...up, ...up.slice(0, -1).reverse()];
 }
 
+/** Boxes you can clear in one turn before the court passes on, so everyone gets to play. */
+export const MAX_BOXES = 2;
+
 export const stapoo: GameModule<StapooState, StapooAction, StapooConfig> = {
   meta: {
     id: 'stapoo',
@@ -98,7 +103,7 @@ export const stapoo: GameModule<StapooState, StapooAction, StapooConfig> = {
       'Throw your stone into your target box, starting with box 1. Set the power and aim, then let go.',
       'If it lands cleanly inside the box, hop up the court and back by tapping each row in order.',
       'Skip the box with your stone in it (if it’s a single box). Every hop has a short time limit.',
-      'Land on a line, miss the box or hop wrong and your turn ends. Clear box 8 first to win.',
+      'Land on a line, miss the box or hop wrong and your turn ends. Clear a box and you throw again, up to two boxes a turn. Clear box 8 to win; players still to throw in that round get their last turn.',
     ],
   },
   defaultConfig: config.parse({}),
@@ -115,6 +120,7 @@ export const stapoo: GameModule<StapooState, StapooAction, StapooConfig> = {
       levels: Object.fromEntries(order.map((p) => [p, 1])),
       turnsTaken: Object.fromEntries(order.map((p) => [p, 0])),
       turn: 0,
+      run: 0,
       phase: 'throw',
       stone: null,
       path: [],
@@ -153,10 +159,8 @@ export const stapoo: GameModule<StapooState, StapooAction, StapooConfig> = {
     if (s.hopIndex >= s.path.length) {
       s.levels[playerId] = s.levels[playerId]! + 1;
       if (s.levels[playerId]! > 8) {
-        s.phase = 'done';
-        s.lastResult = { player: playerId, ok: true, reason: 'Cleared all eight boxes!' };
-        s.deadline = null;
-        return s;
+        s.run = MAX_BOXES; // nothing left to throw for
+        return endTurn(s, true, 'Cleared all eight boxes!', ctx.now);
       }
       return endTurn(s, true, `Box ${s.levels[playerId]! - 1} cleared`, ctx.now);
     }
@@ -204,9 +208,24 @@ function endTurn(s: StapooState, ok: boolean, reason: string, now: number): Stap
   s.path = [];
   s.hopIndex = 0;
   // Clearing a box earns another throw at the next box, like the real game.
-  if (ok && (s.turnsTaken[player] ?? 0) < s.cfg.turnsEach + 8) {
+  s.run = ok ? (s.run ?? 0) + 1 : 0;
+  if (ok && s.run < MAX_BOXES && (s.turnsTaken[player] ?? 0) < s.cfg.turnsEach + 8) {
     s.phase = 'throw';
     s.deadline = later(now, 20);
+    return s;
+  }
+  s.run = 0;
+  // Someone has cleared the court: whoever still has a turn this round gets it, then it's over.
+  if (s.players.some((p) => !s.left.includes(p) && s.levels[p]! > 8)) {
+    const next = s.players.findIndex((p, i) => i > s.turn && !s.left.includes(p) && s.turnsTaken[p]! < s.cfg.turnsEach);
+    if (next < 0) {
+      s.phase = 'done';
+      s.deadline = null;
+    } else {
+      s.turn = next;
+      s.phase = 'throw';
+      s.deadline = later(now, 20);
+    }
     return s;
   }
   const alive = s.players.filter((p) => !s.left.includes(p));

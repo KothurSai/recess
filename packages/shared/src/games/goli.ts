@@ -7,7 +7,7 @@ import { later, nextActive, rankOutcome } from './turns.js';
 /**
  * Goli (marbles), the ring game. Thirteen marbles sit in a cross inside a chalk ring.
  * On your turn you shoot your shooter from the edge of the ring. Every marble you knock
- * out of the ring is yours. Knock at least one out and you shoot again — from wherever
+ * out of the ring is yours. Knock at least one out and you shoot again (two in a row at most) — from wherever
  * your shooter stopped if it's still inside the ring. Most marbles when the ring is empty wins.
  */
 
@@ -16,6 +16,8 @@ export const RING = { x: 500, y: 500, r: 320 };
 const MARBLE_R = 12;
 const SHOOTER_R = 15;
 const MAX_SPEED = 1700;
+/** Shots in a row before the ring passes on, so nobody clears it while the others watch. */
+export const MAX_RUN = 2;
 
 export const GOLI_TABLE: Table = { w: W, h: W, friction: 360, rail: 0.45, walls: true, disc: 0.92, pockets: [] };
 
@@ -47,6 +49,8 @@ export interface GoliState {
   shooterAt: [number, number] | null;
   captured: Record<string, number>;
   shots: Record<string, number>;
+  /** Shots taken in the current turn. */
+  run: number;
   last: GoliShot | null;
   left: string[];
   finished: boolean;
@@ -65,6 +69,10 @@ export function initialMarbles(n: number): Disc[] {
   return out;
 }
 
+/** Where the shooter sits when shooting from the ring's edge. */
+const edgeSpot = (from: number): [number, number] => [RING.x + Math.cos(from) * (RING.r + SHOOTER_R), RING.y + Math.sin(from) * (RING.r + SHOOTER_R)];
+const blocked = (marbles: Disc[], x: number, y: number) => marbles.some((m) => !m.out && Math.hypot(m.x - x, m.y - y) < m.r + SHOOTER_R);
+
 const insideRing = (x: number, y: number) => Math.hypot(x - RING.x, y - RING.y) < RING.r;
 
 export const goli: GameModule<GoliState, GoliAction, GoliConfig> = {
@@ -81,7 +89,7 @@ export const goli: GameModule<GoliState, GoliAction, GoliConfig> = {
     rules: [
       'Marbles sit in a cross inside the ring. Shoot your marble from the edge of the ring.',
       'Every marble you knock out of the ring is yours to keep.',
-      'Knock one out and you shoot again — from where your marble stopped, if it’s still inside.',
+      'Knock one out and you shoot again — from where your marble stopped, if it’s still inside. Two shots in a row at most, and the opening shot is always just one.',
       'When the ring is empty (or everyone’s shots are used up), most marbles wins.',
     ],
   },
@@ -101,6 +109,7 @@ export const goli: GameModule<GoliState, GoliAction, GoliConfig> = {
       shooterAt: null,
       captured: Object.fromEntries(order.map((p) => [p, 0])),
       shots: Object.fromEntries(order.map((p) => [p, 0])),
+      run: 0,
       last: null,
       left: [],
       finished: false,
@@ -119,7 +128,9 @@ export const goli: GameModule<GoliState, GoliAction, GoliConfig> = {
   tick(state, ctx) {
     if (state.finished || state.deadline === null || ctx.now < state.deadline) return state;
     const s = structuredClone(state);
-    const from = ctx.rng.next() * Math.PI * 2;
+    // Any clear spot will do; with this few marbles one always exists.
+    let from = ctx.rng.next() * Math.PI * 2;
+    for (let i = 0; i < 72 && blocked(s.marbles, ...edgeSpot(from)); i++) from = (from + Math.PI / 36) % (Math.PI * 2);
     const [x, y] = s.shooterAt ?? [RING.x + Math.cos(from) * RING.r, RING.y + Math.sin(from) * RING.r];
     return shoot(s, from, Math.atan2(RING.y - y, RING.x - x) + (ctx.rng.next() - 0.5) * 0.4, 0.5, ctx.now);
   },
@@ -135,6 +146,7 @@ export const goli: GameModule<GoliState, GoliAction, GoliConfig> = {
     }
     if (s.players[s.turn] === playerId) {
       s.shooterAt = null;
+      s.run = 0;
       s.turn = nextActive(s.players, s.turn, (p) => s.left.includes(p));
       s.deadline = later(ctx.now, s.cfg.turnSeconds);
     }
@@ -153,8 +165,8 @@ export const goli: GameModule<GoliState, GoliAction, GoliConfig> = {
 
 function shoot(s: GoliState, from: number, angle: number, power: number, now: number): GoliState {
   const player = s.players[s.turn]!;
-  const [x, y] = s.shooterAt ?? [RING.x + Math.cos(from) * (RING.r + SHOOTER_R), RING.y + Math.sin(from) * (RING.r + SHOOTER_R)];
-  assertGame(!s.marbles.some((m) => !m.out && Math.hypot(m.x - x, m.y - y) < m.r + SHOOTER_R), 'Your marble is touching another — pick another spot');
+  const [x, y] = s.shooterAt ?? edgeSpot(from);
+  assertGame(!blocked(s.marbles, x, y), 'Your marble is touching another — pick another spot');
   const { vx, vy } = shotVelocity(angle, power, MAX_SPEED);
   const res = simulate([...s.marbles.filter((m) => !m.out), { id: 'shooter', x, y, vx, vy, r: SHOOTER_R, m: 1.5 }], GOLI_TABLE, 'shooter');
   const after = new Map(res.discs.map((d) => [d.id, d]));
@@ -172,7 +184,10 @@ function shoot(s: GoliState, from: number, angle: number, power: number, now: nu
   s.captured[player] = (s.captured[player] ?? 0) + captured.length;
   s.shots[player] = (s.shots[player] ?? 0) + 1;
   const shooter = after.get('shooter')!;
-  const continues = captured.length > 0 && (s.shots[player] ?? 0) < s.cfg.shotsEach;
+  s.run = (s.run ?? 0) + 1;
+  // Breaking the cross is the easiest shot of the game, so the opening shot never earns another.
+  const opening = Object.values(s.shots).reduce((a, b) => a + b, 0) === 1;
+  const continues = captured.length > 0 && !opening && s.run < MAX_RUN && (s.shots[player] ?? 0) < s.cfg.shotsEach;
   s.last = { player, frames: res.frames, ids: res.ids, durationMs: res.durationMs, captured, continues };
   const ringEmpty = s.marbles.every((m) => m.out);
   const allShotsUsed = s.players.filter((p) => !s.left.includes(p)).every((p) => (s.shots[p] ?? 0) >= s.cfg.shotsEach);
@@ -182,9 +197,12 @@ function shoot(s: GoliState, from: number, angle: number, power: number, now: nu
     return s;
   }
   if (continues) {
-    s.shooterAt = insideRing(shooter.x, shooter.y) ? [Math.round(shooter.x), Math.round(shooter.y)] : null;
+    // Stopped against another marble? There'd be no legal shot from there, so play on from the edge.
+    const at: [number, number] = [Math.round(shooter.x), Math.round(shooter.y)];
+    s.shooterAt = insideRing(...at) && !blocked(s.marbles, ...at) ? at : null;
   } else {
     s.shooterAt = null;
+    s.run = 0;
     // Next player who still has shots.
     s.turn = nextActive(s.players, s.turn, (p) => s.left.includes(p) || (s.shots[p] ?? 0) >= s.cfg.shotsEach);
   }

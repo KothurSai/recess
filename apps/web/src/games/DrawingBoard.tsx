@@ -235,7 +235,7 @@ export default function DrawingBoard({ game: g, snap, me, isPlayer, act, send, p
         <div className="flex flex-wrap justify-center gap-3">
           <p className="w-full text-center text-sm text-ink-3">Pick one — only you can see these.</p>
           {g.options.map((w, i) => (
-            <Button key={w} size="lg" variant="secondary" loading={pending} onClick={() => void act({ type: 'pick', word: i })}>
+            <Button key={w} size="lg" variant="secondary" className="flip-in" style={{ animationDelay: `${i * 90}ms` }} loading={pending} onClick={() => void act({ type: 'pick', word: i })}>
               {w}
             </Button>
           ))}
@@ -244,10 +244,10 @@ export default function DrawingBoard({ game: g, snap, me, isPlayer, act, send, p
 
       <div className="flex flex-wrap items-end justify-center gap-x-1 font-display text-3xl font-bold" aria-label={g.word && (isDrawer || solved || g.phase === 'reveal' || g.phase === 'done') ? `Word: ${g.word}` : `Word: ${g.masked.replace(/ /g, '').length} letters`}>
         {g.word && (isDrawer || solved || g.phase === 'reveal' || g.phase === 'done') ? (
-          <span className="hl">{g.word}</span>
+          <span key={g.word} className="stamp"><span className="hl">{g.word}</span></span>
         ) : (
           <>
-            {[...g.masked].map((c, i) => (c === ' ' ? <span key={i} className="w-4" /> : <span key={i} className="inline-block w-6 border-b-4 border-ink text-center leading-none">{c === '_' ? '\u00a0' : c}</span>))}
+            {[...g.masked].map((c, i) => (c === ' ' ? <span key={i} className="w-4" /> : <span key={`${i}${c}`} className="inline-block w-6 border-b-4 border-ink text-center leading-none">{c === '_' ? '\u00a0' : <span className="stamp inline-block">{c}</span>}</span>))}
             {g.phase === 'draw' && <span className="ml-3 self-center text-sm font-normal text-ink-3">{g.masked.replace(/ /g, '').length} letters</span>}
           </>
         )}

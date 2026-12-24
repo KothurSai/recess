@@ -153,3 +153,14 @@ describe('Lagori', () => {
     expect(state.points[(1 - state.hitting) as 0 | 1]).toBe(2);
   });
 });
+
+describe('Kho Kho tie-break', () => {
+  it('level on tags goes to the faster chase; equal times stay a draw', () => {
+    const { state } = start(khoKho, P(2));
+    const level = { ...state, phase: 'done' as const, tags: [1, 1] as [number, number] };
+    const o = khoKho.outcome({ ...level, chaseMs: [9000, 6500] })!;
+    expect(o.winners).toEqual(state.teams[1]);
+    expect(o.summary).toContain('2.5s faster');
+    expect(khoKho.outcome({ ...level, chaseMs: [9000, 9000] })!.draw).toBe(true);
+  });
+});

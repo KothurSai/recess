@@ -46,7 +46,7 @@ export default function WordChainBoard({ game: g, snap, me, isPlayer, act, pendi
       <ol ref={listRef} className="scrollbar-none flex items-center gap-1 overflow-x-auto py-2" aria-label="Word chain">
         {g.words.length === 0 && <li className="text-ink-3">The chain starts with the letter {g.letter}.</li>}
         {g.words.map((w, i) => (
-          <li key={i} className="flex shrink-0 items-center gap-1">
+          <li key={i} className={clsx('flex shrink-0 items-center gap-1', i === g.words.length - 1 && 'link-in')}>
             {i > 0 && <span className="h-0.5 w-4 bg-ink/30" aria-hidden />}
             <span className="rounded-full border-2 border-rule bg-paper-2 px-3 py-1 font-hand text-2xl font-bold" title={playerById(snap, w.player)?.displayName}>
               {w.word.slice(0, -1)}
@@ -57,7 +57,7 @@ export default function WordChainBoard({ game: g, snap, me, isPlayer, act, pendi
       </ol>
 
       <div className="flex flex-col items-center gap-4">
-        <div className="grid size-28 place-items-center rounded-3xl bg-ink font-display text-7xl font-extrabold text-paper shadow-ink" aria-label={`Current letter ${g.letter}`}>
+        <div key={`${g.letter}${g.words.length}`} className="flip-in grid size-28 place-items-center rounded-3xl bg-ink font-display text-7xl font-extrabold text-paper shadow-ink" aria-label={`Current letter ${g.letter}`}>
           {g.letter}
         </div>
         {myTurn ? (
@@ -80,7 +80,7 @@ export default function WordChainBoard({ game: g, snap, me, isPlayer, act, pendi
         )}
         <p className="text-sm text-ink-3">At least {g.minLength} letters. No repeats. Real English words only.</p>
         {lastEvent && (
-          <p className={clsx('text-sm font-semibold', lastEvent.kind === 'out' ? 'text-bad' : 'text-ink-2')}>
+          <p key={g.events.length} className={clsx('nudge text-sm font-semibold', lastEvent.kind === 'out' ? 'text-bad' : 'text-ink-2')}>
             {playerById(snap, lastEvent.player)?.displayName ?? 'A player'} {lastEvent.kind === 'out' ? 'is out!' : 'ran out of time and lost a life'}
           </p>
         )}
