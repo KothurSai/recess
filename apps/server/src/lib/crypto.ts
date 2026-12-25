@@ -2,7 +2,22 @@ import { createHash, randomBytes, randomInt, scrypt as scryptCb, timingSafeEqual
 import { promisify } from 'node:util';
 import { rngFrom, ROOM_CODE_ALPHABET, type Rng } from '@recess/shared';
 
-const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, keylen: number, opts: object) => Promise<Buffer>;
+const scryptNow = promisify(scryptCb) as (pw: string, salt: Buffer, keylen: number, opts: object) => Promise<Buffer>;
+
+/**
+ * One password at a time, with a breather after each. Hashing is meant to be slow; several at once (a class
+ * signing up together) would take the whole of a small server's CPU and freeze everyone's games.
+ */
+let line: Promise<unknown> = Promise.resolve();
+function scrypt(...args: Parameters<typeof scryptNow>): Promise<Buffer> {
+  const mine = line.then(async () => {
+    const t = performance.now();
+    const out = await scryptNow(...args);
+    return { out, took: performance.now() - t };
+  });
+  line = mine.then(({ took }) => new Promise((r) => setTimeout(r, Math.min(250, took / 2))), () => undefined);
+  return mine.then((m) => m.out);
+}
 
 // scrypt N=2^15, r=8, p=1 (~32MB, OWASP-recommended range). Format: scrypt$N$r$p$salt$hash
 const N = 1 << 15;

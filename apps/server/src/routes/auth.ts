@@ -74,7 +74,10 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
   const authMax = cfg.AUTH_RATE_LIMIT ?? (cfg.NODE_ENV === 'production' ? 10 : cfg.NODE_ENV === 'test' ? 1000 : 200);
   const strict = { config: { rateLimit: { max: authMax, timeWindow: '1 minute' } } };
   // Guests have no password to guess, and a whole classroom may join at once from one Wi-Fi.
-  const guestLimit = { config: { rateLimit: { max: Math.max(authMax, 60), timeWindow: '1 minute' } } };
+  const guestLimit = { config: { rateLimit: { max: Math.max(authMax, 200), timeWindow: '1 minute' } } };
+  // A classroom signing up together shares one address too. Nothing here lets anyone guess a password:
+  // a code allows five tries however many requests arrive. Signing in keeps the strict limit.
+  const signUpLimit = { config: { rateLimit: { max: Math.max(authMax, 100), timeWindow: '1 minute' } } };
 
   const signIn = async (req: FastifyRequest, reply: FastifyReply, userId: string) => {
     // Rotate: drop the old session (e.g. guest → account) before issuing a new one.
@@ -138,7 +141,7 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
     return u!;
   };
 
-  app.post('/api/auth/register', strict, async (req, reply) => {
+  app.post('/api/auth/register', signUpLimit, async (req, reply) => {
     const body = parse(
       z.object({ username, email, password, displayName: displayName.optional(), avatar: z.string().optional(), ageConfirmed }),
       req.body,
@@ -179,13 +182,13 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
   });
 
   /** The code from the email: finishes the sign-up this browser started. */
-  app.post('/api/auth/email-code', strict, async (req, reply) => {
+  app.post('/api/auth/email-code', signUpLimit, async (req, reply) => {
     const { code } = parse(z.object({ code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6 digits from the email') }), req.body);
     const u = await makeAccount(await redeemEmailCode(deps, req.cookies[MAIL_COOKIE], code));
     await signIn(req, reply, u.id);
     return { user: await toAuthUser(db, u) };
   });
-  app.post('/api/auth/email-code/resend', strict, async (req) => {
+  app.post('/api/auth/email-code/resend', signUpLimit, async (req) => {
     await resendEmailCode(deps, req.cookies[MAIL_COOKIE], (err) => req.log.error({ err }, 'code mail failed'));
     return { ok: true };
   });

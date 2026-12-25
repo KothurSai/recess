@@ -8,6 +8,7 @@
 
 ### Changed
 - Display names can be anything, emoji included, and any number of players can share one. Only the @username is unique. Namesakes in one room are numbered: “Sai”, “Sai (2)”
+- Passwords are hashed one at a time: 60 people signing up in the same moment used to freeze a small server for 30 s, now others wait about half a second. More room for people sharing one Wi-Fi (200 guests, 100 sign-ups a minute)
 - Mail is refused over unencrypted connections in production, and slow mail servers time out
 
 ## 0.5.0, 25 December 2026

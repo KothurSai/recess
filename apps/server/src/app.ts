@@ -97,7 +97,7 @@ export async function buildApp(cfg: Config, opts: { store?: EphemeralStore; migr
   // Per visitor IP, API only: a class or hostel often shares one public IP, and every page load
   // fetches a few dozen static files, which must not eat into the limit.
   await app.register(rateLimit, {
-    max: cfg.NODE_ENV === 'test' ? 10_000 : 1000,
+    max: cfg.NODE_ENV === 'test' ? 10_000 : 4000,
     timeWindow: '1 minute',
     allowList: (req) => !req.url.startsWith('/api/') || req.url === '/api/health',
     keyGenerator: clientIp,
