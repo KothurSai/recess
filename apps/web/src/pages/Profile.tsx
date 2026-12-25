@@ -3,10 +3,11 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { getGame, masteryFor } from '@recess/shared';
+import { getGame } from '@recess/shared';
 import { Avatar, PlayerName, Button, Empty, Spinner } from '@/components/ui';
 import { GameCover } from '@/components/GameCover';
 import { foilFor } from '@/lib/album';
+import { ReportCard } from '@/components/ReportCard';
 import { ChallengeModal } from '@/components/Challenge';
 import { ReportModal } from './Room';
 import { api, ApiError, type MatchSummary } from '@/lib/api';
@@ -106,53 +107,7 @@ export default function Profile() {
         </section>
       )}
 
-      {/* Report card */}
-      <section aria-labelledby="rc-h" className="overflow-hidden rounded-3xl border-2 border-[var(--edge)] bg-paper-2 shadow-[0_4px_0_var(--edge)]">
-        <h2 id="rc-h" className="border-b-2 border-[var(--edge)] bg-hi px-5 py-3 font-display text-2xl font-extrabold text-hi-ink">Report card</h2>
-        <dl className="grid grid-cols-2 divide-x-2 divide-y-2 divide-rule sm:grid-cols-4 sm:divide-y-0">
-          {[
-            ['Games played', p.totals.played],
-            ['Wins', p.totals.wins],
-            ['Win rate', `${p.totals.winRate}%`],
-            ['Best streak', p.totals.bestWinStreak],
-          ].map(([l, v]) => (
-            <div key={l} className="px-5 py-4">
-              <dt className="text-sm text-ink-3">{l}</dt>
-              <dd className="font-hand text-5xl font-bold leading-none">{v}</dd>
-            </div>
-          ))}
-        </dl>
-        {p.games.length > 0 && (
-          <div className="overflow-x-auto border-t-2 border-rule">
-            <table className="w-full min-w-[32rem] text-left">
-              <thead>
-                <tr className="text-sm text-ink-3">
-                  <th className="px-5 py-2 font-semibold">Subject</th>
-                  <th className="px-3 py-2 font-semibold">Played</th>
-                  <th className="px-3 py-2 font-semibold">W / L / D</th>
-                  <th className="px-3 py-2 font-semibold">Win rate</th>
-                  <th className="px-3 py-2 font-semibold">Best score</th>
-                  <th className="px-3 py-2 font-semibold">Vs bots</th>
-                  <th className="px-3 py-2 font-semibold">Mastery</th>
-                </tr>
-              </thead>
-              <tbody>
-                {p.games.map((g) => (
-                  <tr key={g.gameId} className="border-t border-rule">
-                    <td className="px-5 py-2 font-semibold">{getGame(g.gameId)?.meta.name ?? g.gameId}</td>
-                    <td className="px-3 py-2">{g.played}</td>
-                    <td className="px-3 py-2">{g.wins} / {g.losses} / {g.draws}</td>
-                    <td className="px-3 py-2 font-hand text-2xl font-bold">{g.winRate}%</td>
-                    <td className="px-3 py-2">{g.bestScore}</td>
-                    <td className="px-3 py-2">{g.botPlayed ? `${g.botWins} of ${g.botPlayed} won` : '–'}</td>
-                    <td className="px-3 py-2 font-semibold">{masteryFor(g.mastery).name}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      <ReportCard card={p} guest={p.user.isGuest} />
 
       <section aria-labelledby="ach-h">
         <h2 id="ach-h" className="mb-4 font-display text-2xl font-bold">

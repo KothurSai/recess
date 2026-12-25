@@ -1548,7 +1548,9 @@ This replaces earlier rules on matchmaking, hidden bot strength, private-only st
 
 **Guests** get XP, records and leaderboard places like anyone else, but no coins, badges, mastery or challenges. Migration 0008 counted their earlier games. Guests idle for 14 days are still deleted, and leave the board then.
 
-**Moderation desk.** `GET /api/mod/users?kind=all|guests|accounts&q=` lists the latest 200 players with games, last seen, online and `rude` (today's word filter). `POST /api/mod/guests/delete {ids}` is admin only, ignores registered accounts, signs the guests out and notes their names in the history. The word filter blocks some words anywhere and others only on their own, so names like Harshit pass.
+**Moderation desk.** `GET /api/mod/users?kind=all|guests|accounts&q=` lists the latest 200 players with games, last seen, online and `rude` (today's word filter). `POST /api/mod/guests/delete {ids}` is admin only, ignores registered accounts, signs the guests out and notes their names in the history. The word filter blocks some words anywhere and others only on their own, so names like Harshit pass. `GET /api/mod/devices` returns totals by device and browser, one count per player from their latest session, never names. `GET /api/mod/users/:id` includes `card`, the report card.
+
+**Report card** (`services/report-card.ts`, `components/ReportCard.tsx`): games against people, against bots and practice runs are kept apart; each win rate is wins out of games of that kind. Migration 0009 filled in guests' earlier winning streaks.
 
 **Admins** own every shop item while they are admins; nothing is written to their inventory.
 
@@ -3293,6 +3295,38 @@ CROSS JOIN LATERAL (VALUES ('all'), (g.game_id)) b(game_id)
 WHERE NOT g.vs_bots AND NOT g.solo
 GROUP BY per.period, b.game_id, g.user_id
 ON CONFLICT DO NOTHING;
+````
+
+**0009_guest_streaks.sql**
+
+````sql
+-- 0008 counted guests' earlier games but not their winning streaks. Work them out from the saved games, by the
+-- same rules as progression.ts: practice runs and games against bots neither add to a streak nor end one.
+-- A streak only ever goes up here, so running it twice changes nothing.
+CREATE TEMP TABLE ranked_games ON COMMIT DROP AS
+SELECT mp.user_id, m.game_id, mp.result, m.ended_at, m.id AS match_id
+FROM match_players mp
+JOIN matches m ON m.id = mp.match_id
+WHERE NOT (jsonb_array_length(m.bots) > 0 AND m.player_count - jsonb_array_length(m.bots) = 1)
+  AND NOT (jsonb_array_length(m.bots) = 0 AND m.player_count = 1);
+--> statement-breakpoint
+WITH g AS (
+  SELECT user_id, result, count(*) FILTER (WHERE result <> 'win') OVER (PARTITION BY user_id ORDER BY ended_at, match_id) AS run FROM ranked_games
+), runs AS (
+  SELECT user_id, run, count(*) FILTER (WHERE result = 'win')::int AS n FROM g GROUP BY user_id, run
+), s AS (
+  SELECT DISTINCT ON (user_id) user_id, n AS now, max(n) OVER (PARTITION BY user_id) AS best FROM runs ORDER BY user_id, run DESC
+)
+UPDATE user_profiles p SET win_streak = greatest(p.win_streak, s.now), best_win_streak = greatest(p.best_win_streak, s.best) FROM s WHERE s.user_id = p.user_id;
+--> statement-breakpoint
+WITH g AS (
+  SELECT user_id, game_id, result, count(*) FILTER (WHERE result <> 'win') OVER (PARTITION BY user_id, game_id ORDER BY ended_at, match_id) AS run FROM ranked_games
+), runs AS (
+  SELECT user_id, game_id, run, count(*) FILTER (WHERE result = 'win')::int AS n FROM g GROUP BY user_id, game_id, run
+), s AS (
+  SELECT DISTINCT ON (user_id, game_id) user_id, game_id, n AS now, max(n) OVER (PARTITION BY user_id, game_id) AS best FROM runs ORDER BY user_id, game_id, run DESC
+)
+UPDATE game_statistics p SET win_streak = greatest(p.win_streak, s.now), best_win_streak = greatest(p.best_win_streak, s.best) FROM s WHERE s.user_id = p.user_id AND s.game_id = p.game_id;
 ````
 
 ## Appendix D. Shop, achievements and challenges
@@ -7200,7 +7234,7 @@ AUTH_RATE_LIMIT=
 {
   "name": "recess",
   "private": true,
-  "version": "0.7.0",
+  "version": "0.7.1",
   "type": "module",
   "workspaces": [
     "packages/*",

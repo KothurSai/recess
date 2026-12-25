@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { Avatar, Button, Empty, Field, Input, Modal, PageHeader, Segmented, Spinner } from '@/components/ui';
+import { ReportCard, type ReportCardData } from '@/components/ReportCard';
 import { api, ApiError } from '@/lib/api';
 import { timeAgo } from '@/lib/queries';
 import { useUi } from '@/stores/ui';
@@ -28,9 +29,9 @@ const ACTS: Act[] = [
   { action: 'ban', label: 'Ban for good', button: 'Ban for good', admin: true },
 ];
 
-const TABS = ['reports', 'appeals', 'flags', 'bugs', 'players', 'history'] as const;
+const TABS = ['reports', 'appeals', 'flags', 'bugs', 'players', 'devices', 'history'] as const;
 type Tab = (typeof TABS)[number];
-const NAMES: Record<Tab, string> = { reports: 'Reports', appeals: 'Appeals', flags: 'Flags', bugs: 'Bugs', players: 'Players', history: 'History' };
+const NAMES: Record<Tab, string> = { reports: 'Reports', appeals: 'Appeals', flags: 'Flags', bugs: 'Bugs', players: 'Players', devices: 'Devices', history: 'History' };
 
 export default function Moderation() {
   const [params, setParams] = useSearchParams();
@@ -64,6 +65,7 @@ export default function Moderation() {
       {tab === 'appeals' && <Appeals onOpen={(id) => setPlayer({ id })} />}
       {tab === 'flags' && <Flags onOpen={(id) => setPlayer({ id })} />}
       {tab === 'players' && <Players admin={o.role === 'admin'} onOpen={(id) => setPlayer({ id })} />}
+      {tab === 'devices' && <Devices />}
       {tab === 'bugs' && <Bugs />}
       {tab === 'history' && <History onOpen={(id) => setPlayer({ id })} />}
       <Modal open={!!player} onClose={() => setPlayer(null)} title="Player" wide>
@@ -254,6 +256,43 @@ function Players({ onOpen, admin }: { onOpen(id: string): void; admin: boolean }
   );
 }
 
+/** What people play on. Totals only: nobody is named here. */
+function Devices() {
+  const { data } = useMod<{ devices: { device: string; browser: string; players: number }[]; known: number; unknown: number }>('devices');
+  if (!data) return <Spinner />;
+  if (!data.devices.length) return <Empty title="Nobody is signed in on any device" />;
+  return (
+    <div className="max-w-xl space-y-3">
+      <table className="w-full overflow-hidden rounded-2xl border-2 border-rule bg-paper-2 text-left">
+        <caption className="mb-3 text-left text-ink-2">Each player counts once, by the device they used last.</caption>
+        <thead>
+          <tr className="text-sm text-ink-3">
+            <th scope="col" className="px-4 py-2 font-semibold">Device</th>
+            <th scope="col" className="px-2 py-2 font-semibold">Browser</th>
+            <th scope="col" className="px-4 py-2 text-right font-semibold">Players</th>
+          </tr>
+        </thead>
+        <tbody className="tabular-nums">
+          {data.devices.map((d) => (
+            <tr key={d.device + d.browser} className="border-t-2 border-rule">
+              <th scope="row" className="px-4 py-2.5 font-semibold">{d.device}</th>
+              <td className="px-2 py-2.5">{d.browser}</td>
+              <td className="px-4 py-2.5 text-right font-bold">{d.players}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr className="border-t-2 border-rule font-bold tabular-nums">
+            <th scope="row" colSpan={2} className="px-4 py-2.5">Total</th>
+            <td className="px-4 py-2.5 text-right">{data.known}</td>
+          </tr>
+        </tfoot>
+      </table>
+      {data.unknown > 0 && <p className="text-sm text-ink-2">{data.unknown} more {data.unknown === 1 ? 'player has' : 'players have'} signed out everywhere, so their device isn’t known.</p>}
+    </div>
+  );
+}
+
 function Log({ items, onOpen }: { items: Entry[]; onOpen?(id: string): void }) {
   return (
     <ul className="divide-y-2 divide-rule">
@@ -277,7 +316,7 @@ function History({ onOpen }: { onOpen(id: string): void }) {
   return data.actions.length ? <Log items={data.actions} onOpen={onOpen} /> : <Empty title="No decisions yet">Everything staff do is written down here and can’t be edited.</Empty>;
 }
 
-interface Sheet { user: Who; bio: string; gamesPlayed: number; balance: number; joinedAt: string; lastSeenAt: string; suspendReason: string | null; history: Entry[]; flags: Flag[]; reports: { id: string; reason: string; details: string; status: string; createdAt: string }[]; coins: { id: string; delta: number; reason: string; detail: string | null; at: string }[] }
+interface Sheet { user: Who; bio: string; gamesPlayed: number; balance: number; joinedAt: string; lastSeenAt: string; suspendReason: string | null; card: ReportCardData; history: Entry[]; flags: Flag[]; reports: { id: string; reason: string; details: string; status: string; createdAt: string }[]; coins: { id: string; delta: number; reason: string; detail: string | null; at: string }[] }
 
 function PlayerSheet({ id, reportId, role, onClose }: { id: string; reportId?: string; role: 'moderator' | 'admin'; onClose(): void }) {
   const { data: p } = useMod<Sheet>(`users/${id}`);
@@ -307,6 +346,7 @@ function PlayerSheet({ id, reportId, role, onClose }: { id: string; reportId?: s
           {p.bio && <p className="font-hand text-xl">{p.bio}</p>}
         </div>
       </div>
+      <ReportCard card={p.card} guest={u.isGuest} />
       {!allowed ? (
         <p className="rounded-xl bg-paper-3 p-3">You can’t moderate this account: its role is the same as yours or higher.</p>
       ) : (

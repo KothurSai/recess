@@ -230,6 +230,21 @@ test('admin desk: live numbers, every player listed, and guests can be deleted',
   await expect(boss.page.getByLabel('Right now').getByText('Online', { exact: true })).toBeVisible();
   await boss.page.getByRole('radio', { name: 'Guests' }).or(boss.page.getByRole('button', { name: 'Guests' })).first().click();
   await expect(boss.page.getByText(name)).toBeVisible();
+  // Their report card opens right here, on a phone too.
+  await boss.page.setViewportSize({ width: 390, height: 844 });
+  await boss.page.getByRole('button', { name: new RegExp(name) }).click();
+  const sheet = boss.page.getByRole('dialog');
+  await expect(sheet.getByRole('heading', { name: 'Report card' })).toBeVisible();
+  await expect(sheet.getByRole('row', { name: /Against people/ })).toBeVisible();
+  await expect(sheet.getByRole('row', { name: /Against bots/ })).toBeVisible();
+  expect(await sheet.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(1);
+  await boss.page.keyboard.press('Escape');
+  await boss.page.getByRole('tab', { name: 'Devices' }).click();
+  await expect(boss.page.getByRole('row', { name: /Total/ })).toBeVisible();
+  expect(await boss.page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await boss.page.setViewportSize({ width: 1280, height: 800 });
+  await boss.page.getByRole('tab', { name: 'Players' }).click();
+  await boss.page.getByRole('radio', { name: 'Guests' }).or(boss.page.getByRole('button', { name: 'Guests' })).first().click();
   await boss.page.getByLabel(`Select ${name}`).check();
   await boss.page.screenshot({ path: `${process.env.SHOT_DIR ?? 'e2e-shots'}/admin-players.png` });
   await boss.page.getByRole('button', { name: 'Delete 1 guest' }).click();

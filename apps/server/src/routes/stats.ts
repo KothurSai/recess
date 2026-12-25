@@ -29,6 +29,7 @@ import { displayNameSchema } from '../services/names.js';
 import { friendIds } from '../services/social.js';
 import { seasonKey, weekKey } from '../services/progression.js';
 import { cosmeticsFor, featuredGame, ownsItem } from '../services/economy.js';
+import { reportCard } from '../services/report-card.js';
 import { toAuthUser, toPublic } from '../services/users.js';
 import { exportAccount } from '../services/export.js';
 import { replayFor, replayable, setShared, sharedReplay } from '../services/replays.js';
@@ -234,13 +235,12 @@ export function statsRoutes(app: FastifyInstance, deps: Deps, rt: Realtime) {
       .where(sql`lower(${users.username}) = lower(${username})`)
       .limit(1);
     if (!row) throw notFound('Player not found');
-    const perGame = await db.select().from(gameStatistics).where(eq(gameStatistics.userId, row.u.id)).orderBy(desc(gameStatistics.played));
+    const card = await reportCard(db, row.u.id);
     const unlocked = await db.select().from(userAchievements).where(eq(userAchievements.userId, row.u.id));
     const isMe = req.user?.id === row.u.id;
     const friendSet = req.user && !req.user.isGuest ? new Set(await friendIds(db, req.user.id)) : new Set<string>();
     const [settings] = await db.select({ showOnline: userSettings.showOnline }).from(userSettings).where(eq(userSettings.userId, row.u.id));
     const p = row.p;
-    const decided = p.wins + p.losses;
     return {
       user: toPublic(row.u, p.xp),
       cosmetics: row.u.isGuest ? {} : await cosmeticsFor(db, row.u.id),
@@ -250,18 +250,8 @@ export function statsRoutes(app: FastifyInstance, deps: Deps, rt: Realtime) {
       joinedAt: row.u.createdAt,
       bio: p.bio,
       progress: { xp: p.xp, ...levelFromXp(p.xp) },
-      totals: {
-        played: p.gamesPlayed,
-        wins: p.wins,
-        losses: p.losses,
-        draws: p.draws,
-        winRate: decided ? Math.round((p.wins / decided) * 100) : 0,
-        winStreak: p.winStreak,
-        bestWinStreak: p.bestWinStreak,
-        daysPlayed: p.daysPlayed,
-      },
-      games: perGame.map(({ userId: _u, ...g }) => ({ ...g, winRate: g.wins + g.losses ? Math.round((g.wins / (g.wins + g.losses)) * 100) : 0 })),
-      favorites: perGame.slice(0, 3).map((g) => g.gameId),
+      ...card,
+      favorites: card.games.slice(0, 3).map((g) => g.gameId),
       achievements: ACHIEVEMENTS.map((a) => ({ ...a, unlockedAt: unlocked.find((u) => u.achievementId === a.id)?.unlockedAt ?? null })),
       matches: await matchHistory(row.u.id, { limit: 10 }),
     };

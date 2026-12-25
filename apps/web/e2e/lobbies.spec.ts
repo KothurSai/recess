@@ -148,6 +148,7 @@ test('bots: pick a level first, and see it in a lobby', async ({ browser }) => {
 });
 
 test('the longest names are shown whole, on phones too', async ({ browser }) => {
+  test.setTimeout(150_000); // six games, one after the other
   const [a, b] = [await player(browser, 'Venkata Subrahmanyam R K', true), await player(browser, 'Maximillianalexandrovich', true)];
   const names = ['Venkata Subrahmanyam R K', 'Maximillianalexandrovich'];
   for (const id of ['hand-cricket', 'rock-paper-scissors', 'ludo', 'kabaddi', 'type-racer', 'word-chain']) {

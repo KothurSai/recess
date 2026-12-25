@@ -1,3 +1,4 @@
+import type { ReportCardData } from '@/components/ReportCard';
 import { useQuery } from '@tanstack/react-query';
 import { listGameMeta, ROADMAP_GAMES, type Cosmetics, type GameMeta, type RoadmapGame } from '@recess/shared';
 import { api, type FriendEntry, type MatchSummary } from './api';
@@ -45,8 +46,8 @@ export interface ProfileData {
   joinedAt: string;
   bio: string;
   progress: { xp: number; level: number; into: number; needed: number };
-  totals: { played: number; wins: number; losses: number; draws: number; winRate: number; winStreak: number; bestWinStreak: number; daysPlayed: number };
-  games: { gameId: string; played: number; wins: number; losses: number; draws: number; bestScore: number; bestWinStreak: number; winRate: number; botPlayed: number; botWins: number; mastery: number }[];
+  totals: ReportCardData['totals'];
+  games: ReportCardData['games'];
   favorites: string[];
   achievements: { id: string; name: string; description: string; icon: string; xp: number; unlockedAt: string | null }[];
   matches: MatchSummary[];

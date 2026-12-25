@@ -3,10 +3,12 @@ import { alias } from 'drizzle-orm/pg-core';
 import { and, asc, count, desc, eq, gt, ilike, inArray, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Deps } from '../context.js';
-import { MOD_ACTIONS, appeals, bugReports, coinLedger, matches, moderationActions, notifications, reports, riskFlags, userProfiles, users, wallets } from '../db/schema.js';
+import { MOD_ACTIONS, appeals, bugReports, coinLedger, matches, moderationActions, notifications, reports, riskFlags, sessions, userProfiles, users, wallets } from '../db/schema.js';
 import { HttpError, badRequest, conflict, containsProfanity, notFound } from '../lib/errors.js';
 import type { Realtime } from '../realtime/socket.js';
 import { decide } from '../services/moderation.js';
+import { reportCard } from '../services/report-card.js';
+import { deviceParts } from '../services/security.js';
 import { isSuspended, toAuthUser, type UserRow } from '../services/users.js';
 import { parse, requireUser } from './helpers.js';
 
@@ -93,6 +95,25 @@ export function moderationRoutes(app: FastifyInstance, deps: Deps, rt: Realtime)
     return { total: total!.n, users: rows.map(({ u, played }) => ({ ...who(u)!, played: played ?? 0, online: rt.presence.isOnline(u.id), lastSeenAt: u.lastSeenAt, rude: containsProfanity(u.displayName) || containsProfanity(u.username) })) };
   });
 
+  /** Totals only, never who uses what. Each player counts once, by the device they were on last. */
+  app.get('/api/mod/devices', async (req) => {
+    requireStaff(req);
+    const rows = await db.selectDistinctOn([sessions.userId], { ua: sessions.userAgent }).from(sessions).orderBy(sessions.userId, desc(sessions.lastSeenAt));
+    const [all] = await db.select({ n: count() }).from(users);
+    const tally = new Map<string, { device: string; browser: string; players: number }>();
+    for (const { ua } of rows) {
+      const d = deviceParts(ua);
+      if (!d) continue;
+      const key = `${d.os}|${d.app}`;
+      const t = tally.get(key) ?? { device: d.os, browser: d.app, players: 0 };
+      t.players++;
+      tally.set(key, t);
+    }
+    const list = [...tally.values()].sort((a, b) => b.players - a.players || a.device.localeCompare(b.device));
+    const known = list.reduce((n, d) => n + d.players, 0);
+    return { devices: list, known, unknown: Math.max(0, all!.n - known) };
+  });
+
   /** Delete guests for good (rude names, junk). Registered accounts are never touched here. */
   app.post('/api/mod/guests/delete', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
     const me = requireStaff(req);
@@ -125,6 +146,7 @@ export function moderationRoutes(app: FastifyInstance, deps: Deps, rt: Realtime)
     // No e-mail address, session or password data: staff don't need them.
     return {
       user: who(row.u), bio: row.bio ?? '', gamesPlayed: row.played ?? 0, balance: row.balance ?? 0, joinedAt: row.u.createdAt, lastSeenAt: row.u.lastSeenAt, suspendReason: row.u.suspendReason,
+      card: await reportCard(db, id),
       history: history.map(({ a, by }) => ({ id: a.id, action: a.action, reason: a.reason, until: a.until, createdAt: a.createdAt, by: by ? by.username : null })),
       flags: flags.map((f) => ({ id: f.id, kind: f.kind, detail: f.detail, status: f.status, createdAt: f.createdAt })),
       reports: against.map((r) => ({ id: r.id, reason: r.reason, details: r.details, status: r.status, createdAt: r.createdAt })),

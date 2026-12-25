@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { eq, sql } from 'drizzle-orm';
-import { gameStatistics, leaderboardEntries, userProfiles, wallets } from '../src/db/schema.js';
+import { gameStatistics, leaderboardEntries, userProfiles, users, wallets } from '../src/db/schema.js';
 import { recordMatch } from '../src/services/progression.js';
 import { Client, registerUser, resetDb, startServer, type TestServer } from './helpers.js';
 
@@ -47,6 +47,50 @@ describe('guests on the leaderboards', () => {
     const before = (await board('scope=global')).find((x) => x.user.id === g.id)!;
     expect((await g.client.post('/api/auth/register', { username: 'gita_1', email: 'gita@example.com', password: 'correct horse battery', ageConfirmed: true })).status).toBeLessThan(300);
     expect((await board('scope=global')).find((x) => x.user.id === g.id)).toMatchObject({ value: before.value, user: { isGuest: false } });
+  });
+
+  it('the report card keeps people, bots and practice apart, and staff see it for guests', async () => {
+    const [a, b] = [await guest('Kiran'), await guest('Latha')];
+    await played('ludo', [a, b], [a.id]);
+    await played('ludo', [a, b], [b.id]);
+    await played('ludo', [a, b], [], { draw: true });
+    await played('sos', [a], [a.id], { bots: 1 });
+    await played('sos', [a], [], { bots: 1 });
+    await played('typing-test', [a], [], { solo: true });
+    const [u] = await s.built.deps.db.select().from(users).where(eq(users.id, a.id));
+    const { body } = await new Client(s.url).get<{ totals: object; games: { gameId: string }[] }>(`/api/users/${u!.username}`);
+    expect(body.totals).toMatchObject({ played: 6, people: { played: 3, wins: 1, losses: 1, draws: 1, winRate: 33 }, bots: { played: 2, wins: 1, winRate: 50 }, practice: 1, bestWinStreak: 1 });
+    expect(body.games.find((g) => g.gameId === 'sos')).toMatchObject({ people: { played: 0 }, bots: { played: 2, wins: 1 }, total: 2 });
+    const boss = await registerUser(s.url, 'bosslady');
+    await s.built.deps.db.update(users).set({ role: 'admin' }).where(eq(users.id, boss.id));
+    expect((await boss.client.get<{ card: object }>(`/api/mod/users/${a.id}`)).body.card).toEqual({ totals: body.totals, games: body.games });
+  });
+
+  it('the streak migration gives guests the streaks they would have now, and never lowers one', async () => {
+    const { db } = s.built.deps;
+    const [a, b] = [await guest('Mani'), await guest('Nila')];
+    const at = (n: number) => ({ at: new Date(Date.now() - n * 60_000) });
+    await played('goli', [a, b], [a.id], at(90));
+    await played('goli', [a, b], [a.id], at(80));
+    await played('sos', [a], [], { bots: 1, ...at(75) });
+    await played('ludo', [a, b], [a.id], at(70));
+    await played('goli', [a, b], [b.id], at(60));
+    await played('typing-test', [b], [], { solo: true, ...at(55) });
+    await played('ludo', [a, b], [b.id], at(50));
+    const look = async () => [
+      (await db.select().from(userProfiles).where(sql`${userProfiles.userId} in (${a.id}, ${b.id})`)).map((p) => [p.userId, p.winStreak, p.bestWinStreak].join()).sort(),
+      (await db.select().from(gameStatistics).where(sql`${gameStatistics.userId} in (${a.id}, ${b.id})`)).map((g) => [g.userId, g.gameId, g.winStreak, g.bestWinStreak].join()).sort(),
+    ];
+    const live = await look();
+    expect(live[0]).toEqual([`${a.id},0,3`, `${b.id},2,2`].sort());
+    const file = readFileSync(new URL('../drizzle/0009_guest_streaks.sql', import.meta.url), 'utf8');
+    const migrate = () => db.transaction(async (tx) => { for (const part of file.split('--> statement-breakpoint')) await tx.execute(sql.raw(part)); });
+    await db.execute(sql`update user_profiles set win_streak=0, best_win_streak=0 where user_id in (${a.id}, ${b.id})`);
+    await db.execute(sql`update game_statistics set win_streak=0, best_win_streak=0 where user_id in (${a.id}, ${b.id})`);
+    await migrate();
+    expect(await look()).toEqual(live);
+    await migrate();
+    expect(await look()).toEqual(live);
   });
 
   it('the migration counts earlier guest games exactly as they would count now', async () => {

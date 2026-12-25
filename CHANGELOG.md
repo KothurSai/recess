@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.1, 25 December 2026
+
+### Added
+- **Devices** on the moderation desk: how many players use each device and browser. Totals only
+- A player's report card opens inside the moderation desk, for guests as well as accounts
+
+### Changed
+- The report card shows games against people and against bots separately, each with games played, wins and win rate, and fits a phone without sideways scrolling. Win rate is now wins out of all games of that kind, so a draw counts as a game not won
+- Sign-up on the live site no longer asks for a code by email (`EMAIL_CODES=false`)
+- Terms and privacy brought up to date: bot levels, guests on the leaderboards, public rooms, coins, sign-up email and devices
+
+### Fixed
+- Wins against bots were missing from the report card's totals
+- Guests' winning streaks from before 0.7.0 are counted
+
 ## 0.7.0, 25 December 2026
 
 ### Added

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { SHOP_ITEMS } from '@recess/shared';
-import { moderationActions, users } from '../src/db/schema.js';
+import { moderationActions, sessions, users } from '../src/db/schema.js';
 import { aid, Client, connect, registerUser, resetDb, sleep, startServer, type TestServer } from './helpers.js';
 
 let s: TestServer;
@@ -19,7 +19,7 @@ afterAll(() => s.close());
 
 describe('who may use the desk', () => {
   it('every staff route looks like it doesn’t exist to players and guests', async () => {
-    const routes: [string, string][] = [['GET', 'overview'], ['GET', 'reports'], ['GET', 'users?q=ab'], ['GET', `users/${bad.id}`], ['GET', 'history'], ['GET', 'flags'], ['GET', 'appeals'], ['POST', `users/${bad.id}/actions`], ['POST', `reports/${bad.id}`], ['POST', `flags/${bad.id}/close`], ['POST', `appeals/${bad.id}`]];
+    const routes: [string, string][] = [['GET', 'overview'], ['GET', 'reports'], ['GET', 'users?q=ab'], ['GET', `users/${bad.id}`], ['GET', 'history'], ['GET', 'devices'], ['GET', 'flags'], ['GET', 'appeals'], ['POST', `users/${bad.id}/actions`], ['POST', `reports/${bad.id}`], ['POST', `flags/${bad.id}/close`], ['POST', `appeals/${bad.id}`]];
     for (const [m, r] of routes) expect([r, (await good.client.req(m, `/api/mod/${r}`, m === 'POST' ? { action: 'ban', reason: 'because I can', status: 'dismissed', accept: true, response: 'because I can' } : undefined)).status]).toEqual([r, 404]);
   });
   it('players can’t promote themselves through their profile', async () => {
@@ -75,6 +75,23 @@ describe('who may use the desk', () => {
     expect((await g.get<{ user: unknown }>('/api/auth/me')).body.user).toBeNull();
     const log = (await admin.client.get<{ actions: { action: string; reason: string }[] }>('/api/mod/history')).body.actions[0];
     expect(log).toMatchObject({ action: 'delete-guest', reason: 'Gandu' });
+  });
+  it('counts each player once by the device they used last, without naming anyone', async () => {
+    const { db } = s.built.deps;
+    type D = { devices: { device: string; browser: string; players: number }[]; known: number; unknown: number };
+    const before = (await mod.client.get<D>('/api/mod/devices')).body;
+    const ANDROID = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36';
+    const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Mobile/15E148 Safari/604.1';
+    await db.insert(sessions).values([
+      { id: 'dev-a', userId: good.id, userAgent: ANDROID, expiresAt: new Date(Date.now() + 9e6), lastSeenAt: new Date(Date.now() + 1000) },
+      { id: 'dev-b', userId: good.id, userAgent: IPHONE, expiresAt: new Date(Date.now() + 9e6), lastSeenAt: new Date(Date.now() + 2000) },
+    ]);
+    const { body } = await mod.client.get<D>('/api/mod/devices');
+    expect(body.devices).toContainEqual({ device: 'iPhone or iPad', browser: 'Safari', players: 1 });
+    expect(body.devices.some((d) => d.device === 'Android')).toBe(false);
+    expect(body.known + body.unknown).toBe(before.known + before.unknown);
+    expect(JSON.stringify(body)).not.toContain('goodapple');
+    await db.delete(sessions).where(inArray(sessions.id, ['dev-a', 'dev-b']));
   });
   it('in production, staff need two-step sign-in', async () => {
     const cfg = s.built.deps.cfg as { NODE_ENV: string };

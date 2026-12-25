@@ -487,7 +487,7 @@ test('game gear: buy it, see it on the board, beat or lose to a bot, find it on 
   await shot(a, 'bot-results');
   const username = await a.evaluate(async () => (await (await fetch('/api/auth/me', { credentials: 'include' })).json()).user.username);
   await a.goto(`/u/${username}`);
-  await expect(a.getByText('Vs bots')).toBeVisible();
+  await expect(a.getByRole('row', { name: /^Against bots 1 [01] / })).toBeVisible();
   await expect(a.getByText(/bot\)/).first()).toBeVisible();
   await shot(a, 'profile-mastery');
   await noErrors([a]);

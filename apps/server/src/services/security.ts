@@ -126,9 +126,13 @@ export async function endSessions(db: Db, userId: string, opts: { keep?: string;
 export const dropResetLinks = (db: Pick<Db, 'delete'>, userId: string) => db.delete(passwordResets).where(eq(passwordResets.userId, userId));
 
 /** "Chrome on Android" from a user-agent string. Good enough to recognise your own phone. */
-export function deviceName(ua: string | null): string {
-  if (!ua) return 'Unknown device';
+export function deviceParts(ua: string | null): { app: string; os: string } | null {
+  if (!ua) return null;
   const app = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /SamsungBrowser/.test(ua) ? 'Samsung Internet' : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /Chrome|CriOS/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : 'Browser';
   const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iPhone or iPad' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'unknown system';
-  return `${app} on ${os}`;
+  return { app, os };
+}
+export function deviceName(ua: string | null): string {
+  const d = deviceParts(ua);
+  return d ? `${d.app} on ${d.os}` : 'Unknown device';
 }
