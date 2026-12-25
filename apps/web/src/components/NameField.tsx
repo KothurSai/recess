@@ -5,7 +5,7 @@ import { Field, Input } from './ui';
 
 interface Check { available: boolean; reason: 'taken' | 'invalid' | null; suggestions: string[] }
 
-/** A name input that checks, as you type, that nobody else is using the name. */
+/** A name input. Usernames are checked as you type; display names can be anything, shared or not. */
 export function NameField({ label, hint, value, onChange, kind = 'display', current, required, error, placeholder, autoComplete }: {
   label: string;
   hint?: string;
@@ -22,10 +22,10 @@ export function NameField({ label, hint, value, onChange, kind = 'display', curr
   const [check, setCheck] = useState<(Check & { for: string }) | null>(null);
   const v = value.trim();
   useEffect(() => {
-    if (!v || v === current || (kind === 'username' && v.length < 3)) return setCheck(null);
+    if (kind !== 'username' || v === current || v.length < 3) return setCheck(null);
     const ac = new AbortController();
     const t = setTimeout(() => {
-      api<Check>(`/api/names/check?kind=${kind}&name=${encodeURIComponent(v)}`, { signal: ac.signal })
+      api<Check>(`/api/names/check?name=${encodeURIComponent(v)}`, { signal: ac.signal })
         .then((r) => setCheck({ ...r, for: v }))
         .catch(() => undefined); // the server checks again on submit
     }, 350);

@@ -43,6 +43,13 @@
       "when": 1798140222744,
       "tag": "0005_chakris_bug_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798180586218,
+      "tag": "0006_shared_display_names",
+      "breakpoints": true
     }
   ]
 }

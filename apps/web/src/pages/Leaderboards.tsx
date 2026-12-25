@@ -71,6 +71,7 @@ export default function Leaderboards() {
                     <Avatar avatar={e.user.avatar} size={i === 0 ? 84 : 62} />
                   </Link>
                   <p className="mt-2 truncate font-bold">{e.user.displayName}</p>
+                  <p className="truncate text-xs text-ink-3">@{e.user.username}</p>
                   <p className="text-sm text-ink-2">{e.value} {METRIC[data.metric]?.toLowerCase()}</p>
                   <motion.div initial={{ scaleY: 0 }} animate={{ scaleY: 1 }} transition={{ ...spring.settle, delay: [0.25, 0.12, 0][i] }} className={clsx('mt-3 grid origin-bottom place-items-center rounded-t-2xl border-2 border-b-0 border-[var(--edge)]', i === 0 ? 'h-40 bg-[#f6c343]' : i === 1 ? 'h-28 bg-[#c9d3e4]' : 'h-20 bg-[#dd9560]')}>
                     <span className={clsx('poster', i === 0 ? 'text-7xl' : 'text-5xl')}>{e.rank}</span>
@@ -97,7 +98,7 @@ export default function Leaderboards() {
                       <Avatar avatar={e.user.avatar} size={34} />
                       <span className="min-w-0">
                         <span className="block truncate font-semibold">{e.user.displayName}</span>
-                        <span className="block text-xs text-ink-3">Level {e.user.level}</span>
+                        <span className="block text-xs text-ink-3">@{e.user.username}, level {e.user.level}</span>
                       </span>
                     </Link>
                   </td>

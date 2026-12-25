@@ -37,49 +37,49 @@ const until = async (f: () => boolean, ms = 8000) => {
   }
 };
 
-describe('unique names', () => {
-  it('refuses a name in use, ignoring case, spaces and punctuation, and offers free ones', async () => {
-    expect((await guest('Rohan K')).r.status).toBe(200);
-    for (const same of ['Rohan K', 'rohan k', 'ROHAN-K', 'Rohan  K', 'Ro.han_K']) {
-      const { r } = await guest(same);
-      expect(r.status, same).toBe(409);
-      expect(r.body.suggestions!.length).toBeGreaterThan(0);
-      const check = await new Client(s.url).get<{ available: boolean }>(`/api/names/check?name=${encodeURIComponent(r.body.suggestions![0]!)}`);
-      expect(check.body.available).toBe(true);
-    }
-  });
-  it('reserves the bots’ names and staff-sounding names', async () => {
-    for (const n of ['Chalky', 'bell boy', 'Admin', 'RECESS']) expect((await guest(n)).r.status, n).toBe(409);
-  });
-  it('gives a name to exactly one of many people asking at the same moment', async () => {
-    const rs = await Promise.all(Array.from({ length: 8 }, () => guest('Same Second')));
-    expect(rs.filter((x) => x.r.status === 200)).toHaveLength(1);
-    expect(rs.filter((x) => x.r.status === 409)).toHaveLength(7);
-  });
-  it('applies to accounts and renames too, and lets you keep your own', async () => {
+describe('names', () => {
+  it('any number of players can share a display name; usernames stay unique', async () => {
+    const rs = await Promise.all(Array.from({ length: 6 }, () => guest('Rohan K')));
+    expect(rs.map((x) => x.r.status)).toEqual([200, 200, 200, 200, 200, 200]);
     const a = await registerUser(s.url, 'meera_01');
-    expect((await guest('Meera 01')).r.status).toBe(409);
-    expect((await a.client.patch('/api/me', { displayName: 'Rohan k' })).status).toBe(409);
-    expect((await a.client.patch('/api/me', { displayName: 'MEERA 01' })).status).toBe(200);
+    expect((await a.client.patch<{ user: { displayName: string } }>('/api/me', { displayName: 'Rohan K' })).body.user.displayName).toBe('Rohan K');
+    const same = { email: 'other@example.com', password: 'correct horse battery', ageConfirmed: true };
+    expect((await new Client(s.url).post('/api/auth/register', { ...same, username: 'MEERA_01', displayName: 'Someone' })).status).toBe(409);
+    const check = async (n: string) => (await new Client(s.url).get<{ available: boolean; suggestions: string[] }>(`/api/names/check?name=${n}`)).body;
+    expect(await check('Meera_01')).toMatchObject({ available: false });
+    expect((await check((await check('Meera_01')).suggestions[0]!)).available).toBe(true);
   });
-  it('frees a name held by a guest who hasn’t been back for days', async () => {
-    const g = await guest('Long Gone');
-    await s.built.deps.db.update(users).set({ lastSeenAt: new Date(Date.now() - 5 * 86400_000) }).where(eq(users.id, g.r.body.user!.id));
-    expect((await guest('long gone')).r.status).toBe(200);
+  it('allows emoji, symbols and any script, but nothing invisible, rude or staff-sounding', async () => {
+    for (const n of ['★ Sai ★', '🔥👨‍👩‍👧🔥', 'साई रेड्डी', 'సాయి', '<b>x</b>', 'Chalky', '???']) expect((await guest(n)).r.body.user?.displayName, n).toBe(n);
+    expect((await guest('a\u202Eb\u200B  c')).r.body.user?.displayName).toBe('ab c');
+    for (const n of ['   ', '\u200B\u2060', 'Admin', 'R.E.C.E.S.S', 'e' + '\u0301\u0302\u0303\u0304\u0305\u0306', 'x'.repeat(25)]) expect((await guest(n)).r.status, n).toBe(400);
+    expect((await new Client(s.url).post('/api/auth/register', { username: 'admin', email: 'adm@example.com', password: 'correct horse battery', ageConfirmed: true })).status).toBe(409);
   });
-  it('the migration keeps the oldest account’s name and renames the copies', async () => {
+  it('the old migration that made names unique still runs on databases that never had it', async () => {
     const file = readFileSync(new URL('../drizzle/0002_bots_names_mastery.sql', import.meta.url), 'utf8');
     const fix = file.split('--> statement-breakpoint').find((x) => x.includes('UPDATE "users"'))!;
     await s.built.deps.db.transaction(async (tx) => {
-      await tx.execute(sql`drop index users_display_name_key_idx`);
       await tx.execute(sql`insert into users (username, display_name, is_guest, created_at) values ('dup_g','Priya',true,now() - interval '9 days'),('dup_a','priya',false,now() - interval '5 days'),('dup_b','PRIYA',false,now())`);
       await tx.execute(sql.raw(fix));
       const { rows } = (await tx.execute(sql`select username, display_name from users where username like 'dup_%'`)) as unknown as { rows: { username: string; display_name: string }[] };
       expect(rows.find((r) => r.username === 'dup_a')!.display_name).toBe('priya');
       expect(new Set(rows.map((r) => r.display_name.toLowerCase())).size).toBe(3);
       await tx.execute(sql`delete from users where username like 'dup_%'`);
-      await tx.execute(sql`create unique index users_display_name_key_idx on users (lower(regexp_replace(display_name, '[[:space:]_.''-]+', '', 'g')))`);
     });
+  });
+  it('numbers namesakes inside a room, and only there', async () => {
+    const [a, b, c] = [await guest('Twin'), await guest('twin'), await guest('Other')];
+    const [pa, pb, pc] = [await connect(s.url, a.c), await connect(s.url, b.c), await connect(s.url, c.c)];
+    const { data } = await pa.emit<{ code: string }>('room:create', { gameId: 'ludo', isPrivate: true });
+    await pb.emit('room:join', { code: data!.code });
+    await pc.emit('room:join', { code: data!.code });
+    const names = () => pa.snap?.players.map((p) => p.displayName);
+    await until(() => names()?.length === 3);
+    expect(names()).toEqual(['Twin', 'twin (2)', 'Other']);
+    await c.c.patch('/api/me', { displayName: 'TWIN' });
+    await until(() => names()?.[2] === 'TWIN (3)');
+    expect((await c.c.get<{ user: { displayName: string } }>('/api/auth/me')).body.user.displayName).toBe('TWIN');
+    [pa, pb, pc].forEach((p) => p.close());
   });
 });
 

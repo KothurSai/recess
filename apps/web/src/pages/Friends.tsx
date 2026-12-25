@@ -95,7 +95,7 @@ function FriendsInner() {
               {recent.opponents.map((o) => (
                 <li key={o.id} className="flex items-center gap-3">
                   <Avatar avatar={o.avatar} size={36} />
-                  <Link to={`/u/${o.username}`} className="flex-1 font-semibold">{o.displayName}</Link>
+                  <Link to={`/u/${o.username}`} className="min-w-0 flex-1 font-semibold"><span className="block truncate">{o.displayName}</span><span className="block truncate text-xs font-normal text-ink-3">@{o.username}</span></Link>
                   <span className="text-sm text-ink-3">{timeAgo(o.lastPlayed)}</span>
                   {!o.isFriend && <Button size="sm" variant="secondary" onClick={() => void addFriend(o.username)}>Add</Button>}
                 </li>
@@ -114,7 +114,7 @@ function FriendsInner() {
               {reqs.outgoing.map((r) => (
                 <li key={r.id} className="flex items-center gap-2 text-sm">
                   <Avatar avatar={r.user.avatar} size={28} />
-                  <span className="flex-1">{r.user.displayName}</span>
+                  <span className="min-w-0 flex-1 truncate">{r.user.displayName} <span className="text-ink-3">@{r.user.username}</span></span>
                   <button className="font-semibold text-ink-3 underline" onClick={() => void call(() => api(`/api/friends/requests/${r.id}/cancel`, { body: {} }))}>Cancel</button>
                 </li>
               ))}
@@ -127,7 +127,7 @@ function FriendsInner() {
             <ul className="space-y-2">
               {blocked.blocked.map((b) => (
                 <li key={b.id} className="flex items-center gap-2 text-sm">
-                  <span className="flex-1">{b.displayName}</span>
+                  <span className="min-w-0 flex-1 truncate">{b.displayName}{b.username && <span className="text-ink-3"> @{b.username}</span>}</span>
                   <button className="font-semibold underline" onClick={() => void call(() => api(`/api/blocks/${b.id}`, { method: 'DELETE' }), 'Unblocked')}>Unblock</button>
                 </li>
               ))}

@@ -1,3 +1,4 @@
+import { nameAmong } from '../services/names.js';
 import { Recorder, type Seat } from '../services/replays.js';
 import { hasReplay,
   BOT_BRAINS,
@@ -88,6 +89,8 @@ interface Member {
   /** Left the running game (forfeited) but may still be watching. */
   forfeited: boolean;
   bot: boolean;
+  /** The player's own display name; `user.displayName` may carry a number to tell namesakes apart. */
+  ownName: string;
   joinedAt: number;
   lastChatAt: number;
   lastReactAt: number;
@@ -343,7 +346,7 @@ export class RoomManager {
     this.addMember(room, user, asSpectator);
     room.activeAt = Date.now();
     room.closesAt = null;
-    this.systemChat(room, `${user.displayName} joined${asSpectator ? ' to watch' : ''}`);
+    this.systemChat(room, `${room.members.get(user.id)!.user.displayName} joined${asSpectator ? ' to watch' : ''}`);
     this.changed(room);
   }
 
@@ -566,7 +569,12 @@ export class RoomManager {
     const room = code ? this.rooms.get(code) : undefined;
     const m = room?.members.get(userId);
     if (!room || !m) return;
-    Object.assign(m.user, patch);
+    const { displayName, ...rest } = patch;
+    Object.assign(m.user, rest);
+    if (displayName !== undefined && displayName !== (m.ownName ?? m.user.displayName)) {
+      m.ownName = displayName;
+      m.user.displayName = nameAmong(displayName, [...room.members.values()].filter((x) => x !== m).map((x) => x.user.displayName));
+    }
     this.changed(room);
   }
 
@@ -859,13 +867,15 @@ export class RoomManager {
 
   private addMember(room: Room, user: Member['user'], spectator = false, bot = false) {
     room.members.set(user.id, {
-      user,
+      // A copy: the name may get a number here.
+      user: { ...user, displayName: nameAmong(user.displayName, [...room.members.values()].map((x) => x.user.displayName)) },
       bot,
       ready: bot,
       connected: true,
       team: null,
       spectator,
       forfeited: false,
+      ownName: user.displayName,
       joinedAt: Date.now(),
       lastChatAt: 0,
       lastReactAt: 0,

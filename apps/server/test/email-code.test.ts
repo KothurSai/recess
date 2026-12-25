@@ -27,7 +27,7 @@ const details = () => { const u = `mail${Date.now() % 1e6}${n++}`; return { user
 const count = async (username: string) => ((await t.built.deps.db.execute(sql`select 1 from users where username = ${username}`)) as unknown as { rows: unknown[] }).rows.length;
 
 describe('codes by email', () => {
-  it('no account exists until the address is confirmed; signing in needs a new code every time', async () => {
+  it('no account exists until the address is confirmed; signing in needs no code', async () => {
     const d = details(), b = new Browser();
     const r = await b.post('/api/auth/register', d);
     expect(r.body).toEqual({ emailCode: expect.stringMatching(/^m•••@example\.com$/) });
@@ -38,29 +38,31 @@ describe('codes by email', () => {
     expect((await b.post('/api/auth/email-code', { code: code() })).body.user!.username).toBe(d.username);
     expect(b.signedIn).toBe(true);
 
+    // From then on, the password is enough.
+    t.mail.length = 0;
     const c = new Browser();
-    expect((await c.post('/api/auth/login', { identifier: d.username, password: PW })).body.emailCode).toBeTruthy();
-    expect(c.signedIn).toBe(false);
-    const good = code();
-    // Someone else's browser can't use the code, and it works once.
-    expect((await new Browser().post('/api/auth/email-code', { code: good })).body.code).toBe('ticket');
-    const both = await Promise.all([c.post('/api/auth/email-code', { code: good }), c.post('/api/auth/email-code', { code: good })]);
-    expect(both.map((x) => x.status).sort()).toEqual([200, 401]);
+    expect((await c.post('/api/auth/login', { identifier: d.username, password: PW })).body.user!.username).toBe(d.username);
+    expect(c.signedIn).toBe(true);
+    expect(t.mail).toHaveLength(0);
   });
 
-  it('five tries, even across a resend; a wrong password sends nothing', async () => {
+  it('a code works once, and only in the browser that asked', async () => {
     const d = details(), b = new Browser();
     await b.post('/api/auth/register', d);
-    await b.post('/api/auth/email-code', { code: code() });
-    t.mail.length = 0;
-    await new Browser().post('/api/auth/login', { identifier: d.username, password: 'wrong password' });
-    expect(t.mail).toHaveLength(0);
-    const c = new Browser();
-    await c.post('/api/auth/login', { identifier: d.username, password: PW });
+    const good = code();
+    expect((await new Browser().post('/api/auth/email-code', { code: good })).body.code).toBe('ticket');
+    const both = await Promise.all([b.post('/api/auth/email-code', { code: good }), b.post('/api/auth/email-code', { code: good })]);
+    expect(both.map((x) => x.status).sort()).toEqual([200, 401]);
+    expect(await count(d.username)).toBe(1);
+  });
+
+  it('allows five tries, and a new code only after half a minute', async () => {
+    const d = details(), c = new Browser();
+    await c.post('/api/auth/register', d);
     expect((await c.post('/api/auth/email-code/resend', {})).status).toBe(429);
     for (let i = 0; i < 5; i++) expect((await c.post('/api/auth/email-code', { code: wrong() })).body.code).toBe('code');
     expect((await c.post('/api/auth/email-code', { code: code() })).body.code).toBe('ticket');
-    expect(c.signedIn).toBe(false);
+    expect(await count(d.username)).toBe(0);
   });
 
   it('one address gets at most six an hour', async () => {
@@ -92,7 +94,7 @@ describe('codes by email', () => {
     expect(b.jar.size).toBe(0);
   });
 
-  it('a password reset proves the mailbox already, so it asks for no second email', async () => {
+  it('a password reset signs you in without a code', async () => {
     const d = details(), b = new Browser();
     await b.post('/api/auth/register', d);
     await b.post('/api/auth/email-code', { code: code() });

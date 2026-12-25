@@ -32,7 +32,7 @@ export default function Legal() {
           <li><strong>Bug reports:</strong> what you write, the page and game you were on, and your browser and screen size, so the problem can be found.</li>
           <li><strong>Security and moderation:</strong> the browsers you’re signed in with and when they were last used, decisions moderators made about your account, and your appeals. We also look for unusual coin movements between accounts; a person checks before anything happens.</li>
         </ul>
-        <p>Your email is used only for sign-in codes and password resets, and is never shown to other players. We don’t sell your data, show ads, or use tracking or analytics cookies.</p>
+        <p>Your email is used only for confirming your account and password resets, and is never shown to other players. We don’t sell your data, show ads, or use tracking or analytics cookies.</p>
       </section>
 
       <section className="space-y-3">

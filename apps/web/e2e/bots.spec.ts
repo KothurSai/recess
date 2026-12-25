@@ -14,21 +14,19 @@ async function guest(page: Page, name: string) {
 }
 const unique = (n: string) => `${n} ${Math.random().toString(36).slice(2, 8)}`;
 
-test('a taken name is flagged while typing, and a suggestion works', async ({ browser }) => {
+test('two players can share a display name; a taken username is flagged with a free one to pick', async ({ browser }) => {
   const a = await (await browser.newContext()).newPage();
   const b = await (await browser.newContext()).newPage();
-  const name = unique('Zoya');
-  await guest(a, name);
-  await a.waitForURL('**/home');
-  await b.goto('/login');
-  await b.getByRole('tab', { name: 'Play as guest' }).click();
-  await b.getByLabel('What should we call you?').fill(name.toUpperCase());
+  await guest(a, '🔥 Zoya');
+  await guest(b, '🔥 Zoya');
+  await b.waitForURL('**/home');
+  const username = `zoya${Date.now().toString(36)}`;
+  expect((await a.request.post('/api/auth/register', { data: { username, email: `${username}@example.com`, password: 'correct horse battery', displayName: '🔥 Zoya', ageConfirmed: true } })).ok()).toBe(true);
+  await b.goto('/register');
+  await b.getByLabel('Username').fill(username.toUpperCase());
   await expect(b.getByText('Taken')).toBeVisible();
   await b.locator('p', { hasText: 'Try' }).getByRole('button').first().click();
   await expect(b.getByText('Free', { exact: true })).toBeVisible();
-  await b.getByRole('checkbox', { name: /18 or older/ }).check();
-  await b.getByRole('button', { name: 'Play as guest' }).click();
-  await b.waitForURL('**/home');
 });
 
 test('Quick play from Home: searches, offers a bot, and starts', async ({ page }) => {

@@ -3,10 +3,11 @@
 ## 0.6.0, 25 December 2026
 
 ### Added
-- **Codes by email** (`EMAIL_CODES=true`, needs `SMTP_URL`). A new account is made only after its 6-digit code comes back, and password sign-ins need a new code each time. Codes last 10 minutes, allow 5 tries, work once and only in the browser that asked. An authenticator app replaces the email; password resets and Google sign-in don't need one. Guests are unaffected
+- **Codes by email** (`EMAIL_CODES=true`, needs `SMTP_URL`). A new account is made only after its 6-digit code comes back. Codes last 10 minutes, allow 5 tries, work once and only in the browser that asked. Guests and signing in are unaffected
 - `scripts/load-test.mjs`, for measuring a local copy
 
 ### Changed
+- Display names can be anything, emoji included, and any number of players can share one. Only the @username is unique. Namesakes in one room are numbered: “Sai”, “Sai (2)”
 - Mail is refused over unencrypted connections in production, and slow mail servers time out
 
 ## 0.5.0, 25 December 2026

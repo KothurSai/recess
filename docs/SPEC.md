@@ -49,7 +49,7 @@ This document describes the whole RECESS app: what it is, how every screen looks
 - [26. The deck: look, album, Trump Cards and ID card (0.3.0)](#26-the-deck-look-album-trump-cards-and-id-card-030)
 - [27. Rewards, shop and room additions (0.4.0)](#27-rewards-shop-and-room-additions-040)
 - [28. Waiting room, chat bar and quiet rooms (0.5.0)](#28-waiting-room-chat-bar-and-quiet-rooms-050)
-- [29. Codes by email (0.6.0)](#29-codes-by-email-060)
+- [29. Email confirmation and names (0.6.0)](#29-email-confirmation-and-names-060)
 
 **[Part VI: appendices (source text)](#part-vi-appendices-source-text)**
 
@@ -1523,9 +1523,11 @@ After the choice, a person who has asked least gets 45 s to write the question (
 - **Chat.** From 1280 px a panel stays beside the board. Below that, `ChatDock` is a fixed bar: the latest message for 6 s, an unread count, and a sheet of at most 55% of the height, lifted above the on-screen keyboard through `visualViewport`.
 - **Quiet rooms.** `activeAt` moves on every accepted room event or game action by a person, except `room:sync` and `room:join`. A minute before `ROOM_IDLE_MINUTES` (10) the snapshot carries `closesAt`; `room:stay` or any action clears it; otherwise the room closes and stakes are refunded.
 
-## 29. Codes by email (0.6.0)
+## 29. Email confirmation and names (0.6.0)
 
-`services/email-code.ts`. Active when `EMAIL_CODES=true` and mail is configured. Register and password login answer `{emailCode: "r•••@…"}` and set the httpOnly cookie `recess_mail` (10 min); nothing is created or signed in. `POST /api/auth/email-code {code}` finishes it; `/resend` gives a new code after 30 s. The store holds a hash of ticket and code: 5 tries per ticket, one use, 6 mails an hour per address. An authenticator app replaces the email; resets and Google sign-in skip it, because both prove the mailbox.
+**Codes** (`services/email-code.ts`), active when `EMAIL_CODES=true` and mail is configured. Register answers `{emailCode: "r•••@…"}` and sets the httpOnly cookie `recess_mail` (10 min); no account exists yet. `POST /api/auth/email-code {code}` creates it and signs in; `/resend` gives a new code after 30 s. The store holds a hash of ticket and code: 5 tries per ticket, one use, 6 mails an hour per address. Signing in never needs one.
+
+**Names** (`services/names.ts`). This replaces the display-name rules above. The @username is unique without regard to case. A display name is 1–24 characters of anything visible (any script, emoji, symbols), cleaned of control and invisible characters; refused only if rude, staff-sounding or stacked with accents. It needn't be unique: rooms number namesakes (“Sai”, “Sai (2)”), and lists show the @username beside it.
 
 # Part VI: appendices (source text)
 
@@ -3154,6 +3156,12 @@ ALTER TABLE "wallets" ADD COLUMN "sick_day" text;--> statement-breakpoint
 ALTER TABLE "bug_reports" ADD CONSTRAINT "bug_reports_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "bug_reports_status_idx" ON "bug_reports" USING btree ("status","created_at");--> statement-breakpoint
 CREATE INDEX "bug_reports_user_idx" ON "bug_reports" USING btree ("user_id");
+````
+
+**0006_shared_display_names.sql**
+
+````sql
+DROP INDEX IF EXISTS "users_display_name_key_idx";
 ````
 
 ## Appendix D. Shop, achievements and challenges
@@ -7002,7 +7010,7 @@ GOOGLE_CLIENT_SECRET=
 # Email for password resets (optional). Without it, development prints the reset
 # link to the server console; production reports that email is unavailable.
 SMTP_URL=
-# true = signing in or up with a password also needs a 6-digit code sent by email. Turn on only once mail arrives.
+# true = making an account needs a 6-digit code sent by email. Turn on only once mail arrives.
 EMAIL_CODES=false
 MAIL_FROM=RECESS <no-reply@example.com>
 

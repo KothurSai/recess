@@ -18,8 +18,6 @@ import {
 const bytea = customType<{ data: Buffer; driverData: Buffer | Uint8Array }>({ dataType: () => 'bytea', fromDriver: (v) => Buffer.from(v) });
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 
-/** What makes two names "the same": letters and digits only, lower case. */
-export const nameKeySql = (col: unknown) => sql`lower(regexp_replace(${col}, '[[:space:]_.''-]+', '', 'g'))`;
 
 export const users = pgTable(
   'users',
@@ -47,7 +45,6 @@ export const users = pgTable(
   (t) => [
     uniqueIndex('users_username_lower_idx').on(sql`lower(${t.username})`),
     // The name people see in games is unique too, ignoring case, spaces and punctuation.
-    uniqueIndex('users_display_name_key_idx').on(nameKeySql(t.displayName)),
     uniqueIndex('users_email_lower_idx').on(sql`lower(${t.email})`),
     uniqueIndex('users_google_id_idx').on(t.googleId),
     index('users_guest_seen_idx').on(t.isGuest, t.lastSeenAt),

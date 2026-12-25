@@ -25,7 +25,7 @@ import {
 } from '../db/schema.js';
 import { badRequest, containsProfanity, maskProfanity, notFound } from '../lib/errors.js';
 import type { Realtime } from '../realtime/socket.js';
-import { claimName, cleanName } from '../services/names.js';
+import { displayNameSchema } from '../services/names.js';
 import { friendIds } from '../services/social.js';
 import { seasonKey, weekKey } from '../services/progression.js';
 import { cosmeticsFor, featuredGame, ownsItem } from '../services/economy.js';
@@ -78,14 +78,12 @@ export function statsRoutes(app: FastifyInstance, deps: Deps, rt: Realtime) {
     const me = requireUser(req);
     const body = parse(
       z.object({
-        displayName: z.string().transform(cleanName).pipe(z.string().min(1).max(24).regex(/^[\p{L}\p{N} _.'-]+$/u).regex(/[\p{L}\p{N}]/u)).optional(),
+        displayName: displayNameSchema.optional(),
         avatar: z.string().max(40).optional(),
         bio: z.string().trim().max(160).optional(),
       }),
       req.body,
     );
-    if (body.displayName && containsProfanity(body.displayName)) throw badRequest('Please pick a friendlier name');
-    if (body.displayName && body.displayName !== me.displayName) await claimName(db, body.displayName, me.id);
     // Free avatars for everyone; premium ones only if bought in the shop.
     if (body.avatar && !isFreeAvatar(body.avatar) && (me.isGuest || !(await ownsItem(db, me.id, body.avatar)))) throw badRequest('Get that avatar from the shop first');
     // A bio on its own leaves nothing to change in this table, and an empty update is an error.

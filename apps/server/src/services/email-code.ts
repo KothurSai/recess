@@ -4,12 +4,10 @@ import { newToken, sha256 } from '../lib/crypto.js';
 import { HttpError } from '../lib/errors.js';
 
 /**
- * Six-digit codes sent by email. A code belongs to one unfinished sign-in or sign-up, held under a random
+ * Six-digit codes sent by email. A code confirms the address of one unfinished sign-up, held under a random
  * ticket that only that browser has (an httpOnly cookie). It lasts 10 minutes, allows 5 tries and works once.
  */
-export type Pending =
-  | { kind: 'login'; userId: string; email: string }
-  | { kind: 'register'; email: string; username: string; displayName: string; avatar?: string; passwordHash: string; guestId: string | null };
+export interface Pending { email: string; username: string; displayName: string; avatar?: string; passwordHash: string; guestId: string | null }
 interface Held { code: string; pending: Pending }
 
 export const CODE_MINUTES = 10;
@@ -31,13 +29,11 @@ async function send(deps: Deps, ticket: string, pending: Pending, log: (err: str
   if ((await deps.store.incr(`mailcode:to:${sha256(pending.email)}`, 3600)) > PER_HOUR) throw new HttpError(429, 'We’ve sent a lot of codes to that address. Try again in an hour.');
   const code = String(randomInt(1_000_000)).padStart(6, '0');
   await deps.store.set(slot(ticket), JSON.stringify({ code: sha256(`${ticket}:${code}`), pending } satisfies Held), TTL);
-  const why = pending.kind === 'login' ? 'to sign in' : 'to confirm your email and finish making your account';
   try {
     await deps.mailer.send(
       pending.email,
       `${code} is your Recess code`,
-      `Your code ${why}:\n\n    ${code}\n\nIt works for ${CODE_MINUTES} minutes. Recess will never ask you to send it to anyone.\n\n${
-        pending.kind === 'login' ? 'If this wasn’t you, someone knows your password. Change it in Recess under Settings.' : 'If this wasn’t you, ignore this email and no account will be made.'}`,
+      `Your code to confirm your email and finish making your account:\n\n    ${code}\n\nIt works for ${CODE_MINUTES} minutes. Recess will never ask you to send it to anyone.\n\nIf this wasn’t you, ignore this email and no account will be made.`,
     );
   } catch (e) {
     log((e as Error).message);

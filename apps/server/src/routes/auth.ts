@@ -20,7 +20,7 @@ import {
   userForSession,
   type UserRow,
 } from '../services/users.js';
-import { claimName, cleanName, isNameClash, nameFree, nameTaken, suggestNames, uniqueDisplayName } from '../services/names.js';
+import { displayNameSchema as displayName, fitDisplayName, soundsLikeStaff } from '../services/names.js';
 import {
   assertNotLocked, base32, checkSecondStep, clearFailures, closeTicket, deviceName, dropResetLinks, endSessions, newRecoveryCodes, openTicket, recordFailure, seal, ticketUser, totpStep, twoStepAvailable, unseal,
 } from '../services/security.js';
@@ -28,10 +28,6 @@ import { emailCodesOn, maskEmail, openEmailTicket, redeemEmailCode, resendEmailC
 import { parse, requireAccount, requireUser } from './helpers.js';
 
 const username = z.string().trim().regex(usernameSchemaRule, 'Usernames are 3–20 letters, numbers or underscores');
-const displayName = z
-  .string()
-  .transform(cleanName)
-  .pipe(z.string().min(1).max(24).regex(/^[\p{L}\p{N} _.'-]+$/u, 'Use letters, numbers and spaces').regex(/[\p{L}\p{N}]/u, 'Use at least one letter or number'));
 const password = z.string().min(8, 'Passwords need at least 8 characters').max(128);
 const email = z.string().trim().toLowerCase().email().max(200);
 /** Players must confirm they're 18+ (see the legal page: under-18 data needs verifiable parental consent in India). */
@@ -90,7 +86,7 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
     if (req.sessionId) deps.drop({ sessions: [req.sessionId] });
   };
   const ticketCookie = (maxAge: number) => ({ path: '/api/auth', httpOnly: true, sameSite: cfg.CROSS_SITE_COOKIES ? 'none' as const : 'lax' as const, secure: cfg.CROSS_SITE_COOKIES || (cfg.COOKIE_SECURE ?? cfg.NODE_ENV === 'production'), maxAge });
-  /** Send a code and answer “check your email”. Nothing is signed in or created until it comes back. */
+  /** Send a code and answer “check your email”. No account is made until it comes back. */
   const askForEmailCode = async (req: FastifyRequest, reply: FastifyReply, pending: Pending) => {
     reply.setCookie(MAIL_COOKIE, await openEmailTicket(deps, pending, (err) => req.log.error({ err }, 'code mail failed')), ticketCookie(600));
     return { emailCode: maskEmail(pending.email) };
@@ -109,55 +105,36 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
 
   app.get('/api/auth/me', async (req) => ({ user: req.user ? await toAuthUser(db, req.user) : null }));
 
-  /** Run a write that sets a display name; a last-instant clash becomes the usual "taken" answer. */
-  const naming = async <T>(name: string, fn: () => Promise<T>): Promise<T> => {
-    try {
-      return await fn();
-    } catch (e) {
-      if (isNameClash(e)) throw await nameTaken(db, name);
-      throw e;
-    }
-  };
-
-  /** Live check while typing. `kind=username` checks the @handle instead of the shown name. */
+  /** Live check while typing: is this @username free? Display names needn't be. */
   app.get('/api/names/check', async (req) => {
-    const q = parse(z.object({ name: z.string().max(40), kind: z.enum(['display', 'username']).default('display') }), req.query);
-    if (q.kind === 'username') {
-      const ok = username.safeParse(q.name);
-      if (!ok.success) return { available: false, reason: 'invalid', suggestions: [] };
-      const taken = await usernameTaken(db, ok.data, req.user?.id);
-      return { available: !taken, reason: taken ? 'taken' : null, suggestions: taken ? [await uniqueUsername(db, ok.data)] : [] };
-    }
-    const ok = displayName.safeParse(q.name);
+    const q = parse(z.object({ name: z.string().max(40) }), req.query);
+    const ok = username.safeParse(q.name);
     if (!ok.success) return { available: false, reason: 'invalid', suggestions: [] };
-    const free = await nameFree(db, ok.data, req.user?.id);
-    return { available: free, reason: free ? null : 'taken', suggestions: free ? [] : await suggestNames(db, ok.data) };
+    const taken = soundsLikeStaff(ok.data) || (await usernameTaken(db, ok.data, req.user?.id));
+    return { available: !taken, reason: taken ? 'taken' : null, suggestions: taken ? [await uniqueUsername(db, soundsLikeStaff(ok.data) ? 'player' : ok.data)] : [] };
   });
 
   app.post('/api/auth/guest', guestLimit, async (req, reply) => {
     const body = parse(z.object({ displayName, avatar: z.string().optional(), ageConfirmed }), req.body);
-    if (containsProfanity(body.displayName)) throw badRequest('Please pick a friendlier name');
     if (req.user) return { user: await toAuthUser(db, req.user) };
-    await claimName(db, body.displayName);
     const handle = await uniqueUsername(db, `guest_${body.displayName}`);
-    const u = await naming(body.displayName, () => createUser(db, { username: handle, displayName: body.displayName, avatar: body.avatar, isGuest: true }));
+    const u = await createUser(db, { username: handle, displayName: body.displayName, avatar: body.avatar, isGuest: true });
     await signIn(req, reply, u.id);
     return { user: await toAuthUser(db, u) };
   });
 
   /** Create the account a sign-up asked for. Names are checked again: with a code, minutes may have passed. */
-  const makeAccount = async (p: Extract<Pending, { kind: 'register' }>): Promise<UserRow> => {
+  const makeAccount = async (p: Pending): Promise<UserRow> => {
     if (await usernameTaken(db, p.username, p.guestId ?? undefined)) throw conflict('That username is taken');
     if (await emailTaken(db, p.email)) throw conflict('An account with that email already exists');
     // A guest upgrading keeps their id, so their room seat and friends survive.
     const [guest] = p.guestId ? await db.select().from(users).where(and(eq(users.id, p.guestId), eq(users.isGuest, true))) : [];
-    await claimName(db, p.displayName, guest?.id);
-    if (!guest) return naming(p.displayName, () => createUser(db, { username: p.username, displayName: p.displayName, email: p.email, passwordHash: p.passwordHash, avatar: p.avatar }));
-    const [u] = await naming(p.displayName, () => db
+    if (!guest) return createUser(db, { username: p.username, displayName: p.displayName, email: p.email, passwordHash: p.passwordHash, avatar: p.avatar });
+    const [u] = await db
       .update(users)
       .set({ username: p.username, email: p.email, passwordHash: p.passwordHash, isGuest: false, displayName: p.displayName, avatar: p.avatar ? safeAvatar(p.avatar) : guest.avatar })
       .where(eq(users.id, guest.id))
-      .returning());
+      .returning();
     return u!;
   };
 
@@ -166,13 +143,13 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
       z.object({ username, email, password, displayName: displayName.optional(), avatar: z.string().optional(), ageConfirmed }),
       req.body,
     );
-    if (containsProfanity(body.username) || (body.displayName && containsProfanity(body.displayName))) throw badRequest('Please pick a friendlier name');
+    if (containsProfanity(body.username)) throw badRequest('Please pick a friendlier username');
+    if (soundsLikeStaff(body.username)) throw conflict('That username is taken');
     const shown = body.displayName ?? (req.user?.isGuest ? req.user.displayName : body.username);
-    await claimName(db, shown, req.user?.isGuest ? req.user.id : undefined);
     if (await usernameTaken(db, body.username, req.user?.isGuest ? req.user.id : undefined)) throw conflict('That username is taken');
     if (await emailTaken(db, body.email)) throw conflict('An account with that email already exists');
     const signUp = {
-      kind: 'register' as const, email: body.email, username: body.username, displayName: shown, avatar: body.avatar,
+      email: body.email, username: body.username, displayName: shown, avatar: body.avatar,
       passwordHash: await hashPassword(body.password), guestId: req.user?.isGuest ? req.user.id : null,
     };
     if (emailCodesOn(deps)) return askForEmailCode(req, reply, signUp);
@@ -197,19 +174,14 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
       throw unauthorized('That username/email and password don’t match');
     }
     await clearFailures(deps, 'login', body.identifier);
-    // An authenticator app is the stronger second step, so it replaces the email.
-    if (!u.totpEnabledAt && u.email && emailCodesOn(deps)) return askForEmailCode(req, reply, { kind: 'login', userId: u.id, email: u.email });
     if (!(await passFirstStep(req, reply, u))) return { twoStep: true };
     return { user: await toAuthUser(db, u) };
   });
 
-  /** The code from the email: finishes the sign-in or sign-up this browser started. */
+  /** The code from the email: finishes the sign-up this browser started. */
   app.post('/api/auth/email-code', strict, async (req, reply) => {
     const { code } = parse(z.object({ code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6 digits from the email') }), req.body);
-    const p = await redeemEmailCode(deps, req.cookies[MAIL_COOKIE], code);
-    const [u] = p.kind === 'login' ? await db.select().from(users).where(eq(users.id, p.userId)) : [await makeAccount(p)];
-    // The password was changed or an authenticator added while the code was on its way: start again.
-    if (!u || u.email !== p.email || u.totpEnabledAt) throw new HttpError(401, 'Something changed on this account. Sign in again.', 'ticket');
+    const u = await makeAccount(await redeemEmailCode(deps, req.cookies[MAIL_COOKIE], code));
     await signIn(req, reply, u.id);
     return { user: await toAuthUser(db, u) };
   });
@@ -429,7 +401,7 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
         }
       }
       if (!u) {
-        const name = await uniqueDisplayName(db, info.name ?? info.email?.split('@')[0] ?? 'Player');
+        const name = fitDisplayName(info.name ?? info.email?.split('@')[0] ?? 'Player');
         u = await createUser(db, {
           username: await uniqueUsername(db, name),
           displayName: name,

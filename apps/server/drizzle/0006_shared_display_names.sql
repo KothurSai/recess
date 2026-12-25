@@ -1,0 +1,1 @@
+DROP INDEX IF EXISTS "users_display_name_key_idx";

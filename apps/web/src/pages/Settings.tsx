@@ -63,7 +63,7 @@ export default function Settings() {
             }
           }}
         >
-          <NameField label="Display name" hint="No two players share a name." value={displayName} onChange={setDisplayName} current={me.displayName} required />
+          <NameField label="Display name" hint="Anything you like, emoji too. Others can have the same one; your @username is what’s only yours." value={displayName} onChange={setDisplayName} current={me.displayName} required />
           {!me.isGuest && (
             <Field label="Bio" hint="Up to 160 characters. Shown on your profile.">
               {(id) => <Input id={id} value={bio} onChange={(e) => setBio(e.target.value)} maxLength={160} placeholder="Undefeated hand cricket captain, class of ’09" />}
