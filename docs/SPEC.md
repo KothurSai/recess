@@ -109,7 +109,7 @@ RECESS is a free website where people play Indian school-days games together, li
 | Quick play | Finds a real opponent first, offers a bot after 12 s and keeps looking until you accept |
 | Bots | 8 named bot characters that can play all 32 games, with hidden strength that follows how you are doing |
 | Accounts | Guest (name and avatar only), username/email + password, optional Google sign-in, guest-to-account upgrade that keeps the seat, password reset, account deletion |
-| Unique names | No two people can use the same display name; the name box checks while you type and suggests free ones |
+| Names | The @username is unique, checked while you type with a free one suggested; display names can be anything and shared |
 | Social | Friends, requests, search, online status, recent opponents, block, report, notifications |
 | Progress | XP, levels, win streaks, 22 achievements, 3 daily challenges, per-game mastery with 5 tiers |
 | Leaderboards | This week, season (quarter), all time, friends; for all games or one game |
