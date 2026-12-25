@@ -95,7 +95,7 @@ export default function TwentyQBoard({ game: g, snap, me, isPlayer, act, pending
           </ol>
           <aside className="space-y-3">
             {iAnswer && g.secret && g.phase !== 'reveal' && g.phase !== 'done' && (
-              <p className="rounded-xl bg-hi/40 p-3 text-center">
+              <p className="rounded-xl bg-hi/40 p-3 dark:bg-hi/15 text-center">
                 Your secret: <b>{g.secret}</b>
               </p>
             )}

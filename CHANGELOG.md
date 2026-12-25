@@ -7,6 +7,8 @@
 - `scripts/load-test.mjs`, for measuring a local copy
 
 ### Changed
+- Easier to read in the dark: small text and colour dots on yellow name tags, the current word in Type Racer, highlighted rows, unread-chat count and delete buttons
+- The chalkboard (dark) theme is now the default for everyone; notebook and system are in Settings and the header button
 - Display names can be anything, emoji included, and any number of players can share one. Only the @username is unique. Namesakes in one room are numbered: “Sai”, “Sai (2)”
 - Passwords are hashed one at a time: 60 people signing up in the same moment used to freeze a small server for 30 s, now others wait about half a second. More room for people sharing one Wi-Fi (200 guests, 100 sign-ups a minute)
 - Mail is refused over unencrypted connections in production, and slow mail servers time out

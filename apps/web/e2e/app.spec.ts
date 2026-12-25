@@ -161,3 +161,14 @@ test('creating a room before the live connection is up waits for it', async ({ p
   release();
   await page.waitForURL('**/r/*', { timeout: 30_000 });
 });
+
+test('dark is the default, even on a phone set to light, and a choice is kept', async ({ browser }) => {
+  const page = await (await browser.newContext({ colorScheme: 'light' })).newPage();
+  const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
+  await page.goto('/');
+  expect(await theme()).toBe('dark');
+  await page.getByRole('button', { name: /Switch to notebook/ }).first().click();
+  expect(await theme()).toBe('light');
+  await page.reload();
+  expect(await theme()).toBe('light');
+});

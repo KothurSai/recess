@@ -54,7 +54,7 @@ function FriendsInner() {
             <h2 id="in-h" className="mb-3 font-display text-xl font-bold">Requests</h2>
             <ul className="space-y-2">
               {reqs.incoming.map((r) => (
-                <li key={r.id} className="flex items-center gap-3 rounded-2xl bg-hi/40 p-3">
+                <li key={r.id} className="flex items-center gap-3 rounded-2xl bg-hi/40 p-3 dark:bg-hi/15">
                   <Avatar avatar={r.user.avatar} size={40} />
                   <Link to={`/u/${r.user.username}`} className="flex-1 font-semibold">{r.user.displayName} <span className="font-normal text-ink-3">@{r.user.username}</span></Link>
                   <Button size="sm" onClick={() => void call(() => api(`/api/friends/requests/${r.id}/accept`, { body: {} }), `You and ${r.user.displayName} are now friends`)}>Accept</Button>

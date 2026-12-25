@@ -2364,6 +2364,14 @@ The complete `styles/index.css`: tokens for both themes, patterns, card backs, f
   color-scheme: dark;
 }
 
+/* Quiet text on the yellow highlighter: the chalk greys are made for the green board and vanish here. */
+[data-theme='dark'] .bg-hi {
+  --ink-2: #35524a;
+  --ink-3: #3d5a51;
+  --good: #125c37;
+  --bad: #a1263a;
+}
+
 @theme inline {
   --color-paper: var(--paper);
   --color-paper-2: var(--paper-2);
@@ -3162,6 +3170,12 @@ CREATE INDEX "bug_reports_user_idx" ON "bug_reports" USING btree ("user_id");
 
 ````sql
 DROP INDEX IF EXISTS "users_display_name_key_idx";
+````
+
+**0007_dark_by_default.sql**
+
+````sql
+ALTER TABLE "user_settings" ALTER COLUMN "theme" SET DEFAULT 'dark';
 ````
 
 ## Appendix D. Shop, achievements and challenges

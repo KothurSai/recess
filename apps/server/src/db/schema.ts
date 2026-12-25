@@ -69,7 +69,7 @@ export const userProfiles = pgTable('user_profiles', {
 
 export const userSettings = pgTable('user_settings', {
   userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
-  theme: text('theme').notNull().default('system'),
+  theme: text('theme').notNull().default('dark'),
   sound: boolean('sound').notNull().default(true),
   allowFriendRequests: boolean('allow_friend_requests').notNull().default(true),
   showOnline: boolean('show_online').notNull().default(true),

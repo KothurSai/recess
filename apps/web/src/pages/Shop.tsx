@@ -521,7 +521,7 @@ function HowToEarn({ w }: { w: WalletInfo }) {
         <li className="flex justify-between gap-2"><span>Level up</span><b>+{COINS.levelUpPerLevel} × level</b></li>
         <li className="flex justify-between gap-2"><span>Achievements</span><b>50–300</b></li>
         {featured && (
-          <li className="rounded-xl bg-hi/50 px-3 py-2 text-hi-ink">
+          <li className="rounded-xl bg-hi/50 px-3 py-2 text-hi-ink dark:bg-hi/15 dark:text-ink">
             Today’s featured game: <Link to={`/games/${featured.id}`} className="font-bold underline">{featured.name}</Link> pays <b>double</b>.
           </li>
         )}

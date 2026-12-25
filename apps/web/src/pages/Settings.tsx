@@ -107,7 +107,7 @@ export default function Settings() {
       <section className="space-y-4" aria-labelledby="acc-h">
         <h2 id="acc-h" className="font-display text-2xl font-bold">Account</h2>
         {me.isGuest ? (
-          <div className="rounded-2xl bg-hi/50 p-4">
+          <div className="rounded-2xl bg-hi/50 p-4 dark:bg-hi/15">
             <p>You’re playing as a guest. Create an account to keep XP, streaks and friends — you keep this name and seat.</p>
             <Link to="/register" className="mt-3 inline-flex h-11 items-center rounded-xl bg-ink px-5 font-semibold text-paper">Create account</Link>
           </div>

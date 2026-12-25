@@ -43,6 +43,7 @@ const read = <T,>(k: string, d: T): T => {
 export function applyTheme(t: Theme) {
   const dark = t === 'dark' || (t === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.querySelector<HTMLMetaElement>('meta[name=theme-color]')?.setAttribute('content', dark ? '#1F3A33' : '#F3F6FB');
 }
 
 let nextId = 1;
@@ -53,7 +54,7 @@ export const useUi = create<UiState>((set, get) => {
   const voice = read('recess-voice', true);
   setVoiceEnabled(voice);
   return {
-    theme: (localStorage.getItem('recess-theme') as Theme | null) ?? 'system',
+    theme: (localStorage.getItem('recess-theme') as Theme | null) ?? 'dark',
     sound,
     voice,
     busy: null,

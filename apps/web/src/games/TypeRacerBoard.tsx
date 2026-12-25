@@ -122,7 +122,7 @@ export default function TypeRacerBoard({ game: g, snap, me, isPlayer, send }: Bo
       {/* The passage */}
       <p className="rounded-2xl border-2 border-rule bg-paper-2 p-5 font-sans text-xl leading-relaxed sm:text-2xl" aria-label="Passage">
         {g.words.map((w, i) => (
-          <span key={i} className={clsx(i < idx ? 'text-good' : i === idx ? 'rounded bg-hi/60 underline decoration-2 underline-offset-4' : 'text-ink-2')}>
+          <span key={i} className={clsx(i < idx ? 'text-good' : i === idx ? 'rounded bg-hi/60 underline dark:bg-hi/20 decoration-2 underline-offset-4' : 'text-ink-2')}>
             {i === idx && text ? (
               <>
                 <span className={wrong ? 'bg-bad/30 text-bad' : 'text-good'}>{w.slice(0, text.length)}</span>

@@ -91,7 +91,7 @@ export default function Leaderboards() {
             </thead>
             <tbody>
               {data.entries.map((e) => (
-                <tr key={e.user.id} className={clsx('border-b border-rule', e.user.id === me?.id && 'bg-hi/40')}>
+                <tr key={e.user.id} className={clsx('border-b border-rule', e.user.id === me?.id && 'bg-hi/40 dark:bg-hi/15')}>
                   <td className="py-2.5 font-hand text-2xl font-bold text-ink-3">{e.rank}</td>
                   <td className="py-2.5">
                     <Link to={`/u/${e.user.username}`} className="flex items-center gap-3">

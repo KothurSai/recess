@@ -192,7 +192,7 @@ export function ChatDock({ snap, me }: Props) {
             <span className="min-w-0 flex-1 truncate">
               {show ? <><b>{show.name}:</b> {show.text}</> : <span className="text-ink-2">Message the room</span>}
             </span>
-            {unread > 0 && <span className="grid h-6 min-w-6 shrink-0 place-items-center rounded-full bg-bad px-1.5 text-sm font-bold text-white">{unread > 9 ? '9+' : unread}</span>}
+            {unread > 0 && <span className="grid h-6 min-w-6 shrink-0 place-items-center rounded-full bg-[#c2334a] px-1.5 text-sm font-bold text-white">{unread > 9 ? '9+' : unread}</span>}
           </motion.button>
         )}
       </AnimatePresence>

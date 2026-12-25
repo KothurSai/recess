@@ -59,7 +59,7 @@ export function PlayerStrip({
             </span>
             {p?.isBot && <BotBadge />}
             <Emblem look={gearOf(snap, id)} size={26} />
-            {colors?.[id] && <span className={clsx('size-3 rounded-full', colors[id])} aria-hidden />}
+            {colors?.[id] && <span className={clsx('size-3.5 rounded-full border-2', active && !plate ? 'border-hi-ink' : 'border-transparent', colors[id])} aria-hidden />}
             {scores?.[id] !== undefined && (
               // Scores pop when they change.
               <motion.span key={String(scores[id])} initial={{ scale: 1.6, rotate: -8 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 500, damping: 14 }} className="inline-block font-hand text-2xl font-bold leading-none">

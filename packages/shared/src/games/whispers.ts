@@ -163,7 +163,7 @@ export const chineseWhispers: GameModule<WhispersState, WhispersAction, Whispers
       if (line) scores[line.author] = (scores[line.author] ?? 0) + 1;
     }
     const r = rankOutcome(scores, s.players.filter((p) => !s.left.includes(p)));
-    return { winners: r.winners, draw: r.draw, scores, summary: r.draw ? `Funniest lines tied on ${r.top} votes` : `${s.names[r.winners[0]!]} wrote the funniest line` };
+    return { winners: r.winners, draw: r.draw, scores, summary: r.draw ? `Funniest lines tied on ${r.top} ${r.top === 1 ? 'vote' : 'votes'}` : `${s.names[r.winners[0]!]} wrote the funniest line` };
   },
 };
 

@@ -14,7 +14,7 @@ const variants: Record<Variant, string> = {
   highlight: 'press bg-hi text-hi-ink',
   secondary: 'press bg-paper-2 text-ink',
   ghost: 'text-ink hover:bg-ink/8 active:translate-y-px',
-  danger: 'press bg-c-red text-white',
+  danger: 'press bg-[#cb3c34] text-white',
 };
 
 export const Button = forwardRef<
