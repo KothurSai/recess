@@ -1,3 +1,4 @@
+import { shareLink } from '@/lib/share';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -90,7 +91,7 @@ function Share({ id, token }: { id: string; token: string | null }) {
       const { shareToken } = await api<{ shareToken: string | null }>(`/api/matches/${id}/replay/share`, { body: { on } });
       qc.setQueryData<ReplayData>(['replay', id], (r) => r && { ...r, shareToken });
       if (!shareToken) return toast({ title: 'The link no longer works' });
-      const link = `${location.origin}/shared/${shareToken}`;
+      const link = shareLink(`/shared/${shareToken}`);
       await navigator.clipboard.writeText(link).then(() => toast({ title: 'Link copied', body: 'Anyone with it can watch, until you turn it off.', tone: 'good' }), () => toast({ title: link }));
     } catch (e) {
       toast({ title: (e as Error).message, tone: 'bad' });

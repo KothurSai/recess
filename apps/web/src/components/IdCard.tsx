@@ -1,3 +1,4 @@
+import { shareHost } from '@/lib/share';
 import { useRef } from 'react';
 import { Avatar, Button } from './ui';
 import { sharePicture, svgImage } from '@/lib/picture';
@@ -113,6 +114,6 @@ async function saveCard(who: IdInfo, face: SVGSVGElement | null): Promise<'share
     text(l, 212 + i * 219, 812, `500 32px ${D}`, '#66709a', 'center');
   });
   text('Childhood games, live with friends', W / 2, 985, `800 44px ${D}`, CREAM, 'center');
-  text(location.host, W / 2, 1035, `600 34px ${D}`, CREAM, 'center');
+  text(shareHost, W / 2, 1035, `600 34px ${D}`, CREAM, 'center');
   return sharePicture(c, `recess-id-${who.username}.png`, 'My RECESS ID');
 }

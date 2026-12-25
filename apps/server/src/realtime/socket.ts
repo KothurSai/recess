@@ -132,7 +132,7 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
       },
     },
     deps.store,
-    { graceMs: cfg.RECONNECT_GRACE_SECONDS * 1000, log },
+    { graceMs: cfg.RECONNECT_GRACE_SECONDS * 1000, idleMs: cfg.ROOM_IDLE_MINUTES * 60_000, log },
   );
 
   const matchmaker = new Matchmaker(
@@ -206,6 +206,8 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
         if (!parsed.success) return ack({ ok: false, error: parsed.error.issues[0]?.message ?? 'Invalid request' });
         try {
           const data = await handler(parsed.data as ReturnType<(typeof clientEvents)[E]['parse']>);
+          // Anything a person does in a room keeps it open. Pages rejoin and sync by themselves, so those don't.
+          if ((event.startsWith('room:') || event === 'game:action') && event !== 'room:sync' && event !== 'room:join') rooms.touch(user.id);
           ack({ ok: true, data });
         } catch (e) {
           if (e instanceof BusyError) return ack({ ok: false, error: e.message, busy: e.busy });
@@ -240,6 +242,7 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
       if (snap) socket.emit('room:state', snap);
       return { code, chat: rooms.recentChat(code) };
     });
+    on('room:stay', () => undefined);
     on('room:ready', ({ ready }) => rooms.setReady(user.id, ready));
     on('room:config', ({ config }) => rooms.setConfig(user.id, config));
     on('room:game', ({ gameId }) => rooms.setGame(user.id, gameId));

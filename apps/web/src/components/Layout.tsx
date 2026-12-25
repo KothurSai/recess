@@ -1,3 +1,4 @@
+import { OpenRoom } from './OpenRoom';
 import { NavLink, Link, Outlet, useLocation } from 'react-router-dom';
 import clsx from 'clsx';
 import { Suspense, useEffect, type ReactNode } from 'react';
@@ -53,7 +54,6 @@ export function Layout() {
   const snap = useRoom((s) => s.snap);
   // While a game is on, a phone screen belongs to the board. Leave, chat and sound sit above it.
   const focus = inRoom && snap?.status === 'playing';
-  const activeCode = snap && snap.status !== 'lobby' && !inRoom ? snap.code : null;
   const visible = links.filter((l) => !l.auth || user);
   // Staff reach the desk from the margin on a computer, and from Settings on a phone.
   const rail = user && user.role !== 'player' ? [...visible, { to: '/mod', label: 'Desk', icon: Icon.desk }] : visible;
@@ -142,13 +142,8 @@ export function Layout() {
 
       {!inRoom && <div className="hidden lg:fixed lg:right-6 lg:top-5 lg:z-30 lg:block">{user && <NotificationsBell />}</div>}
 
-      <main id="main" className={clsx('mx-auto w-full max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:pb-16 lg:pl-32 lg:pt-10', inRoom && 'max-w-7xl', focus && 'max-sm:pb-8 max-sm:pt-3')}>
-        {activeCode && (
-          <Link to={`/r/${activeCode}`} className="mb-6 press flex items-center justify-between gap-3 rounded-2xl bg-hi px-4 py-3 font-semibold text-hi-ink">
-            <span>Your room is still open</span>
-            <span className="underline decoration-2 underline-offset-4">Back to room {activeCode}</span>
-          </Link>
-        )}
+      <main id="main" className={clsx('mx-auto w-full max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:pb-16 lg:pl-32 lg:pt-10', inRoom && 'max-w-7xl max-xl:!pb-40 lg:max-xl:!pb-28', focus && 'max-sm:!pb-24 max-sm:pt-3')}>
+        {!inRoom && <OpenRoom />}
         <Suspense
           fallback={
             <div className="grid min-h-[50vh] place-items-center text-ink-3">

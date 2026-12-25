@@ -1,3 +1,4 @@
+import { shareHost, shareLink } from '@/lib/share';
 import { useRef, useState } from 'react';
 import { getGame, type RoomSnapshot } from '@recess/shared';
 import { INKS } from './art/scenes';
@@ -60,8 +61,8 @@ export function ShareWin({ snap, me, streak = 0 }: { snap: RoomSnapshot; me: str
       Object.assign(x, { textAlign: 'right', fillStyle: C, font: '62px Shrikhand' });
       x.fillText('Recess', 990, 1218);
       Object.assign(x, { font: '600 26px "Bricolage Grotesque Variable"' });
-      x.fillText(location.host, 990, 1258, 260);
-      const url = `${location.origin}/games/${meta.id}`;
+      x.fillText(shareHost, 990, 1258, 260);
+      const url = shareLink(`/games/${meta.id}`);
       const r = await sharePicture(c, `recess-${meta.id}-win.png`, `I won at ${meta.name}!`, `I just won at ${meta.name} on RECESS. Think you can beat me?`, url);
       if (r === 'saved') {
         await navigator.clipboard?.writeText(`I just won at ${meta.name} on RECESS. Think you can beat me? ${url}`).catch(() => undefined);

@@ -71,7 +71,7 @@ test('two players play Tic Tac Toe to a result, chat, and rematch', async ({ bro
   // Chat
   await a.getByLabel('Chat message').first().fill('gg!');
   await a.getByLabel('Chat message').first().press('Enter');
-  await b.getByLabel('Open chat').click();
+  await b.getByLabel(/^Open chat/).click();
   await expect(b.getByRole('dialog', { name: 'Room chat' }).getByText('gg!')).toBeVisible();
   await b.keyboard.press('Escape');
 

@@ -55,6 +55,7 @@ export function RealtimeBridge() {
     s.on('room:chat', (m) => useRoom.getState().addChat(m));
     s.on('room:closed', ({ reason }) => {
       useRoom.getState().clear();
+      if (window.location.pathname.startsWith('/r/')) navigate('/home');
       toast({ title: 'Room closed', body: reason });
     });
     s.on('room:kicked', ({ reason }) => {

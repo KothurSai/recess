@@ -24,6 +24,7 @@ export default function KhoKhoBoard({ game: g, snap, me, isPlayer, send, act }: 
   useEffect(() => {
     if (!amChaser || g.phase !== 'play') return;
     const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.closest?.('input,textarea')) return;
       if (e.code === 'KeyK' || e.code === 'Space') {
         e.preventDefault();
         void act({ type: 'kho' });

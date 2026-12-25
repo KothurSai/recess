@@ -5,6 +5,7 @@ import { RealtimeBridge } from './components/RealtimeBridge';
 import { Toaster } from './components/Toaster';
 import { Moments } from './components/Moments';
 import { PacketOpener } from './components/PacketOpener';
+import { IdleNotice } from './components/OpenRoom';
 import { AwayReminder, BusyDialog } from './components/StillPlaying';
 import { BugReport } from './components/Footer';
 import { WaterBreak } from './components/WaterBreak';
@@ -65,6 +66,7 @@ export function App() {
       <PacketOpener />
       <BusyDialog />
       <AwayReminder />
+      <IdleNotice />
       <BugReport />
       <WaterBreak />
       <Suspense fallback={<PageLoader />}>

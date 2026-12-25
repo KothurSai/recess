@@ -76,7 +76,7 @@ export function AwayReminder() {
   if (!snap) return null;
   const others = snap.players.some((p) => p.id !== me?.id && !p.isBot && !p.spectator);
   return (
-    <Ask open={open && away} title="Your game is still on" gameId={snap.gameId} code={snap.code} body={others ? 'The others are waiting for you. Jump back in, or leave so they can carry on.' : 'It’s waiting where you left it. Jump back in, or leave it for good.'} leaveLabel="Leave the game"
+    <Ask open={open && away && !snap.closesAt} title="Your game is still on" gameId={snap.gameId} code={snap.code} body={others ? 'The others are waiting for you. Jump back in, or leave so they can carry on.' : 'It’s waiting where you left it. Jump back in, or leave it for good.'} leaveLabel="Leave the game"
       onClose={() => { setOpen(false); setWait(AGAIN_MS); }}
       onLeave={async () => {
         const r = await emit('room:leave');

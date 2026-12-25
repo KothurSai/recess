@@ -88,10 +88,21 @@ Give helpers the `moderator` role: they can mute and suspend for up to 30 days, 
 | `SMTP_URL`, `MAIL_FROM` | Password-reset emails. Free Render blocks ports 25, 465 and 587, so use a provider that offers **port 2525** |
 | `ENCRYPTION_KEY` | Render makes this up itself. On another host: `openssl rand -hex 32`. Without it, two-step sign-in and the moderation desk are unavailable. Keep it when moving hosts |
 | `TRUST_PROXY` | Only on hosts other than Render: how many of your own proxies sit in front (usually 1). If it's too low, all visitors share one limit; too high, and they can dodge limits |
+| `ROOM_IDLE_MINUTES` | Close rooms after this long without anyone doing anything. 10 by default, 0 never |
 | `REPLAY_DAYS` | How long replays are kept. 30 by default, 0 turns them off |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in. Redirect address: `https://YOUR-SITE/api/auth/google/callback` |
 
 Until email is set up, players can't reset a forgotten password.
+
+## The waiting room
+
+The free server can't show anything while it sleeps, so first-time visitors would see the host's loading page. `apps/web/public/wake` is a small page that wakes it, counts down and offers a game. Publish it by itself as a free **static site**, which never sleeps:
+
+1. Render → **New → Static Site**, same repository. Publish directory: `apps/web/public/wake`. Leave the build command empty (or `true`).
+2. Put your game's address in `<meta name="recess-app">` in `apps/web/public/wake/index.html`.
+3. On the game service set `VITE_SHARE_URL` to the static site's address and redeploy. Shared wins and replays then go through it.
+
+Share the static site's address. `/?to=/games/ludo` opens a particular page. Returning visitors to the game's own address see the same page from their browser's cache. After changing files in `wake`, change the `CACHE` name in `public/sw.js`.
 
 ## Living within the free limits
 
@@ -103,7 +114,7 @@ Until email is set up, players can't reset a forgotten password.
 
 ## Backups
 
-Neon's free plan keeps a short restore history. Take your own copy weekly, and before every update that changes the database. You need PostgreSQL's command-line tools, version 16 or newer (Git Bash runs the script on Windows).
+Neon's free plan keeps a short restore history. Take your own copy weekly, and before every update that changes the database. You need PostgreSQL's command-line tools, version 18 or newer (at least as new as your Neon database) (Git Bash runs the script on Windows).
 
 ```bash
 DATABASE_URL="postgresql://…" scripts/backup.sh backups

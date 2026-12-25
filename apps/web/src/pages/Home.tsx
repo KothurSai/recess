@@ -61,13 +61,6 @@ export default function Home() {
             )}
           </section>
 
-          {dash?.activeRoom && (
-            <Link to={`/r/${dash.activeRoom.code}`} className="press flex items-center justify-between gap-3 rounded-2xl bg-hi px-5 py-4 font-semibold text-hi-ink">
-              <span>Continue playing {getGame(dash.activeRoom.gameId)?.meta.name} in room {dash.activeRoom.code}</span>
-              <span className="underline decoration-2 underline-offset-4">Rejoin</span>
-            </Link>
-          )}
-
           <section className="grid grid-cols-2 gap-3 sm:grid-cols-[1.35fr_1fr_1fr]" aria-label="Play">
             <button onClick={() => setModal('quick')} className="press group relative col-span-2 flex min-h-44 flex-col overflow-hidden rounded-3xl bg-hi p-5 text-left text-hi-ink sm:col-span-1 sm:row-span-2 sm:min-h-72">
               <span className="headline block font-display text-4xl font-extrabold">Quick play</span>

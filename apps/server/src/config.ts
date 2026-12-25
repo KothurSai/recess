@@ -41,6 +41,8 @@ const schema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   /** Reconnect grace period for players who drop mid-game. */
   RECONNECT_GRACE_SECONDS: z.coerce.number().int().default(60),
+  /** Close a room after this many minutes without anyone doing anything (0 = never). */
+  ROOM_IDLE_MINUTES: z.coerce.number().min(0).default(10),
   /** Matches shorter than this earn no coins (anti-farming). */
   COIN_MIN_MATCH_SECONDS: z.coerce.number().int().min(0).default(25),
   /** How long Quick Play looks for a real opponent before offering a bot. */

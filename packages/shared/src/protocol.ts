@@ -67,6 +67,8 @@ export interface RoomSnapshot {
   outcome: GameOutcome | null;
   rematchVotes: string[];
   matchId: string | null;
+  /** Set when nobody has done anything for a while: the room closes then unless someone does. */
+  closesAt?: number;
   /** Video call for this room (Meet, Zoom…), pasted in by a player. Private rooms only. */
   call?: { url: string; by: string } | null;
 }
@@ -124,6 +126,8 @@ export const clientEvents = {
   'bot:play': z.object({ gameId: z.string().max(40) }),
   'room:add-bot': z.object({}).optional(),
   'room:sync': z.object({}).optional(),
+  /** “We’re still here”: keeps a quiet room open. */
+  'room:stay': z.object({}).optional(),
   'room:call': z.object({ url: z.string().trim().max(300).nullable() }),
 } as const;
 

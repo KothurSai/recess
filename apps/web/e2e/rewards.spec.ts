@@ -171,3 +171,65 @@ test('a stranger from a shared win plays without signing up', async ({ page }) =
   await expect(page).toHaveURL(/\/games\/tic-tac-toe/);
   await expect(page.getByRole('button', { name: 'Find an opponent' }).first()).toBeVisible();
 });
+
+test('leaving a room from any page, without going back to it', async ({ browser }) => {
+  const { page, errors } = await account(browser, 'banner', true);
+  await playBot(page, 'tic-tac-toe');
+  await page.goto('/home');
+  const bar = page.getByRole('region', { name: 'Your open room' });
+  await expect(bar.getByText('Your game is still on')).toBeVisible();
+  await expect(bar).toHaveCount(1);
+  await page.screenshot({ path: 'e2e-shots/open-room-phone.png' });
+  await bar.getByRole('button', { name: 'Leave and forfeit' }).click();
+  await expect(bar).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: /banner/ })).toBeVisible();
+  await expect(bar).toBeHidden();
+  // A lobby left open shows it too.
+  await page.goto('/games/sos');
+  await page.getByRole('button', { name: 'Create a room' }).first().click();
+  await page.waitForURL('**/r/*');
+  await page.goto('/shop');
+  await expect(bar.getByText('Your room is still open')).toBeVisible();
+  await bar.getByRole('button', { name: 'Back to room' }).click();
+  await page.waitForURL('**/r/*');
+  expect(errors).toEqual([]);
+});
+
+test('chat between a phone and a laptop, mid-game, without covering the board', async ({ browser }) => {
+  const [phone, laptop] = [await account(browser, 'pho', true), await account(browser, 'lap')];
+  await phone.page.goto('/games/tic-tac-toe');
+  await phone.page.getByRole('button', { name: 'Create a room' }).first().click();
+  await phone.page.waitForURL('**/r/*');
+  await laptop.page.setViewportSize({ width: 1366, height: 768 });
+  await laptop.page.goto(phone.page.url());
+  await laptop.page.getByRole('button', { name: /ready/i }).first().click();
+  await phone.page.getByRole('button', { name: 'Start game' }).click();
+  await phone.page.waitForTimeout(3500);
+  // The bar is on screen without scrolling, and shows what arrives.
+  const bar = phone.page.getByRole('button', { name: /^Open chat/ });
+  await expect(bar).toBeInViewport();
+  await laptop.page.getByLabel('Chat message').fill('ready to lose?');
+  await laptop.page.getByLabel('Chat message').press('Enter');
+  await expect(bar).toContainText('ready to lose?');
+  await expect(bar).toHaveAccessibleName('Open chat, 1 new');
+  await phone.page.screenshot({ path: 'e2e-shots/chat-bar-phone.png' });
+  await bar.click();
+  const sheet = phone.page.getByRole('dialog', { name: 'Room chat' });
+  await sheet.getByLabel('Chat message').fill('never');
+  await sheet.getByRole('button', { name: 'Send' }).click();
+  await phone.page.waitForTimeout(1000); // the server allows about one message a second
+  await sheet.getByRole('button', { name: 'Good luck!' }).click();
+  await expect(laptop.page.getByText('never', { exact: true })).toBeVisible();
+  await expect(laptop.page.locator('p').filter({ hasText: /^Good luck!$/ })).toBeVisible();
+  await phone.page.waitForTimeout(500);
+  expect((await sheet.boundingBox())!.y).toBeGreaterThan(330);
+  await phone.page.screenshot({ path: 'e2e-shots/chat-open-phone.png' });
+  await laptop.page.screenshot({ path: 'e2e-shots/chat-laptop.png' });
+  await phone.page.getByRole('button', { name: 'Close chat' }).click();
+  await expect(bar).toHaveAccessibleName('Open chat');
+  await laptop.page.setViewportSize({ width: 1093, height: 614 });
+  await expect(laptop.page.getByRole('button', { name: /^Open chat/ })).toBeInViewport();
+  await laptop.page.screenshot({ path: 'e2e-shots/chat-small-laptop.png' });
+  expect([...phone.errors, ...laptop.errors]).toEqual([]);
+});

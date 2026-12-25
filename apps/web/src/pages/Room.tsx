@@ -10,6 +10,7 @@ import { GameCheer } from '@/components/celebrate/GameCheer';
 import { SavingFor } from '@/components/SavingFor';
 import { AlmostThere, useAlmostThere } from '@/components/AlmostThere';
 import { ShareWin } from '@/components/ShareWin';
+import { ChatDock, ChatPanel } from '@/components/RoomChat';
 import { RoomCall } from '@/components/RoomCall';
 import { PacketArt } from '@/components/Chakri';
 import { Sticker } from '@/components/Sticker';
@@ -104,7 +105,6 @@ function RoomView({ snap, me }: { snap: RoomSnapshot; me: string }) {
   const connected = useRoom((s) => s.connected);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
-  const [chatOpen, setChatOpen] = useState(false);
   const { sound, setSound, setBugOpen } = useUi();
   const table = useRef<HTMLElement>(null);
   const gear = snap.status !== 'lobby' ? gearOf(snap, me) : null;
@@ -156,7 +156,6 @@ function RoomView({ snap, me }: { snap: RoomSnapshot; me: string }) {
           <IconBtn label="Report a bug" onClick={() => setBugOpen(true)} className="max-sm:hidden"><Sticker e="🐞" size={24} /></IconBtn>
           <IconBtn label="How to play" onClick={() => setRulesOpen(true)}>?</IconBtn>
           <IconBtn label={sound ? 'Mute sounds' : 'Unmute sounds'} onClick={() => setSound(!sound)}>{sound ? '🔊' : '🔇'}</IconBtn>
-          <IconBtn label="Open chat" onClick={() => setChatOpen(true)} className="xl:hidden">💬</IconBtn>
           <Button variant="ghost" size="sm" onClick={() => (inGame ? setLeaveOpen(true) : void leave())}>Leave</Button>
         </div>
       </header>
@@ -186,13 +185,11 @@ function RoomView({ snap, me }: { snap: RoomSnapshot; me: string }) {
           )}
         </section>
         <aside className="hidden xl:block">
-          <Chat snap={snap} me={me} />
+          <ChatPanel snap={snap} me={me} />
         </aside>
       </div>
+      <ChatDock snap={snap} me={me} />
 
-      <Modal open={chatOpen} onClose={() => setChatOpen(false)} title="Room chat">
-        <Chat snap={snap} me={me} />
-      </Modal>
       <Modal open={rulesOpen} onClose={() => setRulesOpen(false)} title={`How to play ${mod.meta.name}`}>
         <ol className="list-decimal space-y-2 pl-5 text-ink-2">{mod.meta.rules.map((r) => <li key={r}>{r}</li>)}</ol>
       </Modal>
@@ -591,48 +588,6 @@ function Results({ snap, me, isHost }: { snap: RoomSnapshot; me: string; isHost:
 }
 
 // ── Chat ───────────────────────────────────────────────────────────────────
-
-function Chat({ snap, me }: { snap: RoomSnapshot; me: string }) {
-  const chat = useRoom((s) => s.chat);
-  const [text, setText] = useState('');
-  const listRef = useRef<HTMLDivElement>(null);
-  const toast = useUi((s) => s.toast);
-  useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [chat.length]);
-  return (
-    <div className="flex h-[28rem] flex-col overflow-hidden rounded-3xl border-2 border-[var(--edge)] bg-paper-2">
-      <p className="border-b-2 border-rule px-4 py-2.5 font-display font-bold">Chat</p>
-      <div ref={listRef} className="flex-1 space-y-2 overflow-y-auto px-4 py-3" aria-live="polite">
-        {chat.length === 0 && <p className="text-sm text-ink-3">Say hi to the room.</p>}
-        {chat.map((m) =>
-          m.from === 'system' ? (
-            <p key={m.id} className="text-center text-xs text-ink-3">{m.text}</p>
-          ) : (
-            <div key={m.id} className={clsx('max-w-[85%]', m.from === me && 'ml-auto text-right')}>
-              <p className="text-xs text-ink-3">{m.from === me ? 'You' : <PlayerName name={m.name} colour={snap.players.find((p) => p.id === m.from)?.cosmetics?.nameColour} />}</p>
-              <p className={clsx('inline-block rounded-2xl px-3 py-1.5 text-left', m.from === me ? 'bg-hi text-hi-ink' : 'bg-paper-3')}>{m.text}</p>
-            </div>
-          ),
-        )}
-      </div>
-      <form
-        className="flex gap-2 border-t-2 border-rule p-2"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (!text.trim()) return;
-          const r = await emit('room:chat', { text });
-          if (r.ok) setText('');
-          else toast({ title: r.error, tone: 'bad' });
-        }}
-      >
-        <Input value={text} onChange={(e) => setText(e.target.value)} maxLength={200} placeholder="Message" aria-label="Chat message" className="!h-10" />
-        <Button size="sm" type="submit" className="h-10">Send</Button>
-      </form>
-      <span className="sr-only">{snap.code}</span>
-    </div>
-  );
-}
 
 // ── Coins, reactions, countdown ────────────────────────────────────────────
 

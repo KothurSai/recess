@@ -14,6 +14,9 @@ COPY apps apps
 # Shown in the footer. Hosts that pass their settings to the build (Render does) fill it in.
 ARG VITE_CONTACT_EMAIL
 ENV VITE_CONTACT_EMAIL=$VITE_CONTACT_EMAIL
+# Address of the always-on waiting room; shared links go through it.
+ARG VITE_SHARE_URL
+ENV VITE_SHARE_URL=$VITE_SHARE_URL
 RUN npm run build && npm prune --omit=dev
 
 FROM node:22-alpine

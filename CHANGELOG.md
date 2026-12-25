@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.0, 25 December 2026
+
+### Added
+- **Waiting room.** When the free server is asleep, visitors see a countdown and a small game (sneak out of class while the teacher's back is turned) and go in by themselves when it's awake. It lives in `apps/web/public/wake`, on an always-on address and in returning visitors' browsers (`public/sw.js`)
+- **Chat bar on phones, tablets and small laptops**, always at the bottom of the room. New messages show on it; it opens over the lower part of the screen so the board stays visible. One-tap messages on every device
+- Leave a room from the banner on any page
+- Rooms close after 10 minutes without anyone doing anything, with a one-minute “Still there?” notice first (`ROOM_IDLE_MINUTES`)
+
+### Fixed
+- Typing “k” or a space in chat during Kho Kho no longer triggers a move
+- When a room closes, its page takes you home instead of showing “Joining room…” forever
+
+
 ## 0.4.0, 25 December 2026
 
 ### Added

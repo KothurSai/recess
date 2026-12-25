@@ -1,0 +1,26 @@
+@font-face { font-family: Lettering; src: url(lettering.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: Text; src: url(text.woff2) format('woff2'); font-weight: 300 900; font-display: swap; }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body { background: #2f63e6; color: #fff6e0; font: 500 16px/1.4 Text, system-ui, sans-serif; display: grid; place-items: center; -webkit-tap-highlight-color: transparent; }
+main { width: 100%; max-width: 34rem; padding: max(env(safe-area-inset-top), 16px) 16px max(env(safe-area-inset-bottom), 16px); display: grid; gap: 14px; }
+h1 { font: 400 clamp(2.6rem, 13vw, 4rem)/1 Lettering, serif; text-align: center; color: #fff6e0; text-shadow: -3px -3px 0 #17204a, 3px -3px 0 #17204a, -3px 3px 0 #17204a, 3px 3px 0 #17204a, 0 -3px 0 #17204a, 0 3px 0 #17204a, 3px 0 0 #17204a, -3px 0 0 #17204a, 0 7px 0 #17204a; padding-bottom: 6px; }
+.wait { background: #17204a; border-radius: 20px; padding: 14px 16px; display: grid; grid-template-columns: 1fr auto; gap: 4px 14px; align-items: center; }
+#say { font-weight: 800; font-size: 1.15rem; }
+#sub { grid-column: 1 / -1; grid-row: 2; font-size: .92rem; color: #cdd7f7; }
+#clock { grid-column: 2; grid-row: 1; font-weight: 800; font-size: 1.15rem; font-variant-numeric: tabular-nums; color: #ffd83f; }
+.bar { grid-column: 1 / -1; height: 12px; margin-top: 6px; border-radius: 99px; background: #33407a; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; border-radius: 99px; background: #ffd83f; transition: width .5s linear; }
+#enter { grid-column: 1 / -1; margin-top: 8px; padding: 13px; border-radius: 14px; background: #ffd83f; color: #17204a; font-weight: 800; font-size: 1.1rem; text-align: center; text-decoration: none; }
+#enter[hidden] { display: none; }
+.open #enter { animation: nudge 1.2s ease-in-out 3; }
+@keyframes nudge { 50% { transform: scale(1.025); } }
+.game { position: relative; border: 3px solid #17204a; border-radius: 22px; overflow: hidden; background: #f6e3b8; box-shadow: 0 6px 0 #17204a; }
+canvas { display: block; width: 100%; aspect-ratio: 360 / 300; max-height: 56dvh; touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; outline-offset: -6px; }
+.score { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; padding: 6px 14px; background: #17204a; font-weight: 600; font-size: .95rem; pointer-events: none; }
+.score b { color: #ffd83f; font-size: 1.1rem; margin-left: 4px; }
+.how { text-align: center; font-weight: 600; }
+/* The first second: if the playground is already open we go straight in, without flashing a game at anyone. */
+.quiet .wait, .quiet .game, .quiet .how { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .open #enter { animation: none; } .bar i { transition: none; } }
+@media (max-height: 640px) { h1 { font-size: 2.2rem; } #sub { display: none; } }

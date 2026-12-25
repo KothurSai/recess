@@ -1,11 +1,11 @@
 # Render Blueprint: everything here is on free plans.
-#  - recess:      one web service (API + Socket.IO + the built web app on one address)
+#  - recess-games:     one web service (API + Socket.IO + the built web app on one address)
 #  - recess-live: free Key Value (Redis) holding live rooms, so games survive restarts and deploys
 # The database is a free Neon PostgreSQL project; paste its connection string as DATABASE_URL when
 # Render asks. The public address is detected automatically (RENDER_EXTERNAL_URL).
 services:
   - type: web
-    name: recess
+    name: recess-games
     runtime: docker
     plan: free
     region: singapore

@@ -118,6 +118,10 @@ interface Room {
   seenActions: Map<string, string[]>;
   startedAt: number | null;
   createdAt: number;
+  /** When a person last did something here (bots, timers and dropped connections don't count). */
+  activeAt: number;
+  /** The room has been warned that it will close at this time. */
+  closesAt: number | null;
   /** Removed by the host; can't come back unless invited. */
   removed: string[];
   chat: ChatMessage[];
@@ -161,13 +165,19 @@ export class RoomManager {
   private persistTimers = new Map<string, NodeJS.Timeout>();
   private emptyTimers = new Map<string, NodeJS.Timeout>();
   private rng = secureRng();
+  private idleTimer: NodeJS.Timeout | null = null;
 
   constructor(
     private emit: Emit,
     private hooks: RoomHooks,
     private store: EphemeralStore,
-    private opts: { graceMs: number; log?: { warn(o: object, m: string): void; error(o: object, m: string): void } },
-  ) {}
+    private opts: { graceMs: number; idleMs?: number; log?: { warn(o: object, m: string): void; error(o: object, m: string): void } },
+  ) {
+    if (opts.idleMs) {
+      this.idleTimer = setInterval(() => this.closeIdle(), Math.min(5000, opts.idleMs / 10));
+      this.idleTimer.unref();
+    }
+  }
 
   // ── Queries ───────────────────────────────────────────────────────────────
 
@@ -246,6 +256,8 @@ export class RoomManager {
       seenActions: new Map(),
       startedAt: null,
       createdAt: Date.now(),
+      activeAt: Date.now(),
+      closesAt: null,
       removed: [],
       recorder: null,
       chat: [],
@@ -329,6 +341,8 @@ export class RoomManager {
     if (asSpectator && [...room.members.values()].filter((m) => m.spectator).length >= MAX_SPECTATORS) throw new RoomError('This room is full');
     if (asSpectator && room.status === 'lobby') throw new RoomError('This room is full');
     this.addMember(room, user, asSpectator);
+    room.activeAt = Date.now();
+    room.closesAt = null;
     this.systemChat(room, `${user.displayName} joined${asSpectator ? ' to watch' : ''}`);
     this.changed(room);
   }
@@ -368,6 +382,31 @@ export class RoomManager {
       this.scheduleEmptyCheck(room);
     }
     this.changed(room);
+  }
+
+  /** A person did something: the room stays open, and any “closing soon” notice goes away. */
+  touch(userId: string) {
+    const room = this.rooms.get(this.userRoom.get(userId) ?? '');
+    if (!room) return;
+    room.activeAt = Date.now();
+    if (room.closesAt) {
+      room.closesAt = null;
+      this.changed(room);
+    }
+  }
+
+  /** Warn rooms where nothing is happening, a minute ahead, then close them. */
+  private closeIdle() {
+    const idle = this.opts.idleMs!;
+    const now = Date.now();
+    for (const room of [...this.rooms.values()]) {
+      const ends = room.activeAt + idle;
+      if (now >= ends) this.close(room, `Nothing happened there for ${idle >= 90_000 ? `${Math.round(idle / 60_000)} minutes` : 'a while'}`);
+      else if (!room.closesAt && now >= ends - Math.min(60_000, idle / 2)) {
+        room.closesAt = ends;
+        this.changed(room);
+      }
+    }
   }
 
   // ── Lobby controls ────────────────────────────────────────────────────────
@@ -690,6 +729,7 @@ export class RoomManager {
       outcome: room.outcome,
       rematchVotes: [...room.rematchVotes],
       matchId: room.matchId,
+      ...(room.closesAt ? { closesAt: room.closesAt } : {}),
       ...(room.call ? { call: room.call } : {}),
     };
   }
@@ -714,6 +754,8 @@ export class RoomManager {
           stake: d.stake ?? 0,
           roundKey: d.roundKey ?? null,
           starting: false,
+          activeAt: d.activeAt ?? Date.now(),
+          closesAt: d.closesAt ?? null,
           members: new Map(d.members.map(([id, m]) => [id, { ...m, bot: !!m.bot, connected: !!m.bot }])),
           bots: d.bots ?? [],
           botSkill: d.botSkill ?? DEFAULT_SKILL,
@@ -758,6 +800,7 @@ export class RoomManager {
   }
 
   shutdown() {
+    if (this.idleTimer) clearInterval(this.idleTimer);
     for (const room of this.rooms.values()) {
       if (room.timer) clearTimeout(room.timer);
       if (room.botTimer) clearTimeout(room.botTimer);

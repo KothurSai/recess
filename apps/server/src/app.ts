@@ -153,7 +153,11 @@ export async function buildApp(cfg: Config, opts: { store?: EphemeralStore; migr
 
   // Liveness, polled every few seconds by the host. It must not touch the database: serverless
   // Postgres (Neon) only stops using its free compute hours when nothing queries it.
-  app.get('/api/health', async () => ({ ok: true, store: store.kind, ready: handover.ready, ...rt.rooms.stats(), online: rt.presence.count() }));
+  // Readable from any site: the waiting room on the always-on address polls it to see when we're awake.
+  app.get('/api/health', async (_req, reply) => {
+    void reply.header('access-control-allow-origin', '*').removeHeader('access-control-allow-credentials');
+    return { ok: true, store: store.kind, ready: handover.ready, ...rt.rooms.stats(), online: rt.presence.count() };
+  });
   // Full check including the database, for people and deploy scripts.
   app.get('/api/health/deep', async () => {
     await db.execute(sql`select 1`);
@@ -171,7 +175,7 @@ export async function buildApp(cfg: Config, opts: { store?: EphemeralStore; migr
     if (fs.existsSync(path.join(root, 'index.html'))) {
       // Link previews (WhatsApp, Discord…) need absolute image URLs, which are only known at run time.
       const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8').replace('content="/og-image.png"', `content="${webOrigins(cfg)[0]}/og-image.png"`);
-      const sendIndex = (reply: FastifyReply) => reply.header('cache-control', 'no-cache').type('text/html; charset=utf-8').send(html);
+      const sendIndex = (reply: FastifyReply) => reply.header('cache-control', 'no-cache').header('x-recess', '1').type('text/html; charset=utf-8').send(html);
       app.get('/', (_req, reply) => sendIndex(reply));
       await app.register(fastifyStatic, {
         root,

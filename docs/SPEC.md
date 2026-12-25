@@ -48,6 +48,7 @@ This document describes the whole RECESS app: what it is, how every screen looks
 - [25. Safety, moderation, replays and social additions (24 Dec 2026)](#25-safety-moderation-replays-and-social-additions-24-dec-2026)
 - [26. The deck: look, album, Trump Cards and ID card (0.3.0)](#26-the-deck-look-album-trump-cards-and-id-card-030)
 - [27. Rewards, shop and room additions (0.4.0)](#27-rewards-shop-and-room-additions-040)
+- [28. Waiting room, chat bar and quiet rooms (0.5.0)](#28-waiting-room-chat-bar-and-quiet-rooms-050)
 
 **[Part VI: appendices (source text)](#part-vi-appendices-source-text)**
 
@@ -1341,7 +1342,7 @@ Every point brings back one of the scoring team's players who are out, longest o
 **Browser tests** (Playwright, 1280 px and 390 px): sign-up to first finished game, two browsers in one room, bot flow, shop, every board mounts without console errors and without sideways scrolling.
 **Whole games:** a script plays all 32 games to the end in real Chrome, one person against bots.
 
-Totals in the current project: 360 unit and server tests, 90 browser tests, 32 full games.
+Totals in the current project: 363 unit and server tests, 92 browser tests, 32 full games.
 
 **A game is done when** its rules, idle handling and leaving are tested; its view hides secrets; its bot can finish a game; its board works with touch and keyboard at 390 px; its sounds and motion follow section 3; its lobby settings, three gear items, line drawing, rules text and challenge or achievement hooks exist.
 
@@ -1513,6 +1514,13 @@ After the choice, a person who has asked least gets 45 s to write the question (
 ### 27.8 Rooms, pop-ups and bug reports
 
 `room:call {url|null}`: private rooms only, https links to known call services. A refused start while in a game carries `busy: {code, gameId}`, which the app turns into a pop-up with **Back to my game** and **Leave it and start this**. `AwayReminder` asks after 30 s away from a running game, then every 2 minutes. `POST /api/bugs` (6 an hour) stores a message with page, game, browser and screen size; staff read them at `/mod?tab=bugs`.
+
+## 28. Waiting room, chat bar and quiet rooms (0.5.0)
+
+- **Waiting room** (`public/wake`, plain HTML/CSS/JS). Polls `/api/health` every 2.5 s (readable from any origin). Hidden for the first 1.4 s so an awake server is entered without a flash. Countdown from 60 s, then "Any second"; the bar never claims to finish early. The game: hold to move; the teacher goes write → turning (warning, 330–620 ms) → watch (700–1500 ms, 140 ms of grace); moving while watched ends the run; each escape makes it faster. When the server answers, visitors who aren't playing go in at once, others get a button and go in when the run ends. `?to=` accepts only paths on the game's own site.
+- **Service worker** (`public/sw.js`). Page loads only, never `/api/`. If the reply lacks the `x-recess` header, fails, or takes 4 s, it shows the cached waiting room; for 90 s after a wake-up it steps aside.
+- **Chat.** From 1280 px a panel stays beside the board. Below that, `ChatDock` is a fixed bar: the latest message for 6 s, an unread count, and a sheet of at most 55% of the height, lifted above the on-screen keyboard through `visualViewport`.
+- **Quiet rooms.** `activeAt` moves on every accepted room event or game action by a person, except `room:sync` and `room:join`. A minute before `ROOM_IDLE_MINUTES` (10) the snapshot carries `closesAt`; `room:stay` or any action clears it; otherwise the room closes and stakes are refunded.
 
 # Part VI: appendices (source text)
 
@@ -1764,6 +1772,8 @@ export interface RoomSnapshot {
   outcome: GameOutcome | null;
   rematchVotes: string[];
   matchId: string | null;
+  /** Set when nobody has done anything for a while: the room closes then unless someone does. */
+  closesAt?: number;
   /** Video call for this room (Meet, Zoom…), pasted in by a player. Private rooms only. */
   call?: { url: string; by: string } | null;
 }
@@ -1821,6 +1831,8 @@ export const clientEvents = {
   'bot:play': z.object({ gameId: z.string().max(40) }),
   'room:add-bot': z.object({}).optional(),
   'room:sync': z.object({}).optional(),
+  /** “We’re still here”: keeps a quiet room open. */
+  'room:stay': z.object({}).optional(),
   'room:call': z.object({ url: z.string().trim().max(300).nullable() }),
 } as const;
 
@@ -6111,6 +6123,7 @@ export const album = (mastery: Record<string, number>) => DECK.map((c) => ({ ...
 **components/IdCard.tsx**
 
 ````tsx
+import { shareHost } from '@/lib/share';
 import { useRef } from 'react';
 import { Avatar, Button } from './ui';
 import { sharePicture, svgImage } from '@/lib/picture';
@@ -6226,7 +6239,7 @@ async function saveCard(who: IdInfo, face: SVGSVGElement | null): Promise<'share
     text(l, 212 + i * 219, 812, `500 32px ${D}`, '#66709a', 'center');
   });
   text('Childhood games, live with friends', W / 2, 985, `800 44px ${D}`, CREAM, 'center');
-  text(location.host, W / 2, 1035, `600 34px ${D}`, CREAM, 'center');
+  text(shareHost, W / 2, 1035, `600 34px ${D}`, CREAM, 'center');
   return sharePicture(c, `recess-id-${who.username}.png`, 'My RECESS ID');
 }
 ````
@@ -6994,6 +7007,8 @@ LOG_LEVEL=info
 BOT_OFFER_SECONDS=7
 # Seconds a dropped player has to reconnect before forfeiting a running game.
 RECONNECT_GRACE_SECONDS=60
+# Close a room after this many minutes without anyone doing anything (0 = never).
+ROOM_IDLE_MINUTES=10
 # Matches shorter than this earn no coins (stops instant-forfeit farming)
 COIN_MIN_MATCH_SECONDS=25
 # Sign-in/sign-up attempts per IP per minute (default 10 in production, 200 in dev).
@@ -7005,6 +7020,8 @@ AUTH_RATE_LIMIT=
 # VITE_API_URL=
 # Contact address shown in the footer and on About (nothing is shown when it's empty).
 # VITE_CONTACT_EMAIL=
+# Address of the always-on waiting room (public/wake). Shared links go through it when set.
+# VITE_SHARE_URL=
 ````
 
 **package.json**
@@ -7013,7 +7030,7 @@ AUTH_RATE_LIMIT=
 {
   "name": "recess",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.0",
   "type": "module",
   "workspaces": [
     "packages/*",
@@ -7191,6 +7208,9 @@ COPY apps apps
 # Shown in the footer. Hosts that pass their settings to the build (Render does) fill it in.
 ARG VITE_CONTACT_EMAIL
 ENV VITE_CONTACT_EMAIL=$VITE_CONTACT_EMAIL
+# Address of the always-on waiting room; shared links go through it.
+ARG VITE_SHARE_URL
+ENV VITE_SHARE_URL=$VITE_SHARE_URL
 RUN npm run build && npm prune --omit=dev
 
 FROM node:22-alpine
@@ -7216,13 +7236,13 @@ CMD ["node", "apps/server/dist/index.js"]
 
 ````yaml
 # Render Blueprint: everything here is on free plans.
-#  - recess:      one web service (API + Socket.IO + the built web app on one address)
+#  - recess-games:     one web service (API + Socket.IO + the built web app on one address)
 #  - recess-live: free Key Value (Redis) holding live rooms, so games survive restarts and deploys
 # The database is a free Neon PostgreSQL project; paste its connection string as DATABASE_URL when
 # Render asks. The public address is detected automatically (RENDER_EXTERNAL_URL).
 services:
   - type: web
-    name: recess
+    name: recess-games
     runtime: docker
     plan: free
     region: singapore
