@@ -6,7 +6,7 @@ import { gearFor, gearLook, SHOP_ITEMS } from '../economy.js';
 import { TWENTY_Q_SECRETS } from '../data/packs.js';
 import { FACTS } from '../data/bots.js';
 import { SKETCHES, sketchActions } from '../data/sketches.js';
-import { answerQuestion, BOT_BRAINS, BOT_PERSONAS, botTableSize, consult, looksFake, newSeat, think, type BotWords } from './index.js';
+import { answerQuestion, BOT_BRAINS, BOT_LEVELS, BOT_PERSONAS, botTableSize, consult, LEVEL_SKILL, looksFake, newSeat, think, type BotPast, type BotWords } from './index.js';
 import { simulateGame } from './sim.js';
 
 const list = (createRequire(import.meta.url)('an-array-of-english-words') as string[]).filter((w) => /^[a-z]+$/.test(w));
@@ -15,6 +15,44 @@ const words: BotWords = { isWord: (w) => set.has(w), find: (p, min, max, used) =
 const mods = Object.values(GAME_MODULES);
 /** Games of pure luck, or where answers aren't better or worse. */
 const NO_SKILL = new Set(['snake-and-ladder', 'would-you-rather', 'chinese-whispers', 'truth-or-dare', 'tambola']);
+
+describe('levels a player can choose', () => {
+  it.each(['tic-tac-toe', 'connect-four', 'dots-and-boxes', 'sos', 'memory-cards'])('%s: hard beats medium beats easy', (id) => {
+    const wins = (a: keyof typeof LEVEL_SKILL, b: keyof typeof LEVEL_SKILL) => {
+      let w = 0, l = 0;
+      for (let k = 0; k < 24; k++) {
+        const r = simulateGame(GAME_MODULES[id]!, k % 2 ? [LEVEL_SKILL[a], LEVEL_SKILL[b]] : [LEVEL_SKILL[b], LEVEL_SKILL[a]], k + 1).outcome!;
+        if (!r.draw) r.winners.includes(k % 2 ? 'p0' : 'p1') ? w++ : l++;
+      }
+      return w - l;
+    };
+    expect(wins('hard', 'medium')).toBeGreaterThan(0);
+    expect(wins('medium', 'easy')).toBeGreaterThan(0);
+  }, 30_000);
+  it('hard never loses at tic tac toe', () => {
+    for (let k = 0; k < 80; k++) expect(simulateGame(GAME_MODULES['tic-tac-toe']!, [LEVEL_SKILL.hard, 0.6], k + 1, undefined, {}, 7200, {}, [{}, {}]).outcome!.winners).not.toEqual(['p1']);
+  });
+  it('the same opening doesn’t get the same answer twice running, unless nothing else is safe', () => {
+    const ttt = GAME_MODULES['tic-tac-toe']!;
+    for (const level of BOT_LEVELS) {
+      const past: BotPast = {};
+      const rng = seededRng(3);
+      const answers: number[] = [];
+      while (answers.length < 10) {
+        const ctx = { rng, now: 1e6, hostId: 'me', services: { isWord: () => true } };
+        let s = ttt.init([{ id: 'me', name: 'me' }, { id: 'bot', name: 'bot' }], ttt.defaultConfig, ctx) as { players: string[]; turn: number };
+        if (s.players[s.turn] !== 'me') continue;
+        s = ttt.apply(s, 'me', { type: 'place', cell: 4 }, ctx) as typeof s;
+        const seat = newSeat('bot', LEVEL_SKILL[level]);
+        consult(seat, BOT_BRAINS['tic-tac-toe']!, ttt.view(s, 'bot'), 1e6, rng, undefined, past);
+        answers.push((seat.action as { cell: number }).cell);
+      }
+      const repeats = answers.filter((a, i) => i > 0 && a === answers[i - 1]).length;
+      expect(repeats, `${level}: ${answers}`).toBeLessThanOrEqual(1);
+      expect(new Set(answers).size).toBeGreaterThanOrEqual(4);
+    }
+  });
+});
 
 describe('bots', () => {
   it('has a brain for every game', () => {

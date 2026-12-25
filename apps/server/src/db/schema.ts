@@ -397,7 +397,7 @@ export const recoveryCodes = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.codeHash] })],
 );
 
-export const MOD_ACTIONS = ['warn', 'mute', 'unmute', 'suspend', 'ban', 'lift', 'rename', 'clear-bio', 'role'] as const;
+export const MOD_ACTIONS = ['warn', 'mute', 'unmute', 'suspend', 'ban', 'lift', 'rename', 'clear-bio', 'role', 'delete-guest'] as const;
 /** Everything staff (or the system) did to an account. Rows are only ever added. */
 export const moderationActions = pgTable(
   'moderation_actions',

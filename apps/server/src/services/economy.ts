@@ -1,9 +1,11 @@
-import { and, asc, desc, eq, inArray, lt, notLike, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, like, lt, notLike, sql } from 'drizzle-orm';
 import {
   COINS,
   cleanCosmetics,
   dailyRewardFor,
   PACKET,
+  PUBLIC_WIN_CAP,
+  SHOP_ITEMS,
   chakriId,
   dealsFor,
   drawChakri,
@@ -30,6 +32,15 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type DbOrTx = Db | Tx;
 
 export class CoinError extends Error {}
+
+/** Marks the escrow key of a game played in a public room. */
+export const PUBLIC_ROUND = 'public:';
+
+/** Admins can use everything in the shop without buying it. Nothing is written to their inventory. */
+async function hasEverything(db: DbOrTx, userId: string) {
+  const [u] = await db.select({ role: users.role }).from(users).where(eq(users.id, userId));
+  return u?.role === 'admin';
+}
 
 export const featuredGame = (now = new Date()) => featuredGameFor(utcDateKey(now), listGameMeta().map((g) => g.id));
 
@@ -104,7 +115,7 @@ export async function walletInfo(db: Db, userId: string, now = new Date()): Prom
       dailyCap: COINS.dailyMatchCap,
       loginStreak: streak,
       claimableDay: w.lastClaimDay === today ? null : (streak % 7) + 1,
-      owned: owned.map((o) => o.id),
+      owned: (await hasEverything(tx, userId)) ? [...new Set([...owned.map((o) => o.id), ...SHOP_ITEMS.map((i) => i.id)])] : owned.map((o) => o.id),
       equipped: cleanCosmetics(w.equipped),
       featuredGame: featuredGame(now),
       firstWinAvailable: w.firstWinDay !== today,
@@ -182,7 +193,7 @@ export async function buyItem(db: Db, userId: string, itemId: string) {
   return db.transaction(async (tx) => {
     await lockWallet(tx, userId);
     const [have] = await tx.select().from(inventory).where(and(eq(inventory.userId, userId), eq(inventory.itemId, itemId)));
-    if (have) throw new HttpError(409, 'You already own that');
+    if (have || (await hasEverything(tx, userId))) throw new HttpError(409, 'You already own that');
     let balance: number | null;
     try {
       balance = await moveCoins(tx, userId, -priceToday(item, dealsFor(utcDateKey())), 'purchase', item.name);
@@ -204,7 +215,7 @@ export async function equipItem(db: Db, userId: string, slot: ItemSlot, itemId: 
       const item = shopItem(itemId);
       if (!item || item.slot !== slot) throw new HttpError(400, 'That item doesn’t go there');
       const [have] = await tx.select().from(inventory).where(and(eq(inventory.userId, userId), eq(inventory.itemId, itemId)));
-      if (!have) throw new HttpError(403, item.mastery ? 'You earn this one by playing the game' : 'Buy it in the shop first');
+      if (!have && !(await hasEverything(tx, userId))) throw new HttpError(403, item.mastery ? 'You earn this one by playing the game' : 'Buy it in the shop first');
     }
     if (slot === 'avatar') {
       if (!itemId) throw new HttpError(400, 'Pick a free avatar in your settings instead');
@@ -229,7 +240,7 @@ export async function equipItem(db: Db, userId: string, slot: ItemSlot, itemId: 
 
 export async function ownsItem(db: DbOrTx, userId: string, itemId: string) {
   const [row] = await db.select().from(inventory).where(and(eq(inventory.userId, userId), eq(inventory.itemId, itemId)));
-  return !!row;
+  return !!row || (!!shopItem(itemId) && (await hasEverything(db, userId)));
 }
 
 export async function cosmeticsFor(db: Db, userId: string): Promise<Cosmetics> {
@@ -288,6 +299,16 @@ export async function holdStakes(db: Db, roundKey: string, roomCode: string, gam
     for (const id of [...userIds].sort()) {
       const w = await lockWallet(tx, id);
       if (w.balance < amount) throw new CoinError(`${names[id] ?? 'Someone'} doesn’t have ${amount} coins (has ${w.balance})`);
+    }
+    if (roundKey.startsWith(PUBLIC_ROUND)) {
+      const today = new Date(`${utcDateKey()}T00:00:00Z`);
+      const won = await tx
+        .select({ id: stakes.userId, coins: sql<number>`sum(${stakes.payout} - ${stakes.amount})::int` })
+        .from(stakes)
+        .where(and(inArray(stakes.userId, userIds), eq(stakes.status, 'paid'), like(stakes.roundKey, `${PUBLIC_ROUND}%`), gte(stakes.settledAt, today)))
+        .groupBy(stakes.userId);
+      const full = won.find((w) => w.coins >= PUBLIC_WIN_CAP);
+      if (full) throw new CoinError(`${names[full.id] ?? 'Someone'} has won the most coins allowed from public rooms today. Play for fun, or in a private room.`);
     }
     for (const id of userIds) {
       await moveCoins(tx, id, -amount, 'stake', `Stake in room ${roomCode}`, { ref: roundKey });

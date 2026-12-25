@@ -1,5 +1,5 @@
 import type { Rng } from '../engine.js';
-import type { BotBrain, BotWords } from './types.js';
+import type { BotBrain, BotWords, Vary } from './types.js';
 
 /** One bot's seat in a game: what it's about to do, and when. Plain JSON so it survives restarts. */
 export interface BotSeat {
@@ -16,9 +16,13 @@ export interface BotSeat {
 
 export const newSeat = (id: string, skill: number): BotSeat => ({ id, skill, mem: {}, key: null, due: null, action: null, say: null, fails: 0 });
 
+/** What bots answered in positions this player has shown them before: position → last few moves. */
+export type BotPast = Record<string, string[]>;
+const PAST_POSITIONS = 120;
+
 /** Show the bot the latest view; it keeps, changes or drops its plan. */
-export function consult(seat: BotSeat, brain: BotBrain, view: unknown, now: number, rng: Rng, words?: BotWords): void {
-  const c = { id: seat.id, view, skill: seat.skill, mem: seat.mem, now, rng, ...(words ? { words } : {}) };
+export function consult(seat: BotSeat, brain: BotBrain, view: unknown, now: number, rng: Rng, words?: BotWords, past?: BotPast): void {
+  const c: Parameters<BotBrain['plan']>[0] = { id: seat.id, view, skill: seat.skill, mem: seat.mem, now, rng, ...(words ? { words } : {}) };
   brain.observe?.(c);
   const key = brain.key(view, seat.id);
   if (key === null) {
@@ -29,7 +33,15 @@ export function consult(seat: BotSeat, brain: BotBrain, view: unknown, now: numb
   if (key === seat.key && (seat.due !== null || seat.fails >= 5)) return;
   if (key !== seat.key) seat.fails = 0;
   seat.key = key;
-  const p = brain.plan(c);
+  const pos = past && brain.position?.(view, seat.id);
+  const vary: Vary | undefined = pos === undefined ? undefined : { avoid: new Set(past![pos]) };
+  const p = brain.plan(vary ? { ...c, vary } : c);
+  if (vary?.picked && pos !== undefined) {
+    const was = past![pos] ?? [];
+    delete past![pos]; // re-added at the end, so the oldest positions go first
+    past![pos] = [vary.picked, ...was.filter((x) => x !== vary.picked)].slice(0, 2);
+    for (const old of Object.keys(past!).slice(0, -PAST_POSITIONS)) delete past![old];
+  }
   seat.action = p?.action ?? null;
   seat.say = p?.say ?? null;
   seat.due = p ? now + Math.max(50, Math.min((p.action as { type?: string } | null)?.type === 'word' ? p.delay : paced(seat, p.delay, view, now, rng), 180_000)) : null;

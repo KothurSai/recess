@@ -1,10 +1,12 @@
 import { useState } from 'react';
+import clsx from 'clsx';
 import { useNavigate } from 'react-router-dom';
 import { getGame, listGameMeta, roomCodeSchema } from '@recess/shared';
 import { emit } from '@/lib/socket';
+import { useLobbies } from '@/lib/queries';
 import { useUi } from '@/stores/ui';
 import { GameThumb } from './GameCover';
-import { useFindOpponent } from './OpponentSearch';
+import { useFindOpponent, useJoinLobby } from './OpponentSearch';
 import { Button, Input, Modal, Spinner } from './ui';
 
 export function useCreateRoom() {
@@ -64,6 +66,7 @@ export function CreateRoomModal({ open, onClose, initial }: { open: boolean; onC
   const { create, busy } = useCreateRoom();
   const [gameId, setGameId] = useState(initial ?? 'hand-cricket');
   const [isPrivate, setPrivate] = useState(true);
+  const friendsOnly = !!getGame(gameId)?.meta.privateOnly;
   return (
     <Modal open={open} onClose={onClose} title="Create a room" wide>
       <div className="space-y-4">
@@ -75,11 +78,8 @@ export function CreateRoomModal({ open, onClose, initial }: { open: boolean; onC
             </button>
           ))}
         </div>
-        <label className="flex items-center gap-3 text-sm">
-          <input type="checkbox" checked={!isPrivate} onChange={(e) => setPrivate(!e.target.checked)} className="size-4 accent-[var(--ink)]" />
-          List publicly so anyone can join
-        </label>
-        <Button size="lg" variant="highlight" className="w-full" loading={busy} onClick={() => void create(gameId, isPrivate)}>
+        <PrivacyPick isPrivate={isPrivate || friendsOnly} onPick={setPrivate} friendsOnly={friendsOnly} />
+        <Button size="lg" variant="highlight" className="w-full" loading={busy} onClick={() => void create(gameId, isPrivate || friendsOnly)}>
           Create {getGame(gameId)?.meta.name} room
         </Button>
       </div>
@@ -87,19 +87,58 @@ export function CreateRoomModal({ open, onClose, initial }: { open: boolean; onC
   );
 }
 
-export function QuickPlayModal({ open, onClose }: { open: boolean; onClose(): void }) {
-  const { find, busy } = useFindOpponent();
+/** Who can come in: people with the code, or anyone. */
+export function PrivacyPick({ isPrivate, onPick, friendsOnly, disabled }: { isPrivate: boolean | null; onPick(v: boolean): void; friendsOnly?: boolean; disabled?: boolean }) {
   return (
-    <Modal open={open} onClose={onClose} title="Quick play">
-      <p className="mb-3 text-ink-2">Pick a game. We’ll look for a real opponent first, and offer you a bot if nobody’s around.</p>
-      <div className="space-y-2">
-        {listGameMeta().map((g) => (
-          <button key={g.id} disabled={!!busy} aria-busy={busy === g.id} onClick={() => void find(g.id).then(onClose)} className="flex w-full items-center gap-3 rounded-xl border-2 border-rule bg-paper-2 px-2.5 py-2 text-left font-semibold hover:border-ink">
-            <GameThumb meta={g} className="size-11" />
-            <span className="flex-1">{g.name}</span>
-            {busy === g.id ? <Spinner className="size-4" /> : <span className="text-sm font-normal text-ink-3">{g.privateOnly ? 'bots only' : `~${g.avgMinutes} min`}</span>}
+    <div>
+      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Who can join">
+        {([[true, 'Private', 'Only people with the code'], [false, 'Public', 'Anyone can join']] as const).map(([v, name, note]) => (
+          <button
+            key={name}
+            type="button"
+            role="radio"
+            aria-checked={isPrivate === v}
+            aria-label={`${name}: ${note}`}
+            disabled={disabled || (friendsOnly && !v)}
+            onClick={() => onPick(v)}
+            className={clsx('rounded-xl border-2 px-3 py-2 text-left transition disabled:cursor-default', isPrivate === v ? 'border-[var(--edge)] bg-hi text-hi-ink' : 'border-rule bg-paper-2 enabled:hover:border-ink disabled:opacity-50')}
+          >
+            <span className="block font-bold leading-tight">{name}</span>
+            <span className="block text-sm leading-tight">{note}</span>
           </button>
         ))}
+      </div>
+      {friendsOnly && <p className="mt-1.5 text-sm text-ink-3">This game is always private, because players write their own questions.</p>}
+    </div>
+  );
+}
+
+export function QuickPlayModal({ open, onClose }: { open: boolean; onClose(): void }) {
+  const { find, busy } = useFindOpponent();
+  const { join, busy: joining } = useJoinLobby();
+  const [lobby, setLobby] = useState(false);
+  const waiting = useLobbies(open);
+  const games = listGameMeta().filter((g) => (lobby ? !g.privateOnly : g.minPlayers <= 2));
+  return (
+    <Modal open={open} onClose={onClose} title="Quick play">
+      <div className="mb-3 grid grid-cols-2 gap-1 rounded-2xl bg-paper-3 p-1" role="radiogroup" aria-label="How to play">
+        {([[false, 'One on one'], [true, 'Public lobby']] as const).map(([v, name]) => (
+          <button key={name} role="radio" aria-checked={lobby === v} onClick={() => setLobby(v)} className={clsx('h-11 rounded-xl font-bold', lobby === v ? 'bg-hi text-hi-ink' : 'text-ink-2 hover:text-ink')}>{name}</button>
+        ))}
+      </div>
+      <p className="mb-3 text-ink-2">{lobby ? 'Pick a game and sit down with whoever’s there. If there’s no table yet, you open one.' : 'Pick a game and we’ll look for one opponent. If nobody’s around, play a bot or try a lobby.'}</p>
+      <div className="space-y-2">
+        {games.map((g) => {
+          const on = busy === g.id || joining === g.id;
+          const n = waiting.count(g.id);
+          return (
+            <button key={g.id} disabled={!!busy || !!joining} aria-busy={on} onClick={() => void (lobby ? join(g.id) : find(g.id)).then(onClose)} className="flex w-full items-center gap-3 rounded-xl border-2 border-rule bg-paper-2 px-2.5 py-2 text-left font-semibold hover:border-ink">
+              <GameThumb meta={g} className="size-11" />
+              <span className="flex-1">{g.name}</span>
+              {on ? <Spinner className="size-4" /> : <span className={clsx('text-sm', lobby && n ? 'font-bold text-good' : 'font-normal text-ink-3')}>{lobby ? (n ? `${n} waiting` : 'New table') : g.privateOnly ? 'bots only' : `~${g.avgMinutes} min`}</span>}
+            </button>
+          );
+        })}
       </div>
     </Modal>
   );

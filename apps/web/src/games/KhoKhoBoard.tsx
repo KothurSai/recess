@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import { KHO, SQUARES, type KhoKhoState } from '@recess/shared';
 import { Button } from '@/components/ui';
 import { PlayerStrip, TEAM_LABEL, type BoardProps } from './common';
-import { ArenaCaption, Joystick, fmtMs, nameOf, useArenaInput, useSmoothed } from './kit';
+import { ArenaCaption, Joystick, fmtMs, nameOf, useArenaInput, useSmoothed, TokenName } from './kit';
 
 type View = KhoKhoState & { timeLeftMs: number | null };
 const TEAM_FILL = ['var(--c-blue)', 'var(--c-orange)'];
@@ -82,7 +82,7 @@ export default function KhoKhoBoard({ game: g, snap, me, isPlayer, send, act }: 
             <circle r={KHO.r + 7} fill="none" stroke="#fff" strokeWidth="4" strokeDasharray="5 5" />
             <circle r={KHO.r} fill={TEAM_FILL[g.chasing]} stroke={amChaser ? '#ffe45c' : '#1e2b5c'} strokeWidth={amChaser ? 6 : 3} />
             {marks[g.chaser.controller] && <Mark e={marks[g.chaser.controller]!} s={32} />}
-            <text y="40" textAnchor="middle" fontSize="18" fontWeight="700" fill="#1e2b5c">{nameOf(g.names, g.chaser.controller).slice(0, 8)}</text>
+            <TokenName name={nameOf(g.names, g.chaser.controller)} y={40} size={18} />
           </g>
           {Object.values(g.runners).filter((r) => !r.out).map((r) => {
             const [x, y] = pos[r.id] ?? [r.x, r.y];
@@ -90,7 +90,7 @@ export default function KhoKhoBoard({ game: g, snap, me, isPlayer, send, act }: 
               <g key={r.id} transform={`translate(${x} ${y})`}>
                 <circle r={KHO.r} fill={TEAM_FILL[runnerTeam]} stroke={r.id === me ? '#ffe45c' : '#1e2b5c'} strokeWidth={r.id === me ? 6 : 3} />
                 {marks[r.id] && <Mark e={marks[r.id]!} s={32} />}
-                <text y="40" textAnchor="middle" fontSize="18" fontWeight="700" fill="#1e2b5c">{nameOf(g.names, r.id).slice(0, 8)}</text>
+                <TokenName name={nameOf(g.names, r.id)} y={40} size={18} />
               </g>
             );
           })}

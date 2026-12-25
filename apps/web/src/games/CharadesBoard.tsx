@@ -42,7 +42,7 @@ export default function CharadesBoard({ game: g, snap, me, isPlayer, act, pendin
                 <p className="font-display text-lg font-bold">{TEAM_LABEL[k]}{myTeam === k && <span className="font-sans text-sm font-normal text-ink-3"> (your team)</span>}</p>
                 <span className="font-hand text-4xl font-bold leading-none">{g.teamPoints[k]}</span>
               </div>
-              <p className="truncate text-sm text-ink-2">{g.teams![k]!.map((id, i) => <span key={id}>{i > 0 && ', '}{name(id)} <Emblem look={gearOf(snap, id)} /></span>)}</p>
+              <p className="name text-sm text-ink-2">{g.teams![k]!.map((id, i) => <span key={id}>{i > 0 && ', '}{name(id)} <Emblem look={gearOf(snap, id)} /></span>)}</p>
             </div>
           ))}
         </div>

@@ -50,7 +50,7 @@ export default function TrumpBoard({ game: g, snap, me, isPlayer, act, pending }
                   <motion.li key={id} className={clsx('text-center', all.length > 3 ? 'w-[30%] max-w-40' : all.length === 3 ? 'w-[30%] max-w-52' : 'w-[46%] max-w-60')} initial={{ rotateY: id === me ? 0 : 180, y: 0 }} animate={{ rotateY: 0, y: won ? -8 : 0, scale: won ? 1.03 : reveal.winner ? 0.95 : 1, transition: { duration: 0.5, delay: id === me ? 0 : 0.12 + i * 0.1, ease, scale: { delay: 0.8, ...spring.heavy }, y: { delay: 0.8, ...spring.heavy } } }} style={{ transformPerspective: 900 }}>
                     <GameCover meta={meta} stats still picked={reveal.stat} won={won} />
                     <p className={clsx('mt-3 font-display text-4xl font-extrabold leading-none sm:text-5xl', won ? 'text-good' : reveal.winner && 'text-ink-3')}>{cardFor(reveal.cards[id]!)!.stats[reveal.stat]}</p>
-                    <p className={clsx('mt-1 truncate font-semibold', won && 'text-good')}>{id === me ? 'You' : nameOf(g.names, id)}</p>
+                    <p className={clsx('name mt-1 font-semibold', won && 'text-good')}>{id === me ? 'You' : nameOf(g.names, id)}</p>
                   </motion.li>
                 );
               })}

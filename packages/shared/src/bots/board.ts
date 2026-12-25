@@ -56,13 +56,14 @@ function cellValue(b: Cell[], size: number, win: number, cell: number, me: 0 | 1
 
 export const ticTacToeBot: BotBrain = {
   key: (v: TicTacToeState, id) => (!v.finished && v.players[v.turn] === id ? `m${v.history.length}` : null),
-  plan({ view, id, skill, rng }) {
+  position: (v: TicTacToeState, id) => v.board.map((x) => (x === null ? '.' : v.players[x] === id ? 'm' : 't')).join(''),
+  plan({ view, id, skill, rng, vary }) {
     const v = view as TicTacToeState;
     const me = v.players.indexOf(id) as 0 | 1;
     const empty = v.board.flatMap((x, i) => (x === null ? [i] : []));
     const b = v.board.slice();
     let cell: number;
-    if (v.size === 3 && empty.length === 9) cell = pickBest(rng, empty.map((a) => ({ a, s: a === 4 ? 1 : a % 2 === 0 ? 0.9 : 0.4 })), skill, 1.5);
+    if (v.size === 3 && empty.length === 9) cell = pickBest(rng, empty.map((a) => ({ a, s: a === 4 || a % 2 === 0 ? 1 : 0.92 })), skill, 1.5, vary);
     else if (v.size === 3) {
       const scored = empty.map((a) => {
         b[a] = me;
@@ -70,10 +71,11 @@ export const ticTacToeBot: BotBrain = {
         b[a] = null;
         return { a, s };
       });
-      cell = pickBest(rng, scored, skill, 17);
+      // The strongest bots never slip on nine squares; they only choose between equally good ones.
+      cell = pickBest(rng, scored, skill > 0.85 ? 1 : skill, 17, vary);
     } else {
       const scored = empty.map((a) => ({ a, s: Math.log(1 + cellValue(b, v.size, v.winLength, a, me)) }));
-      cell = pickBest(rng, scored, skill, 5);
+      cell = pickBest(rng, scored, skill, 5, vary);
     }
     return { action: { type: 'place', cell }, delay: think(rng, 1000) };
   },
@@ -124,7 +126,8 @@ function c4Search(s: Pick<ConnectFourState, 'board' | 'cols' | 'rows'>, me: 0 | 
 
 export const connectFourBot: BotBrain = {
   key: (v: ConnectFourState, id) => (!v.finished && v.players[v.turn] === id ? `m${v.moves}` : null),
-  plan({ view, id, skill, rng }) {
+  position: (v: ConnectFourState, id) => v.board.map((x) => (x === null ? '.' : v.players[x] === id ? 'm' : 't')).join(''),
+  plan({ view, id, skill, rng, vary }) {
     const v = view as ConnectFourState;
     const me = v.players.indexOf(id) as 0 | 1;
     const s = { board: v.board.slice(), cols: v.cols, rows: v.rows };
@@ -137,7 +140,7 @@ export const connectFourBot: BotBrain = {
       scored.push({ a: c, s: Math.max(-120, Math.min(120, fourFrom(s, r, c) ? 2000 : -c4Search(s, me, (1 - me) as 0 | 1, depth, -Infinity, Infinity))) });
       s.board[r * s.cols + c] = null;
     }
-    return { action: { type: 'drop', col: pickBest(rng, scored, skill, 90) }, delay: think(rng, 1200) };
+    return { action: { type: 'drop', col: pickBest(rng, scored, skill, 90, vary) }, delay: think(rng, 1200) };
   },
 };
 
@@ -167,7 +170,8 @@ function giveaway(s: DotsState, line: Line): number {
 
 export const dotsBot: BotBrain = {
   key: (v: DotsState, id) => (!v.finished && v.players[v.turn] === id ? `m${[...v.h, ...v.v].flat().filter((x) => x >= 0).length}` : null),
-  plan({ view, skill, rng }) {
+  position: (v: DotsState) => JSON.stringify([v.h, v.v], (_, x) => (typeof x === 'number' ? +(x >= 0) : x)),
+  plan({ view, skill, rng, vary }) {
     const s = view as DotsState;
     const free: Line[] = [];
     s.h.forEach((row, r) => row.forEach((x, c) => x < 0 && free.push(['h', r, c])));
@@ -177,7 +181,7 @@ export const dotsBot: BotBrain = {
       const closes = sides.filter((n) => n === 3).length;
       return { a, s: closes ? 10 + closes * 2 : sides.some((n) => n === 2) ? -giveaway(s, a) : 1 };
     });
-    const [o, r, c] = pickBest(rng, scored, skill, 11);
+    const [o, r, c] = pickBest(rng, scored, skill, 11, vary);
     return { action: { type: 'line', o, r, c }, delay: think(rng, 800) };
   },
 };
@@ -185,7 +189,8 @@ export const dotsBot: BotBrain = {
 // ── SOS ──────────────────────────────────────────────────────────────────────
 export const sosBot: BotBrain = {
   key: (v: SosState, id) => (!v.finished && v.players[v.turn] === id ? `m${v.board.filter(Boolean).length}` : null),
-  plan({ view, skill, rng }) {
+  position: (v: SosState) => v.board.map((x) => x ?? '.').join(''),
+  plan({ view, skill, rng, vary }) {
     const s = view as SosState;
     const b = s.board.slice();
     const empty = b.flatMap((x, i) => (x === null ? [i] : []));
@@ -208,7 +213,7 @@ export const sosBot: BotBrain = {
         options.push({ a: { cell, letter }, s: made ? 4 + made * 3 : -risk * 3 });
         b[cell] = null;
       }
-    return { action: { type: 'place', ...pickBest(rng, options, skill, 6) }, delay: think(rng, 1100) };
+    return { action: { type: 'place', ...pickBest(rng, options, skill, 6, vary) }, delay: think(rng, 1100) };
   },
 };
 
@@ -304,21 +309,23 @@ const pkey = (a: Pt, b: Pt) => {
 };
 type PfNode = Pick<PaperFootballState, 'cfg' | 'edges' | 'ball'>;
 
-/** Best first step of a turn: search bounce chains, judging where the turn ends. */
-function pfSearch(s: PfNode, seat: 0 | 1, budget: { n: number }, reply: boolean): { step: Pt | null; value: number } {
+/** What each first step of a turn can lead to: search bounce chains, judging where the turn ends. */
+function pfSearch(s: PfNode, seat: 0 | 1, budget: { n: number }, reply: boolean, shuffle?: <T>(a: readonly T[]) => T[]): { value: number; steps: { a: Pt; s: number }[] } {
   const goalY = seat === 0 ? -1 : s.cfg.height + 1;
   const ownY = seat === 0 ? s.cfg.height + 1 : -1;
   const mid = s.cfg.width / 2;
   const visited = new Set(s.edges.flatMap((e) => e.split('|')));
   visited.add(`${mid},${s.cfg.height / 2}`);
-  let best = { step: null as Pt | null, value: -Infinity };
+  const steps = new Map<string, { a: Pt; s: number }>();
   const walk = (node: PfNode, first: Pt | null, seen: Set<string>) => {
     if (budget.n-- <= 0) return;
-    for (const d of legalMoves(node)) {
+    const moves = legalMoves(node);
+    for (const d of first || !shuffle ? moves : shuffle(moves)) {
       const to: Pt = [node.ball[0] + d[0], node.ball[1] + d[1]];
       const f = first ?? d;
       const consider = (value: number) => {
-        if (value > best.value) best = { step: f, value };
+        const k = f.join();
+        if (value > (steps.get(k)?.s ?? -Infinity)) steps.set(k, { a: f, s: value });
       };
       if (to[1] === goalY) consider(1000);
       else if (to[1] === ownY) consider(-1000);
@@ -340,20 +347,22 @@ function pfSearch(s: PfNode, seat: 0 | 1, budget: { n: number }, reply: boolean)
     }
   };
   walk(s, null, visited);
-  return best;
+  return { value: Math.max(-Infinity, ...[...steps.values()].map((x) => x.s)), steps: [...steps.values()] };
 }
 
 export const paperFootballBot: BotBrain = {
   key: (v: PaperFootballState, id) => (v.winner === null && v.players[v.turn] === id ? `${v.goals.join('-')}:${v.edges.length}` : null),
-  plan({ view, id, skill, rng }) {
+  position: (v: PaperFootballState) => `${v.ball}|${[...v.edges].sort().join(';')}`,
+  plan({ view, id, skill, rng, vary }) {
     const s = view as PaperFootballState;
     const seat = s.players.indexOf(id) as 0 | 1;
     const legal = legalMoves(s);
-    let step = chance(rng, (1 - skill) * 0.4) ? null : pfSearch(s, seat, { n: 60 + Math.round(skill * 240) }, skill > 0.55).step;
+    const found = chance(rng, (1 - skill) * 0.4) ? [] : pfSearch(s, seat, { n: 60 + Math.round(skill * 240) }, skill > 0.55, (a) => rng.shuffle(a)).steps;
+    let step = found.length ? pickBest(rng, found, Math.max(skill, 0.7), 14, vary) : null;
     if (!step) {
       // A looser move: roughly forwards.
       const fwd = seat === 0 ? -1 : 1;
-      step = pickBest(rng, legal.map((d) => ({ a: d, s: d[1] * fwd })), 0.2, 1.6);
+      step = pickBest(rng, legal.map((d) => ({ a: d, s: d[1] * fwd })), 0.2, 1.6, vary);
     }
     return { action: { type: 'move', dx: step[0], dy: step[1] }, delay: think(rng, 1000) };
   },

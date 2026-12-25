@@ -1,13 +1,13 @@
-import { getGame, type PublicUser, type QueueStatus } from '@recess/shared';
+import { getGame, type BotLevel, type PublicUser, type QueueStatus } from '@recess/shared';
 import type { RoomManager } from '../rooms/RoomManager.js';
 
 type QueueUser = Omit<PublicUser, 'level'>;
 interface Waiting { user: QueueUser; since: number; offered: boolean; timer: NodeJS.Timeout }
 
 /**
- * Quick Play. People come first: an open public lobby for the game, then anyone else waiting.
- * If nobody turns up within `offerMs` (plus up to a second), the player is offered a bot (and keeps their place in
- * the queue until they take it). A user can wait in only one queue at a time.
+ * “Find an opponent”: always one against one, with whoever else is looking for the same game.
+ * If nobody turns up within `offerMs` (plus up to a second), the player is offered a public lobby or a
+ * bot (and keeps their place in the queue until they pick one). A user can wait in only one queue at a time.
  */
 export class Matchmaker {
   private queues = new Map<string, Waiting[]>();
@@ -34,6 +34,7 @@ export class Matchmaker {
   async join(user: QueueUser, gameId: string): Promise<{ matched: string | null }> {
     const mod = this.check(user, gameId);
     if (mod.meta.privateOnly) throw new Error(`${mod.meta.name} is for friends only — create a private room and share the code, or play it with a bot`);
+    if (mod.meta.minPlayers > 2) throw new Error(`${mod.meta.name} needs at least ${mod.meta.minPlayers} players. Join a public lobby instead.`);
     this.leave(user.id);
     const code = await this.findPeople(user, gameId);
     if (code) return { matched: code };
@@ -50,7 +51,7 @@ export class Matchmaker {
   }
 
   /** The player chose a bot. Anyone real who is free right now still comes first. */
-  async playBot(user: QueueUser, gameId: string): Promise<{ code: string; person: boolean }> {
+  async playBot(user: QueueUser, gameId: string, level?: BotLevel): Promise<{ code: string; person: boolean }> {
     const mod = this.check(user, gameId);
     if (!mod.meta.privateOnly) {
       const code = await this.findPeople(user, gameId);
@@ -58,37 +59,24 @@ export class Matchmaker {
     }
     this.leave(user.id);
     this.check(user, gameId);
-    return { code: await this.rooms.createWithBots(user, gameId), person: false };
+    return { code: await this.rooms.createWithBots(user, gameId, level), person: false };
   }
 
-  /** Try an open lobby, then the queue. Returns the room code when a game with people is on. */
+  /** Pair up with someone in the queue. Returns the room code when a game is on. */
   private async findPeople(user: QueueUser, gameId: string): Promise<string | null> {
-    const need = getGame(gameId)!.meta.minPlayers;
-    for (const r of this.rooms.listPublic().filter((x) => x.gameId === gameId && x.hostOnline)) {
-      try {
-        await this.rooms.join(user, r.code);
-        this.leave(user.id);
-        this.notify.matched(user.id, r.code);
-        return r.code;
-      } catch {
-        // Blocked, filled up or closed in the meantime: try the next one.
-      }
-    }
-    const partners: Waiting[] = [];
+    if (getGame(gameId)!.meta.minPlayers > 2) return null;
     for (const w of [...(this.queues.get(gameId) ?? [])]) {
-      if (partners.length >= Math.max(1, need - 1)) break;
-      if (w.user.id !== user.id && !(await this.isBlocked(user.id, w.user.id))) partners.push(w);
+      if (w.user.id === user.id || (await this.isBlocked(user.id, w.user.id))) continue;
+      if (this.rooms.inActiveGame(user.id)) return null;
+      // Re-check after the await: they must still be waiting and free.
+      if (!this.queues.get(gameId)?.includes(w) || this.rooms.inActiveGame(w.user.id)) continue;
+      const pair = [w.user, user];
+      for (const u of pair) this.leave(u.id);
+      const code = await this.rooms.createMatched(pair, gameId);
+      for (const u of pair) this.notify.matched(u.id, code);
+      return code;
     }
-    // Re-validate after the awaits: everyone must still be waiting and free.
-    const still = partners.filter((w) => this.queues.get(gameId)?.includes(w) && !this.rooms.inActiveGame(w.user.id));
-    if (still.length < Math.max(1, need - 1) || this.rooms.inActiveGame(user.id)) return null;
-    const everyone = [...still.map((w) => w.user), user];
-    for (const u of everyone) this.leave(u.id);
-    const code = this.rooms.create(everyone[0]!, gameId, false);
-    for (const u of everyone.slice(1)) await this.rooms.join(u, code);
-    this.rooms.forceStart(code);
-    for (const u of everyone) this.notify.matched(u.id, code);
-    return code;
+    return null;
   }
 
   private offer(userId: string) {

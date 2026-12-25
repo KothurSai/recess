@@ -102,18 +102,20 @@ export default function TypeRacerBoard({ game: g, snap, me, isPlayer, send }: Bo
           const pr = g.racers[p]!;
           const pct = (pr.progress / g.words.length) * 100;
           return (
-            <div key={p} className="relative h-10 border-b-2 border-dashed border-white/25 last:border-0">
-              <span className="absolute left-0 top-1/2 -translate-y-1/2 text-xs font-semibold text-white/70">{nameOf(g.names, p).slice(0, 10)}</span>
+            <div key={p} className="border-b-2 border-dashed border-white/25 pb-1 last:border-0">
+              <span className="name block text-xs font-semibold text-white/80">{nameOf(g.names, p)}</span>
+              <div className="relative h-10">
               <span className="absolute right-0 top-0 h-full w-2 bg-[repeating-linear-gradient(0deg,#fff_0_5px,#111_5px_10px)]" aria-hidden />
               <motion.span
                 className="absolute top-1/2 text-3xl"
                 style={{ filter: p === me ? 'drop-shadow(0 0 6px #ffe45c)' : undefined }}
-                animate={{ left: `calc(${Math.min(pct, 100) * 0.9}% + 4.5rem)`, y: '-50%' }}
+                animate={{ left: `calc((100% - 46px) * ${Math.min(pct, 100) / 100})`, y: '-50%' }}
                 transition={{ type: 'spring', stiffness: 120, damping: 18 }}
                 aria-label={`${nameOf(g.names, p)} ${Math.round(pct)}%`}
               >
                 <span className="inline-block -scale-x-100" style={{ color: SEAT_STROKE[i % 4] }}><Sticker e={gearOf(snap, p)?.emblem ?? CARS[i % CARS.length]!} size={38} /></span>
               </motion.span>
+              </div>
             </div>
           );
         })}

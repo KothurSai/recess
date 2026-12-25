@@ -261,7 +261,16 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
       rooms.setCall(user.id, url);
     });
     on('room:lobby', () => rooms.toLobby(user.id));
-    on('room:rematch', ({ vote }) => rooms.rematch(user.id, vote));
+    on('room:rematch', ({ vote, decline }) => rooms.rematch(user.id, vote, decline));
+    on('room:privacy', async ({ isPrivate }) => {
+      await seldom(user.id, 'privacy', 10, 60, 'Give it a moment');
+      rooms.setPrivacy(user.id, isPrivate);
+    });
+    on('lobby:join', async ({ gameId }) => {
+      await seldom(user.id, 'lobby', 20, 60, 'Give it a moment');
+      matchmaker.leave(user.id);
+      return rooms.joinLobby(me, gameId);
+    });
     on('room:chat', ({ text }) => {
       const until = user.mutedUntil?.getTime() ?? 0;
       if (until > Date.now()) throw new RoomError(`You can’t chat for another ${Math.ceil((until - Date.now()) / 60_000)} min`);
@@ -282,8 +291,9 @@ export function createRealtime(httpServer: HttpServer, deps: Deps) {
     });
     on('game:action', ({ actionId, action }) => rooms.action(user.id, actionId, action));
     on('queue:join', ({ gameId }) => matchmaker.join(me, gameId));
-    on('bot:play', ({ gameId }) => matchmaker.playBot(me, gameId));
-    on('room:add-bot', () => rooms.addBot(user.id));
+    on('bot:play', ({ gameId, level }) => matchmaker.playBot(me, gameId, level));
+    on('room:add-bot', (p) => rooms.addBot(user.id, p?.level));
+    on('room:bot-level', ({ level }) => rooms.setBotLevel(user.id, level));
     on('queue:leave', () => matchmaker.leave(user.id));
 
     socket.on('disconnect', () => {

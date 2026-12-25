@@ -10,6 +10,7 @@ import { useWallet } from '@/lib/economy';
 import { ThemeToggle } from './ThemeToggle';
 import { NotificationsBell } from './NotificationsBell';
 import { OpponentSearch } from './OpponentSearch';
+import { RematchPrompt } from './RematchPrompt';
 import { motion } from 'framer-motion';
 import { ease, spring } from '@/lib/motion';
 import { setSoundPack } from '@/lib/sound';
@@ -159,6 +160,7 @@ export function Layout() {
         </Suspense>
       </main>
       {!inRoom && <OpponentSearch />}
+      <RematchPrompt />
 
       {/* Bottom tabs (phones) */}
       <nav className={clsx('fixed inset-x-0 bottom-0 z-30 flex justify-around border-t-2 border-rule bg-paper/95 pb-[max(env(safe-area-inset-bottom),6px)] pt-1.5 backdrop-blur lg:hidden', focus && 'max-sm:hidden')} aria-label="Main">

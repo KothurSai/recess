@@ -41,6 +41,7 @@ test('Quick play from Home: searches, offers a bot, and starts', async ({ page }
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${SHOTS}/search-offer.png` });
   await panel.getByRole('button', { name: 'Play a bot' }).click();
+  await page.getByRole('button', { name: /^Easy/ }).click();
   await page.waitForURL('**/r/*');
   await page.waitForTimeout(700);
   await page.screenshot({ path: `${SHOTS}/versus.png` });
@@ -59,6 +60,7 @@ test('host can fill a lobby with bots', async ({ page }) => {
   await page.getByRole('button', { name: 'Create a room' }).click();
   await page.waitForURL('**/r/*');
   await page.getByRole('button', { name: 'Add a bot' }).click();
+  if (await page.getByRole('button', { name: /^Easy/ }).waitFor({ timeout: 800 }).then(() => true, () => false)) await page.getByRole('button', { name: /^Easy/ }).click();
   await page.getByRole('button', { name: 'Add a bot' }).click();
   await expect(page.getByText('Everyone’s ready!')).toBeVisible();
   await page.getByRole('button', { name: 'Start game' }).click();
@@ -74,8 +76,16 @@ test.describe('every game against a bot', () => {
       await guest(page, unique('Solo'));
       await page.waitForURL('**/home');
       await page.goto(`/games/${id}`);
-      await page.getByRole('button', { name: /Find an opponent|Play with a bot/ }).click();
-      if (id !== 'truth-or-dare') await page.getByRole('button', { name: 'Play a bot' }).click({ timeout: 20_000 });
+      if (id === 'chinese-whispers') {
+        // Needs three: open a public table and fill it with bots.
+        await page.getByRole('button', { name: 'Join a public lobby' }).click();
+        await page.getByRole('button', { name: 'Add a bot' }).click();
+        await page.getByRole('button', { name: /^Easy/ }).click();
+        await page.getByRole('button', { name: 'Add a bot' }).click();
+        await page.getByRole('button', { name: 'Start game' }).click();
+      } else await page.getByRole('button', { name: /Find an opponent|Play with a bot/ }).click();
+      if (!['truth-or-dare', 'chinese-whispers'].includes(id)) await page.getByRole('button', { name: 'Play a bot' }).click({ timeout: 20_000 });
+      if (id !== 'chinese-whispers') await page.getByRole('button', { name: /^Easy/ }).click();
       await page.waitForURL('**/r/*');
       await expect(page.getByText('Bot', { exact: true }).first()).toBeVisible();
       await page.waitForTimeout(5000);

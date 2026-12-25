@@ -50,10 +50,10 @@ export default function HandCricketBoard({ game: g, snap, me, isPlayer, act, pen
           return (
             <div key={t} className={clsx('rounded-2xl border-2 p-4', batting ? 'border-ink bg-paper-2' : 'border-rule')}>
               <div className="flex items-center justify-between gap-2">
-                <p className="truncate font-display text-lg font-bold">{teamName(t as 0 | 1)}</p>
+                <p className="name font-display text-lg font-bold">{teamName(t as 0 | 1)}</p>
                 {batting && <span className="rounded-full bg-hi px-2.5 py-0.5 text-xs font-bold text-hi-ink">Batting</span>}
               </div>
-              {g.teams[t]!.length > 1 && <p className="truncate text-sm text-ink-3">{g.teams[t]!.map(name).join(', ')}</p>}
+              {g.teams[t]!.length > 1 && <p className="name text-sm text-ink-3">{g.teams[t]!.map(name).join(', ')}</p>}
               <p className="mt-1 font-hand text-5xl font-bold leading-none">
                 {i ? (
                   <>
@@ -147,6 +147,14 @@ export default function HandCricketBoard({ game: g, snap, me, isPlayer, act, pen
         </div>
       )}
 
+      {/* The ball that decided it. */}
+      {g.phase === 'done' && inn && (
+        <div className="space-y-5">
+          <LastBall gear={(id) => gearOf(snap, id)?.emblem} ball={g.lastBall} name={name} no={g.innings.reduce((a, i) => a + i.balls, 0)} />
+          <BallLog inn={inn} />
+        </div>
+      )}
+
       {g.phase === 'break' && (
         <div className="space-y-2 text-center">
           <LastBall gear={(id) => gearOf(snap, id)?.emblem} ball={g.lastBall} name={name} no={g.innings.reduce((a, i) => a + i.balls, 0)} />
@@ -220,7 +228,7 @@ function Hand({ n, label, emblem }: { n: number; label: string; emblem?: string 
         {emblem && <Sticker e={emblem} size={44} className="absolute -bottom-2 -right-7" />}
       </span>
       <span className={clsx('font-hand text-3xl font-bold leading-none transition-opacity', !open && 'opacity-0')}>{n}</span>
-      <span className="max-w-24 truncate text-xs text-ink-3">{label}</span>
+      <span className="name max-w-28 text-center text-xs text-ink-3">{label}</span>
     </div>
   );
 }

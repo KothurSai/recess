@@ -108,22 +108,95 @@ describe('matchmaking puts people first', () => {
     pa.close();
     pb.close();
   });
-  it('joins an open public lobby before queueing', async () => {
+  it('is always one against one: open lobbies are left alone, and a pair is never listed', async () => {
+    const us = await Promise.all([0, 1, 2].map(() => registerUser(s.url)));
+    const [host, a, b] = await Promise.all(us.map((u) => connect(s.url, u.client)));
+    const room = await host!.emit<{ code: string }>('room:create', { gameId: 'goli', isPrivate: false });
+    expect((await a!.emit<{ matched: string | null }>('queue:join', { gameId: 'goli' })).data!.matched).toBeNull();
+    const code = (await b!.emit<{ matched: string }>('queue:join', { gameId: 'goli' })).data!.matched;
+    expect(code).not.toBe(room.data!.code);
+    await until(() => a!.snap?.status === 'playing');
+    expect(a!.snap).toMatchObject({ matched: true });
+    expect(a!.snap!.players).toHaveLength(2);
+    // Between games the pair's room still isn't a public table.
+    await b!.emit('room:leave');
+    await until(() => a!.snap?.status === 'finished');
+    await a!.emit('room:lobby');
+    const listed = (await new Client(s.url).get<{ rooms: { code: string }[] }>('/api/rooms/public')).body.rooms.map((r) => r.code);
+    expect(listed).toContain(room.data!.code);
+    expect(listed).not.toContain(code);
+    [host, a, b].forEach((p) => p!.close());
+  });
+  it('games for three or more point to a lobby instead', async () => {
+    const u = await registerUser(s.url);
+    const p = await connect(s.url, u.client);
+    expect(await p.emit('queue:join', { gameId: 'chinese-whispers' })).toMatchObject({ ok: false, error: expect.stringMatching(/public lobby/) });
+    p.close();
+  });
+});
+
+describe('public lobbies', () => {
+  it('seats people at the same table, opens one when there is none, and never picks a coin table', async () => {
+    const us = await Promise.all([0, 1, 2, 3].map(() => registerUser(s.url)));
+    const ps = await Promise.all(us.map((u) => connect(s.url, u.client)));
+    const join = (i: number, gameId = 'chinese-whispers') => ps[i]!.emit<{ code: string; created: boolean }>('lobby:join', { gameId });
+    const first = (await join(0)).data!;
+    expect(first.created).toBe(true);
+    expect((await join(0)).data).toEqual({ code: first.code, created: false });
+    expect((await join(1)).data).toEqual({ code: first.code, created: false });
+    await until(() => ps[0]!.snap?.players.length === 2);
+    expect((await ps[0]!.emit('room:stake', { amount: 25 })).ok).toBe(true);
+    const listed = (await new Client(s.url).get<{ rooms: { code: string; stake: number; players: number }[] }>('/api/rooms/public')).body.rooms.find((r) => r.code === first.code);
+    expect(listed).toMatchObject({ stake: 25, players: 2 });
+    const second = (await join(2)).data!;
+    expect(second).toMatchObject({ created: true });
+    expect(second.code).not.toBe(first.code);
+    expect(await join(3, 'truth-or-dare')).toMatchObject({ ok: false });
+    ps.forEach((p) => p.close());
+  });
+  it('the host can open a room to everyone and close it again', async () => {
     const [a, b] = [await registerUser(s.url), await registerUser(s.url)];
     const [pa, pb] = [await connect(s.url, a.client), await connect(s.url, b.client)];
-    const room = await pa.emit<{ code: string }>('room:create', { gameId: 'goli', isPrivate: false });
-    expect((await pb.emit<{ matched: string }>('queue:join', { gameId: 'goli' })).data!.matched).toBe(room.data!.code);
+    const { data } = await pa.emit<{ code: string }>('room:create', { gameId: 'ludo', isPrivate: true });
+    await pb.emit('room:join', { code: data!.code });
+    expect((await pa.emit('room:call', { url: 'https://meet.google.com/abc-defg-hij' })).ok).toBe(true);
+    expect((await pb.emit('room:privacy', { isPrivate: false })).ok).toBe(false);
+    const listed = async () => (await new Client(s.url).get<{ rooms: { code: string }[] }>('/api/rooms/public')).body.rooms.some((r) => r.code === data!.code);
+    expect(await listed()).toBe(false);
+    expect((await pa.emit('room:privacy', { isPrivate: false })).ok).toBe(true);
+    expect(await listed()).toBe(true);
+    await until(() => pb.snap?.isPrivate === false);
+    expect(pb.snap!.call ?? null).toBeNull(); // friends' call link isn't for strangers
+    await pa.emit('room:privacy', { isPrivate: true });
+    expect(await listed()).toBe(false);
+    await pa.emit('room:game', { gameId: 'truth-or-dare' });
+    expect((await pa.emit('room:privacy', { isPrivate: false })).ok).toBe(false);
     pa.close();
     pb.close();
   });
-  it('waits for three people when a game needs three', async () => {
-    const us = await Promise.all([0, 1, 2].map(() => registerUser(s.url)));
-    const ps = await Promise.all(us.map((u) => connect(s.url, u.client)));
-    expect((await ps[0]!.emit<{ matched: null }>('queue:join', { gameId: 'chinese-whispers' })).data!.matched).toBeNull();
-    expect((await ps[1]!.emit<{ matched: null }>('queue:join', { gameId: 'chinese-whispers' })).data!.matched).toBeNull();
-    expect((await ps[2]!.emit<{ matched: string }>('queue:join', { gameId: 'chinese-whispers' })).data!.matched).toBeTruthy();
-    await until(() => ps.every((p) => p.snap?.status === 'playing'));
-    ps.forEach((p) => p.close());
+  it('a declined rematch is shown to whoever asked, and can be taken back', async () => {
+    const [a, b] = [await registerUser(s.url), await registerUser(s.url)];
+    const [pa, pb] = [await connect(s.url, a.client), await connect(s.url, b.client)];
+    await pa.emit('queue:join', { gameId: 'connect-four' });
+    await pb.emit('queue:join', { gameId: 'connect-four' });
+    await until(() => pa.snap?.status === 'playing' && pb.snap?.status === 'playing');
+    for (let i = 0; pa.snap!.status === 'playing' && i < 60; i++) {
+      const g = pa.snap!.game as { players: string[]; turn: number };
+      const [p, col] = g.players[g.turn] === a.id ? [pa, 0] : [pb, 1];
+      await p!.emit('game:action', { actionId: crypto.randomUUID(), action: { type: 'drop', col } });
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    expect(pa.snap!.status).toBe('finished');
+    await pa.emit('room:rematch', { vote: true });
+    await until(() => pb.snap!.rematchVotes.includes(a.id));
+    await pb.emit('room:rematch', { vote: false, decline: true });
+    await until(() => !!pa.snap!.rematchDeclined?.includes(b.id));
+    expect(pa.snap!.status).toBe('finished');
+    await pb.emit('room:rematch', { vote: true });
+    await until(() => pa.snap!.status === 'playing');
+    expect(pa.snap!.rematchDeclined).toBeUndefined();
+    pa.close();
+    pb.close();
   });
 });
 

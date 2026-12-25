@@ -217,3 +217,25 @@ test('downloading data and deleting the account', async ({ browser }) => {
   await u.page.getByRole('button', { name: 'Delete permanently' }).click();
   await u.page.waitForURL((x) => x.pathname === '/');
 });
+
+test('admin desk: live numbers, every player listed, and guests can be deleted', async ({ browser }) => {
+  const boss = await account(browser, 'boss', true);
+  staff(boss.username, 'admin');
+  await turnOnTwoStep(boss.page);
+  const guest = await (await browser.newContext()).newPage();
+  const name = `Junk ${uid('x')}`.slice(0, 22);
+  expect((await guest.request.post('/api/auth/guest', { data: { displayName: name, ageConfirmed: true } })).ok()).toBe(true);
+  await guest.goto('/home');
+  await boss.page.goto('/mod?tab=players');
+  await expect(boss.page.getByLabel('Right now').getByText('Online', { exact: true })).toBeVisible();
+  await boss.page.getByRole('radio', { name: 'Guests' }).or(boss.page.getByRole('button', { name: 'Guests' })).first().click();
+  await expect(boss.page.getByText(name)).toBeVisible();
+  await boss.page.getByLabel(`Select ${name}`).check();
+  await boss.page.screenshot({ path: `${process.env.SHOT_DIR ?? 'e2e-shots'}/admin-players.png` });
+  await boss.page.getByRole('button', { name: 'Delete 1 guest' }).click();
+  await boss.page.getByRole('dialog').getByRole('button', { name: 'Delete for good' }).click();
+  await expect(boss.page.getByLabel(`Select ${name}`)).toHaveCount(0);
+  // Signed out for real.
+  await guest.reload();
+  await expect.poll(async () => (await (await guest.request.get('/api/auth/me')).json()).user).toBeNull();
+});

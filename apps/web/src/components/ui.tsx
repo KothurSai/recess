@@ -103,17 +103,25 @@ export function Avatar({ avatar, size = 40, ring, className, online, frame }: { 
 
 export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose(): void; title: string; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Callers pass a new onClose on every render. If this effect ran again for that, focus would jump
+  // to the ✕ after each letter typed, and the next space or Enter would close the box.
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close.current();
     window.addEventListener('keydown', onKey);
-    setTimeout(() => ref.current?.querySelector<HTMLElement>('input,button,[tabindex]')?.focus(), 30);
+    const t = setTimeout(() => {
+      if (ref.current?.contains(document.activeElement)) return;
+      (ref.current?.querySelector<HTMLElement>('input,textarea,select,[data-body] button') ?? ref.current?.querySelector<HTMLElement>('button'))?.focus();
+    }, 30);
     return () => {
+      clearTimeout(t);
       window.removeEventListener('keydown', onKey);
       prev?.focus();
     };
-  }, [open, onClose]);
+  }, [open]);
   // Rendered on <body>: a page that is mid-transition would otherwise trap the fixed overlay.
   return createPortal(
     <AnimatePresence>
@@ -136,7 +144,7 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
                 <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
               </button>
             </div>
-            {children}
+            <div data-body>{children}</div>
           </motion.div>
         </motion.div>
       )}

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { Avatar, Button, Empty, Field, Input, Modal, PageHeader, Spinner } from '@/components/ui';
+import { Avatar, Button, Empty, Field, Input, Modal, PageHeader, Segmented, Spinner } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { timeAgo } from '@/lib/queries';
 import { useUi } from '@/stores/ui';
@@ -12,11 +12,11 @@ interface Report { id: string; reason: string; details: string; evidence: string
 interface Entry { id: string; action: string; reason: string; until: string | null; createdAt: string; by: string | null; target?: Who }
 interface Flag { id: string; kind: string; detail: string; createdAt: string; status?: string; target?: Who }
 interface Appeal { id: string; message: string; createdAt: string; target: Who; suspendReason: string | null }
-interface Overview { role: 'moderator' | 'admin'; reports: number; appeals: number; flags: number; bugs: number }
+interface Overview { role: 'moderator' | 'admin'; reports: number; appeals: number; flags: number; bugs: number; live: { online: number; playing: number; rooms: number; waiting: number; joined: number; played: number } }
 
 const REASONS: Record<string, string> = { abuse: 'Abusive chat or behaviour', cheating: 'Cheating', spam: 'Spam', 'inappropriate-name': 'Inappropriate name', other: 'Something else' };
 const FLAGS: Record<string, string> = { 'chat-spam': 'Flooding the chat', 'coin-funnel': 'Coins moving one way', 'match-farming': 'Same opponent, over and over', 'ledger-mismatch': 'Wallet doesn’t match the ledger' };
-const DONE: Record<string, string> = { warn: 'Warned', mute: 'Muted', unmute: 'Unmuted', suspend: 'Suspended', ban: 'Banned', lift: 'Suspension lifted', rename: 'Name reset', 'clear-bio': 'Bio cleared', role: 'Role changed' };
+const DONE: Record<string, string> = { warn: 'Warned', mute: 'Muted', unmute: 'Unmuted', suspend: 'Suspended', ban: 'Banned', lift: 'Suspension lifted', rename: 'Name reset', 'clear-bio': 'Bio cleared', role: 'Role changed', 'delete-guest': 'Deleted guests' };
 const day = 24;
 type Act = { action: string; label: string; button: string; hours?: [number, string][]; admin?: boolean };
 const ACTS: Act[] = [
@@ -35,7 +35,7 @@ const NAMES: Record<Tab, string> = { reports: 'Reports', appeals: 'Appeals', fla
 export default function Moderation() {
   const [params, setParams] = useSearchParams();
   const tab = (TABS as readonly string[]).includes(params.get('tab') ?? '') ? (params.get('tab') as Tab) : 'reports';
-  const { data: o, error } = useQuery({ queryKey: ['mod', 'overview'], queryFn: () => api<Overview>('/api/mod/overview'), refetchInterval: 60_000, retry: false });
+  const { data: o, error } = useQuery({ queryKey: ['mod', 'overview'], queryFn: () => api<Overview>('/api/mod/overview'), refetchInterval: 15_000, retry: false });
   const [player, setPlayer] = useState<{ id: string; reportId?: string } | null>(null);
   if (error instanceof ApiError && error.code === 'two_step_required')
     return <Empty title="Turn on two-step sign-in first" action={<Link to="/settings" className="font-semibold underline">Open Settings</Link>}>Staff accounts can close other people’s accounts, so they need more than a password.</Empty>;
@@ -45,6 +45,14 @@ export default function Moderation() {
   return (
     <div>
       <PageHeader title="Moderation desk" />
+      <dl className="mb-6 grid grid-cols-3 gap-x-4 gap-y-3 rounded-2xl border-2 border-rule bg-paper-2 p-4 sm:grid-cols-6" aria-label="Right now">
+        {([['Online', o.live.online], ['Games on', o.live.playing], ['Open rooms', o.live.rooms], ['Looking for a game', o.live.waiting], ['Games today', o.live.played], ['New accounts today', o.live.joined]] as const).map(([l, n]) => (
+          <div key={l} className="flex flex-col-reverse justify-end">
+            <dt className="text-sm leading-tight text-ink-2">{l}</dt>
+            <dd className="font-display text-4xl font-extrabold leading-none tabular-nums">{n}</dd>
+          </div>
+        ))}
+      </dl>
       <div className="mb-6 flex gap-1 overflow-x-auto border-b-2 border-rule" role="tablist">
         {TABS.map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setParams({ tab: t }, { replace: true })} className={clsx('-mb-0.5 shrink-0 border-b-4 px-3 py-2 font-semibold', tab === t ? 'border-hi' : 'border-transparent text-ink-2 hover:text-ink')}>
@@ -55,7 +63,7 @@ export default function Moderation() {
       {tab === 'reports' && <Reports onOpen={(id, reportId) => setPlayer({ id, reportId })} />}
       {tab === 'appeals' && <Appeals onOpen={(id) => setPlayer({ id })} />}
       {tab === 'flags' && <Flags onOpen={(id) => setPlayer({ id })} />}
-      {tab === 'players' && <Players onOpen={(id) => setPlayer({ id })} />}
+      {tab === 'players' && <Players admin={o.role === 'admin'} onOpen={(id) => setPlayer({ id })} />}
       {tab === 'bugs' && <Bugs />}
       {tab === 'history' && <History onOpen={(id) => setPlayer({ id })} />}
       <Modal open={!!player} onClose={() => setPlayer(null)} title="Player" wide>
@@ -187,15 +195,61 @@ function Flags({ onOpen }: { onOpen(id: string): void }) {
   );
 }
 
-function Players({ onOpen }: { onOpen(id: string): void }) {
+interface Listed extends Who { played: number; online: boolean; lastSeenAt: string; rude: boolean }
+function Players({ onOpen, admin }: { onOpen(id: string): void; admin: boolean }) {
   const [q, setQ] = useState('');
-  const { data, isFetching } = useQuery({ queryKey: ['mod', 'users', q], queryFn: () => api<{ users: Who[] }>(`/api/mod/users?q=${encodeURIComponent(q)}`), enabled: q.trim().length >= 2 });
+  const [kind, setKind] = useState<'all' | 'guests' | 'accounts'>('all');
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const act = useAct();
+  const { data, isPending } = useQuery({ queryKey: ['mod', 'users', q, kind], queryFn: () => api<{ total: number; users: Listed[] }>(`/api/mod/users?kind=${kind}&q=${encodeURIComponent(q.trim())}`), placeholderData: (old) => old, refetchInterval: 30_000 });
+  const list = data?.users ?? [];
+  const chosen = list.filter((u) => u.isGuest && picked.has(u.id));
+  const rude = list.filter((u) => u.isGuest && u.rude);
+  const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (!n.delete(id)) n.add(id); return n; });
   return (
     <div className="space-y-4">
-      <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by username or display name" aria-label="Search players" className="max-w-md" />
-      {isFetching && <Spinner />}
-      <ul className="space-y-3">{data?.users.map((u) => <li key={u.id}><Person who={u} onOpen={() => onOpen(u.id)} /></li>)}</ul>
-      {data && !data.users.length && <p className="text-ink-2">No player matches that.</p>}
+      <div className="flex flex-wrap items-center gap-3">
+        <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name" aria-label="Search players" className="max-w-xs" />
+        <Segmented label="Show" value={kind} onChange={setKind} options={[{ value: 'all', label: 'Everyone' }, { value: 'guests', label: 'Guests' }, { value: 'accounts', label: 'Accounts' }]} />
+      </div>
+      {data && <p className="text-ink-2">{data.total} {data.total === 1 ? 'player' : 'players'}, latest first{data.total > list.length && ` (showing ${list.length})`}</p>}
+      {admin && rude.length > 0 && !chosen.length && (
+        <p className="flex flex-wrap items-center gap-3 rounded-xl bg-bad/10 p-3">
+          <span className="flex-1">{rude.length === 1 ? 'One guest has' : `${rude.length} guests have`} a name the word filter doesn’t like.</span>
+          <Button size="sm" variant="secondary" onClick={() => setPicked(new Set(rude.map((u) => u.id)))}>Select {rude.length === 1 ? 'it' : 'them'}</Button>
+        </p>
+      )}
+      {isPending && <Spinner />}
+      <ul className="divide-y-2 divide-rule">
+        {list.map((u) => (
+          <li key={u.id} className="flex items-center gap-3 py-2.5">
+            {admin && <input type="checkbox" checked={picked.has(u.id)} disabled={!u.isGuest} onChange={() => toggle(u.id)} aria-label={`Select ${u.displayName}`} className="size-5 shrink-0 accent-[var(--bad)] disabled:invisible" />}
+            <div className="min-w-0 flex-1"><Person who={u} onOpen={() => onOpen(u.id)} /></div>
+            <p className="shrink-0 text-right text-sm text-ink-2">
+              {u.rude && <Tag bad>Check name</Tag>}
+              <span className="block">{u.online ? <b className="text-good">Online</b> : timeAgo(u.lastSeenAt)}</span>
+              <span className="block text-ink-3">{u.played} {u.played === 1 ? 'game' : 'games'}</span>
+            </p>
+          </li>
+        ))}
+      </ul>
+      {data && !list.length && <p className="text-ink-2">No player matches that.</p>}
+      {chosen.length > 0 && (
+        <div className="sticky bottom-24 z-10 flex items-center justify-between gap-3 rounded-2xl border-2 border-[var(--edge)] bg-paper-2 p-3 shadow-[0_4px_0_var(--edge)] lg:bottom-4">
+          <button className="font-semibold underline" onClick={() => setPicked(new Set())}>Clear</button>
+          <Button variant="danger" onClick={() => setSure(true)}>Delete {chosen.length} {chosen.length === 1 ? 'guest' : 'guests'}</Button>
+        </div>
+      )}
+      <Modal open={sure} onClose={() => setSure(false)} title={chosen.length === 1 ? 'Delete this guest?' : `Delete ${chosen.length} guests?`}>
+        <p className="name font-semibold">{chosen.map((u) => u.displayName).join(', ')}</p>
+        <p className="mt-2 text-ink-2">They’re signed out, and their scores and place on the leaderboard go for good. This can’t be undone.</p>
+        <div className="mt-6 flex justify-end gap-2">
+          <Button variant="secondary" onClick={() => setSure(false)}>Keep</Button>
+          <Button variant="danger" loading={busy} onClick={async () => { setBusy(true); const ok = await act('/api/mod/guests/delete', { ids: chosen.map((u) => u.id) }, chosen.length === 1 ? 'Guest deleted' : 'Guests deleted'); setBusy(false); setSure(false); if (ok) setPicked(new Set()); }}>Delete for good</Button>
+        </div>
+      </Modal>
     </div>
   );
 }
@@ -207,7 +261,7 @@ function Log({ items, onOpen }: { items: Entry[]; onOpen?(id: string): void }) {
         <li key={h.id} className="py-2">
           <p>
             <strong>{DONE[h.action] ?? h.action}</strong>
-            {h.target && <> <button className="underline" onClick={() => onOpen?.(h.target!.id)}>@{h.target.username}</button></>}
+            {h.target && h.action !== 'delete-guest' && <> <button className="underline" onClick={() => onOpen?.(h.target!.id)}>@{h.target.username}</button></>}
             {h.until && (new Date(h.until).getFullYear() > 9000 ? ' with no end date' : ` until ${new Date(h.until).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`)}
           </p>
           <p className="text-sm text-ink-2">{h.reason}</p>

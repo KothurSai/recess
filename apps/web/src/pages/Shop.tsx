@@ -50,7 +50,7 @@ const WHERE: Record<ItemSlot, string> = {
   plate: 'Behind your name at every table, in the lobby and in the versus intro.',
   avatar: 'Your character everywhere. The 20 classics are free in Settings.',
   gear: 'Three pieces for each game: your marks, tokens and strikers wear the emblem, and a banner hangs over your table.',
-  celebration: 'Goes off after the game’s own celebration when you win. The whole room gets it.',
+  celebration: 'Goes off after the game’s own celebration when you win.',
   sound: 'Changes how your moves, turns and wins sound, on your device.',
   frame: 'A ring around your avatar, everywhere it appears.',
   nameColour: 'Your name at the table, in chat and on the ranks.',
@@ -204,7 +204,7 @@ function FittingRoom({ w, trying, game, onClear }: { w: WalletInfo; trying: Shop
         <div className={theme ? 'tt-mat' : undefined}>
           <div className={clsx('flex items-center gap-2.5 rounded-2xl border-2 py-1.5 pl-1.5 pr-3', plate ? `plate plate-${plate}` : 'border-rule bg-paper-2')}>
             <motion.span key={avatar} initial={{ scale: 0.4, rotate: -25 }} animate={{ scale: 1, rotate: 0 }} transition={spring.snap}><Avatar avatar={avatar} size={44} frame={c.frame} /></motion.span>
-            <span className="min-w-0 flex-1 truncate font-bold"><PlayerName name={me?.displayName ?? ''} colour={plate ? null : c.nameColour} /></span>
+            <span className="name flex-1 font-bold"><PlayerName name={me?.displayName ?? ''} colour={plate ? null : c.nameColour} /></span>
             {gear && <Sticker e={gear.emblem} size={32} />}
             {(trying?.slot === 'dice' || c.dice) && <span className="scale-[.55] -m-4"><ItemArt item={trying?.slot === 'dice' ? trying : shopItem(c.dice)!} /></span>}
           </div>

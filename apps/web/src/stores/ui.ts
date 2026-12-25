@@ -1,3 +1,4 @@
+import type { BotLevel } from '@recess/shared';
 import { create } from 'zustand';
 import { setSoundEnabled, setVoiceEnabled } from '@/lib/sound';
 
@@ -19,6 +20,9 @@ interface UiState {
   /** The announcer. */
   voice: boolean;
   /** "You're still in a game": which one, and what to do once they've left it. */
+  /** Asking how strong a bot should be. */
+  botPick: { title: string; go(level: BotLevel): void } | null;
+  setBotPick(p: UiState['botPick']): void;
   busy: { code: string; gameId: string; retry(): void } | null;
   bugOpen: boolean;
   toasts: Toast[];
@@ -57,6 +61,8 @@ export const useUi = create<UiState>((set, get) => {
     theme: (localStorage.getItem('recess-theme') as Theme | null) ?? 'dark',
     sound,
     voice,
+    botPick: null,
+    setBotPick: (botPick) => set({ botPick }),
     busy: null,
     bugOpen: false,
     toasts: [],

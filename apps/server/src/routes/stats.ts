@@ -296,7 +296,7 @@ export function statsRoutes(app: FastifyInstance, deps: Deps, rt: Realtime) {
         .limit(50);
       rows = r.map((x) => ({ user: toPublic(x.u, x.xp), value: x.points, wins: x.wins, played: x.played }));
     } else if (q.game === 'all') {
-      const conds = [eq(users.isGuest, false), gt(userProfiles.gamesPlayed, 0)];
+      const conds = [gt(userProfiles.gamesPlayed, 0)];
       if (ids) conds.push(inArray(users.id, ids));
       const r = await db
         .select({ u: users, p: userProfiles })
@@ -307,7 +307,7 @@ export function statsRoutes(app: FastifyInstance, deps: Deps, rt: Realtime) {
         .limit(50);
       rows = r.map((x) => ({ user: toPublic(x.u, x.p.xp), value: x.p.xp, wins: x.p.wins, played: x.p.gamesPlayed }));
     } else {
-      const conds = [eq(gameStatistics.gameId, q.game), eq(users.isGuest, false)];
+      const conds = [eq(gameStatistics.gameId, q.game)];
       if (ids) conds.push(inArray(users.id, ids));
       const r = await db
         .select({ u: users, xp: userProfiles.xp, g: gameStatistics })

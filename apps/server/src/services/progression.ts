@@ -65,7 +65,7 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
  * Persist a finished match and apply all progression for registered players in a
  * single transaction: match history, per-game stats, streaks, XP/levels, daily
  * challenges, achievements, weekly + seasonal leaderboards, notifications.
- * Guests get match history rows (so opponents' history is complete) but no progression.
+ * Guests get XP, records and a place on the leaderboards, but no coins, badges, mastery or challenges.
  */
 export async function recordMatch(db: Db, rec: MatchRecord, now = new Date(), opts: { minMatchSeconds?: number } = {}): Promise<{ matchId: string; rewards: Reward[] }> {
   return db.transaction(async (tx) => {
@@ -104,8 +104,9 @@ export async function recordMatch(db: Db, rec: MatchRecord, now = new Date(), op
 
       // Guests get bots that adapt as well.
       if (rec.bots?.length && rec.players.length === 1 && !rec.outcome.solo) await recordBotResult(tx, p.id, rec.room.gameId, result);
-      if (!guestById.get(p.id)) {
-        xp = await applyProgression(tx, p.id, rec, result, score, stats, today, now, reward, opts.minMatchSeconds ?? COINS.minMatchSeconds);
+      const guest = !!guestById.get(p.id);
+      xp = await applyProgression(tx, p.id, rec, result, score, stats, today, now, reward, opts.minMatchSeconds ?? COINS.minMatchSeconds, guest);
+      if (!guest) {
         const won = payouts[p.id];
         if (rec.stake && won !== undefined) {
           const net = won - rec.stake.amount;
@@ -132,6 +133,7 @@ async function applyProgression(
   now: Date,
   reward: Reward,
   minMatchSeconds: number,
+  guest = false,
 ): Promise<number> {
   const gameId = rec.room.gameId;
   const [prof] = await tx.select().from(userProfiles).where(eq(userProfiles.userId, userId)).for('update');
@@ -150,7 +152,7 @@ async function applyProgression(
   // Coins: base pay (featured game doubles), daily cap, then the first-win bonus.
   const meta = getGame(gameId)?.meta;
   const longEnough = now.getTime() - rec.room.startedAt >= minMatchSeconds * 1000;
-  if (meta && longEnough) {
+  if (meta && longEnough && !guest) {
     const featured = featuredGame(now) === gameId;
     const full = matchCoins({ meta, result: solo ? 'solo' : win ? 'win' : draw ? 'draw' : 'loss', featured });
     const base = vsBots ? Math.ceil(full / 2) : full;
@@ -184,7 +186,8 @@ async function applyProgression(
 
   // Per-game statistics (upsert). Bot games only move their own counters and mastery.
   const gained = vsBots ? (win ? MASTERY_POINTS.botWin : MASTERY_POINTS.botPlay) : win ? MASTERY_POINTS.win : draw ? MASTERY_POINTS.draw : MASTERY_POINTS.loss;
-  const masteryGain = longEnough ? gained : 0;
+  // Mastery comes with prizes, so it starts with the account.
+  const masteryGain = longEnough && !guest ? gained : 0;
   if (vsBots) {
     await tx
       .insert(gameStatistics)
@@ -245,6 +248,12 @@ async function applyProgression(
           },
         });
     }
+  }
+
+  if (guest) {
+    const total = prof.xp + xp;
+    await tx.update(userProfiles).set({ ...next, xp: total, level: levelFromXp(total).level }).where(eq(userProfiles.userId, userId));
+    return xp;
   }
 
   // Daily challenges.

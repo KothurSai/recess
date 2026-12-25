@@ -1,10 +1,10 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { alias } from 'drizzle-orm/pg-core';
-import { and, asc, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, ilike, inArray, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Deps } from '../context.js';
-import { MOD_ACTIONS, appeals, bugReports, coinLedger, moderationActions, notifications, reports, riskFlags, userProfiles, users, wallets } from '../db/schema.js';
-import { HttpError, badRequest, conflict, notFound } from '../lib/errors.js';
+import { MOD_ACTIONS, appeals, bugReports, coinLedger, matches, moderationActions, notifications, reports, riskFlags, userProfiles, users, wallets } from '../db/schema.js';
+import { HttpError, badRequest, conflict, containsProfanity, notFound } from '../lib/errors.js';
 import type { Realtime } from '../realtime/socket.js';
 import { decide } from '../services/moderation.js';
 import { isSuspended, toAuthUser, type UserRow } from '../services/users.js';
@@ -29,7 +29,13 @@ export function moderationRoutes(app: FastifyInstance, deps: Deps, rt: Realtime)
   app.get('/api/mod/overview', async (req) => {
     const me = requireStaff(req);
     const n = async (t: typeof reports | typeof appeals | typeof riskFlags | typeof bugReports) => (await db.select({ n: count() }).from(t).where(eq(t.status, 'open')))[0]!.n;
-    return { role: me.role, reports: await n(reports), appeals: await n(appeals), flags: await n(riskFlags), bugs: await n(bugReports) };
+    const today = new Date(new Date().setUTCHours(0, 0, 0, 0));
+    const [[joined], [played]] = await Promise.all([
+      db.select({ n: count() }).from(users).where(and(eq(users.isGuest, false), gt(users.createdAt, today))),
+      db.select({ n: count() }).from(matches).where(gt(matches.endedAt, today)),
+    ]);
+    const live = { online: rt.presence.count(), ...rt.rooms.stats(), waiting: Object.values(rt.matchmaker.waitingCounts()).reduce((a, b) => a + b, 0), joined: joined!.n, played: played!.n };
+    return { role: me.role, live, reports: await n(reports), appeals: await n(appeals), flags: await n(riskFlags), bugs: await n(bugReports) };
   });
 
   app.get('/api/mod/reports', async (req) => {
@@ -76,10 +82,35 @@ export function moderationRoutes(app: FastifyInstance, deps: Deps, rt: Realtime)
 
   app.get('/api/mod/users', async (req) => {
     requireStaff(req);
-    const { q } = parse(z.object({ q: z.string().trim().min(2).max(40) }), req.query);
+    const { q, kind } = parse(z.object({ q: z.string().trim().max(40).default(''), kind: z.enum(['all', 'guests', 'accounts']).default('all') }), req.query);
     const term = `%${q.replace(/[%_\\]/g, '\\$&')}%`;
-    const rows = await db.select().from(users).where(or(ilike(users.username, term), ilike(users.displayName, term))).limit(20);
-    return { users: rows.map(who) };
+    const where = and(q ? or(ilike(users.username, term), ilike(users.displayName, term)) : undefined, kind === 'all' ? undefined : eq(users.isGuest, kind === 'guests'));
+    const [rows, [total]] = await Promise.all([
+      db.select({ u: users, played: userProfiles.gamesPlayed }).from(users).leftJoin(userProfiles, eq(userProfiles.userId, users.id)).where(where).orderBy(desc(users.lastSeenAt)).limit(200),
+      db.select({ n: count() }).from(users).where(where),
+    ]);
+    // `rude`: caught by today's word filter, whatever it let through when they picked the name.
+    return { total: total!.n, users: rows.map(({ u, played }) => ({ ...who(u)!, played: played ?? 0, online: rt.presence.isOnline(u.id), lastSeenAt: u.lastSeenAt, rude: containsProfanity(u.displayName) || containsProfanity(u.username) })) };
+  });
+
+  /** Delete guests for good (rude names, junk). Registered accounts are never touched here. */
+  app.post('/api/mod/guests/delete', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
+    const me = requireStaff(req);
+    if (me.role !== 'admin') throw new HttpError(403, 'Only an admin can delete guests');
+    const { ids } = parse(z.object({ ids: z.array(uuid).min(1).max(200) }), req.body);
+    const found = await db.select({ id: users.id }).from(users).where(and(inArray(users.id, ids), eq(users.isGuest, true)));
+    for (const { id } of found) {
+      rt.matchmaker.leave(id);
+      rt.rooms.leave(id, 'kicked');
+      deps.drop({ user: id });
+    }
+    const gone = await db.transaction(async (tx) => {
+      const rows = await tx.delete(users).where(and(inArray(users.id, ids), eq(users.isGuest, true))).returning({ name: users.displayName });
+      // Their own history goes with them, so the note is kept against whoever did it.
+      if (rows.length) await tx.insert(moderationActions).values({ targetId: me.id, moderatorId: me.id, action: 'delete-guest', reason: rows.map((r) => r.name).join(', ').slice(0, 500) });
+      return rows.length;
+    });
+    return { deleted: gone };
   });
 
   app.get('/api/mod/users/:id', async (req) => {
@@ -104,7 +135,7 @@ export function moderationRoutes(app: FastifyInstance, deps: Deps, rt: Realtime)
   app.post('/api/mod/users/:id/actions', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
     const me = requireStaff(req);
     const { id } = parse(z.object({ id: uuid }), req.params);
-    const body = parse(z.object({ action: z.enum(MOD_ACTIONS), reason, hours: z.number().int().min(1).max(24 * 365).optional(), role: z.enum(['player', 'moderator', 'admin']).optional(), reportId: uuid.optional() }), req.body);
+    const body = parse(z.object({ action: z.enum(MOD_ACTIONS).exclude(['delete-guest']), reason, hours: z.number().int().min(1).max(24 * 365).optional(), role: z.enum(['player', 'moderator', 'admin']).optional(), reportId: uuid.optional() }), req.body);
     await decide(deps, rt, me, id, body);
     if (body.reportId) await db.update(reports).set({ status: 'reviewed', handledBy: me.id, handledAt: new Date() }).where(and(eq(reports.id, body.reportId), eq(reports.reportedId, id), eq(reports.status, 'open')));
     return { ok: true };

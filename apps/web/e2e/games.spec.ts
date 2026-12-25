@@ -474,6 +474,7 @@ test('game gear: buy it, see it on the board, beat or lose to a bot, find it on 
   await shot(a, 'game-page');
   await a.getByRole('button', { name: 'Find an opponent' }).click();
   await a.getByRole('button', { name: 'Play a bot' }).click({ timeout: 20_000 });
+  await a.getByRole('button', { name: /^Easy/ }).click();
   await a.waitForURL('**/r/*');
   const done = () => a.getByText(/\+\d+ XP/).first().isVisible().catch(() => false);
   for (let i = 0; i < 300 && !(await done()); i++) {

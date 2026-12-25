@@ -11,7 +11,9 @@ import { api } from '@/lib/api';
 import { useWallet } from '@/lib/economy';
 import { Table } from '@/components/Gear';
 import { MasteryTrack } from '@/components/Mastery';
-import { useFindOpponent } from '@/components/OpponentSearch';
+import { useFindOpponent, useJoinLobby } from '@/components/OpponentSearch';
+import { CoinIcon } from '@/components/Coins';
+import { useLobbies } from '@/lib/queries';
 import { useMe } from '@/stores/auth';
 import { useRoom } from '@/stores/room';
 
@@ -25,6 +27,9 @@ export default function GameDetail() {
   const { create, busy } = useCreateRoom();
   const queue = useRoom((s) => s.queue);
   const { find, busy: finding } = useFindOpponent();
+  const { join: joinLobby, busy: joining } = useJoinLobby();
+  const lobbies = useLobbies(!!mod);
+  const coinTables = lobbies.rooms.filter((r) => r.gameId === id && r.stake > 0);
   const { data: wallet } = useWallet();
   const { data: board } = useQuery({ queryKey: ['leaderboards', 'global', id], queryFn: () => api<Board>(`/api/leaderboards?scope=global&game=${id}`), enabled: !!mod });
 
@@ -53,14 +58,24 @@ export default function GameDetail() {
         </ul>
         <div className="mt-6 flex flex-wrap gap-3">
           <Button size="lg" variant="highlight" loading={busy} onClick={() => requireUser() && void create(m.id)}>Create a room</Button>
-          <button
+          {m.minPlayers <= 2 && <button
             className="press inline-flex h-14 items-center justify-center gap-2 rounded-xl bg-[#fff6e0] px-7 text-lg font-bold text-[#17204a] disabled:opacity-60"
             disabled={queue?.gameId === m.id || finding === m.id}
             onClick={() => requireUser() && void find(m.id)}
           >
             {finding === m.id && <Spinner className="size-4" />}
             {queue?.gameId === m.id ? 'Searching…' : m.privateOnly ? 'Play with a bot' : 'Find an opponent'}
-          </button>
+          </button>}
+          {!m.privateOnly && (
+            <button
+              className="press inline-flex h-14 items-center justify-center gap-2 rounded-xl bg-[#fff6e0] px-7 text-lg font-bold text-[#17204a] disabled:opacity-60"
+              disabled={joining === m.id}
+              onClick={() => requireUser() && void joinLobby(m.id)}
+            >
+              {joining === m.id && <Spinner className="size-4" />}
+              Join a public lobby{lobbies.count(m.id) ? ` (${lobbies.count(m.id)} waiting)` : ''}
+            </button>
+          )}
         </div>
       </GameBanner>
 
@@ -72,6 +87,21 @@ export default function GameDetail() {
           </div>
         </aside>
         <div className="space-y-11">
+        {coinTables.length > 0 && (
+          <section aria-labelledby="coin-h">
+            <h2 id="coin-h" className="mb-3 font-display text-3xl font-extrabold">Playing for coins</h2>
+            <ul className="max-w-2xl space-y-2">
+              {coinTables.map((r) => (
+                <li key={r.code} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border-2 border-rule bg-paper-2 p-3">
+                  <span className="flex items-center gap-2 font-bold"><CoinIcon size={22} /> {r.stake} to play</span>
+                  <span className="name flex-1 text-ink-2">{r.host}’s table, {r.players} of {r.maxPlayers}</span>
+                  <Button size="sm" variant="secondary" onClick={() => requireUser() && navigate(`/r/${r.code}`)}>Take a seat</Button>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-sm text-ink-3">Nothing leaves your wallet until you press “I’m ready” and the game starts.</p>
+          </section>
+        )}
         {me && !me.isGuest && wallet && (
           <section aria-labelledby="mastery-h">
             <h2 id="mastery-h" className="mb-3 font-display text-3xl font-extrabold">Your mastery</h2>
@@ -124,7 +154,7 @@ export default function GameDetail() {
                 <li key={e.user.username} className="flex items-center gap-3">
                   <span className="w-6 font-hand text-2xl font-bold text-ink-3">{e.rank}</span>
                   <Avatar avatar={e.user.avatar} size={32} />
-                  <Link to={`/u/${e.user.username}`} className="flex-1 truncate font-semibold">{e.user.displayName}</Link>
+                  <Link to={`/u/${e.user.username}`} className="name flex-1 font-semibold">{e.user.displayName}</Link>
                   <span className="text-sm text-ink-2">{e.value} wins</span>
                 </li>
               ))}

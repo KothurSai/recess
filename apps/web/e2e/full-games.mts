@@ -64,6 +64,17 @@ async function playOne(id: string, n: number) {
     await sleep(60);
   }
   const done = (snap as RoomSnapshot | null)?.status === 'finished';
+  // The last move plays out first: no result, no fireworks on top of it.
+  let last = 'n/a';
+  if (done) {
+    const t = Date.now();
+    const held = await page.locator('[data-finale]').waitFor({ timeout: 1500 }).then(() => true, () => false);
+    const early = await page.getByText(/You won!|Good game!|It’s a draw!|Run complete!/).count();
+    await sleep(1300);
+    await page.screenshot({ path: `${shots}/full-${id}-last.png` });
+    await page.locator('[data-finale]').waitFor({ state: 'detached', timeout: 12_000 }).catch(() => undefined);
+    last = held && !early ? `${((Date.now() - t) / 1000).toFixed(1)}s` : 'SKIPPED';
+  }
   const shown = done && (await page.getByText(/You won!|Good game!|It’s a draw!|Run complete!/).first().waitFor({ timeout: 8000 }).then(() => true, () => false));
   const reward = shown && (await page.getByText(/coins, \+\d+ XP/).first().waitFor({ timeout: 8000 }).then(() => true, () => false));
   await sleep(1200);
@@ -84,8 +95,8 @@ async function playOne(id: string, n: number) {
     sticking = Math.max(sticking, await page.evaluate(() => document.documentElement.scrollWidth - innerWidth));
   }
   const summary = (snap as RoomSnapshot | null)?.outcome?.summary ?? '';
-  const ok = shown && reward && !errors.size && sticking <= 1 && replay !== 'BROKEN';
-  console.log(`${ok ? 'PASS' : 'FAIL'} ${id.padEnd(24)} ${phone ? 'phone ' : 'laptop'} ${String(Math.round((Date.now() - t0) / 1000)).padStart(4)}s ${String(moves).padStart(4)} moves  ${summary}  [replay: ${replay}]${refused.size ? `  refused: ${JSON.stringify([...refused])}` : ''}${errors.size ? `  ERRORS: ${[...errors].join(' | ')}` : ''}${!shown ? '  NO RESULT SCREEN' : !reward ? '  NO REWARD' : ''}${sticking > 1 ? `  overflow ${sticking}` : ''}`);
+  const ok = shown && last !== 'SKIPPED' && reward && !errors.size && sticking <= 1 && replay !== 'BROKEN';
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${id.padEnd(24)} ${phone ? 'phone ' : 'laptop'} ${String(Math.round((Date.now() - t0) / 1000)).padStart(4)}s ${String(moves).padStart(4)} moves  ${summary}  [last move: ${last}, replay: ${replay}]${refused.size ? `  refused: ${JSON.stringify([...refused])}` : ''}${errors.size ? `  ERRORS: ${[...errors].join(' | ')}` : ''}${!shown ? '  NO RESULT SCREEN' : !reward ? '  NO REWARD' : ''}${sticking > 1 ? `  overflow ${sticking}` : ''}`);
   s.disconnect();
   await ctx.close();
   return ok;

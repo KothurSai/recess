@@ -75,6 +75,8 @@ export function featuredGameFor(dateKey: string, gameIds: readonly string[]): st
 /** Stakes the host can choose. Every player puts in the same amount; winners share the pot. */
 export const STAKE_OPTIONS = [0, 10, 25, 50, 100] as const;
 export const MAX_STAKE = 100;
+/** Most coins one player can win from strangers (public rooms) in a day; stops a second account feeding the first. */
+export const PUBLIC_WIN_CAP = 500;
 
 /** Split a pot between winners. A draw (no winners) refunds everyone. Remainder coins go to the first winners. */
 export function splitPot(stake: number, players: string[], winners: string[]): Record<string, number> {
@@ -204,7 +206,7 @@ export const SHOP_ITEMS: readonly ShopItem[] = [
   { id: 'cards-stripes', slot: 'cardBack', name: 'Notebook stripes', price: 100, rarity: 'common', look: 'stripes' },
   { id: 'cards-stars', slot: 'cardBack', name: 'Starry night', price: 200, rarity: 'rare', look: 'stars' },
   { id: 'cards-rangoli', slot: 'cardBack', name: 'Rangoli', price: 300, rarity: 'epic', look: 'rangoli' },
-  // Finishers: played on top of the game's own celebration when you win. The whole room sees them.
+  // Finishers: played on top of the game's own celebration when you win, for the winners and anyone watching.
   { id: 'celebrate-confetti', slot: 'celebration', name: 'Confetti', price: 120, rarity: 'common', look: 'confetti', description: 'Paper everywhere. Someone has to sweep.' },
   { id: 'celebrate-chalk', slot: 'celebration', name: 'Chalk dust', price: 150, rarity: 'common', look: 'chalk', description: 'Your name on the board, in a cloud' },
   { id: 'celebrate-emoji', slot: 'celebration', name: 'Sweet rain', price: 200, rarity: 'rare', look: 'emoji', description: 'It’s someone’s birthday somewhere' },

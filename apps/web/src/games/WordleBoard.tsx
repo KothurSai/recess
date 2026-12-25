@@ -121,7 +121,7 @@ export default function WordleBoard({ game: g, snap, me, isPlayer, act, pending 
               const b = g.boards[p]!;
               return (
                 <div key={p} className="rounded-2xl border-2 border-rule bg-paper-2 p-3">
-                  <p className="mb-2 truncate text-sm font-semibold">{nameOf(g.names, p)} {b.solvedAt ? '✅' : ''}</p>
+                  <p className="name mb-2 text-sm font-semibold">{nameOf(g.names, p)} {b.solvedAt ? '✅' : ''}</p>
                   <div className="grid gap-1">
                     {Array.from({ length: ROWS }, (_, r) => (
                       <div key={r} className="grid grid-cols-5 gap-1">

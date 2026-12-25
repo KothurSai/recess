@@ -27,7 +27,11 @@ export interface BotCtx {
   now: number;
   rng: Rng;
   words?: BotWords;
+  /** What this bot played before in this very position; `picked` is filled in by `pickBest`. */
+  vary?: Vary;
 }
+
+export interface Vary { avoid: ReadonlySet<string>; picked?: string }
 
 export interface BotPlan {
   /** null = do nothing, just think again after `delay`. */
@@ -41,9 +45,16 @@ export interface BotBrain {
   /** Identifies the decision in front of the bot; null when there's nothing to do. A changed key cancels a pending plan. */
   key(view: BotCtx['view'], id: string): string | null;
   plan(c: BotCtx): BotPlan | null;
+  /** The board as this seat sees it, for games where a bot could otherwise answer the same way every time. */
+  position?(view: BotCtx['view'], id: string): string;
   /** Called on every state change, so a bot can remember things that are only shown briefly. */
   observe?(c: BotCtx): void;
 }
+
+/** The strengths a player can choose. */
+export const BOT_LEVELS = ['easy', 'medium', 'hard'] as const;
+export type BotLevel = (typeof BOT_LEVELS)[number];
+export const LEVEL_SKILL: Record<BotLevel, number> = { easy: 0.12, medium: 0.5, hard: 0.94 };
 
 /** Bell-ish noise, roughly -1..1. */
 export const noise = (rng: Rng) => rng.next() + rng.next() + rng.next() - 1.5;
@@ -61,16 +72,21 @@ export function think(rng: Rng, base = 1100): number {
   return Math.round(base * 1.15 * wander + ponder);
 }
 
-/** Pick the best-scoring option after blurring the scores; weaker bots blur more. */
-export function pickBest<T>(rng: Rng, options: readonly { a: T; s: number }[], skill: number, spread: number): T {
+/**
+ * Pick the best-scoring option after blurring the scores; weaker bots blur more. Moves that are about as
+ * good as each other are a coin toss, and one played here recently loses out to anything nearly as good.
+ */
+export function pickBest<T>(rng: Rng, options: readonly { a: T; s: number }[], skill: number, spread: number, vary?: Vary): T {
+  const stale = spread * (0.1 + (1 - skill) * 0.6);
   let best = options[0]!;
   let top = -Infinity;
   for (const o of options) {
-    const s = o.s + noise(rng) * spread * (1 - skill) + rng.next() * 1e-3;
+    const s = o.s + noise(rng) * spread * (1 - skill) + rng.next() * spread * 0.04 - (vary?.avoid.has(JSON.stringify(o.a)) ? stale : 0);
     if (s > top) {
       top = s;
       best = o;
     }
   }
+  if (vary) vary.picked = JSON.stringify(best.a);
   return best.a;
 }

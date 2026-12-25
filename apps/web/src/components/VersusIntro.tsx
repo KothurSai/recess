@@ -62,6 +62,8 @@ export function VersusIntro({ snap, me }: { snap: RoomSnapshot; me: string }) {
   );
 }
 
+const longWord = (p: RoomPlayer) => p.displayName.split(' ').some((w) => w.length > 10);
+
 function Half({ side, players, snap }: { side: 'left' | 'right'; players: RoomPlayer[]; snap: RoomSnapshot }) {
   const from = side === 'left' ? '-104%' : '104%';
   const shown = players.slice(0, 4);
@@ -77,7 +79,7 @@ function Half({ side, players, snap }: { side: 'left' | 'right'; players: RoomPl
         <motion.div key={p.id} className={clsx('flex max-w-[82%] gap-1.5 sm:items-center sm:gap-3', shown.length === 1 ? 'flex-col sm:flex-row' : 'items-center', side === 'right' && (shown.length === 1 ? 'items-end text-right sm:flex-row-reverse' : 'flex-row-reverse text-right'))} initial={{ opacity: 0, x: side === 'left' ? -24 : 24 }} animate={{ opacity: 1, x: 0, transition: { ...spring.settle, delay: 0.2 + i * 0.06 } }}>
           <Avatar avatar={p.avatar} size={shown.length > 1 ? 44 : 72} frame={p.cosmetics?.frame} />
           <span className="min-w-0 max-w-full">
-            <span className={clsx('block truncate font-display font-extrabold', lookOf(p.cosmetics, 'plate') && `plate plate-${lookOf(p.cosmetics, 'plate')} rounded-xl border-2 px-3`, shown.length > 1 ? 'text-lg' : 'text-xl sm:text-4xl')}>
+            <span className={clsx('name block font-display font-extrabold', lookOf(p.cosmetics, 'plate') && `plate plate-${lookOf(p.cosmetics, 'plate')} rounded-xl border-2 px-3`, shown.length > 1 ? (longWord(p) ? 'text-sm sm:text-base' : 'text-lg') : longWord(p) ? 'text-base sm:text-3xl' : 'text-xl sm:text-4xl')}>
               <PlayerName name={p.displayName} />
             </span>
             <span className={clsx('flex items-center gap-1.5 text-sm opacity-80', side === 'right' && 'justify-end')}>

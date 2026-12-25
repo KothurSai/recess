@@ -90,9 +90,31 @@ export function useWalk<T extends number>(target: T, route: (from: T, to: T) => 
   return { at, walking: at !== target };
 }
 
+/** A whole player name under a token: long ones go on two lines, and the letters shrink to fit. */
+export function TokenName({ name, y, size, width = 118 }: { name: string; y: number; size: number; width?: number }) {
+  const letters = Array.from(name);
+  let lines = [name];
+  if (letters.length > 11) {
+    // Break at the space nearest the middle, or in the middle when there isn't one.
+    const mid = letters.length / 2;
+    const gaps = letters.flatMap((c, i) => (c === ' ' ? [i] : [])).sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
+    const at = gaps[0] ?? Math.ceil(mid);
+    lines = [letters.slice(0, at).join(''), letters.slice(gaps.length ? at + 1 : at).join('')];
+  }
+  const longest = Math.max(...lines.map((l) => Array.from(l).length));
+  const fs = Math.min(size, width / (longest * 0.56));
+  return (
+    <text textAnchor="middle" fontSize={fs} fontWeight="700" fill="#1e2b5c" stroke="#fff" strokeOpacity=".55" strokeWidth={fs * 0.16} paintOrder="stroke" strokeLinejoin="round">
+      {lines.map((l, i) => <tspan key={i} x="0" y={y + i * fs * 1.02}>{l}</tspan>)}
+    </text>
+  );
+}
+
 // ── Physics shot replay ──────────────────────────────────────────────────────
 
 export interface ReplayShot { frames: number[][]; ids: string[]; durationMs: number }
+
+const shotSig = (s: ReplayShot | null) => (s ? `${s.durationMs}:${s.frames.length}:${s.frames[0]?.join(',')}:${s.frames.at(-1)?.join(',')}` : '');
 
 /**
  * Plays back a server-simulated shot. Returns interpolated positions for the discs that moved,
@@ -101,15 +123,17 @@ export interface ReplayShot { frames: number[][]; ids: string[]; durationMs: num
  */
 export function useReplay(shot: ReplayShot | null): Map<string, [number, number]> | null {
   const [pos, setPos] = useState<Map<string, [number, number]> | null>(null);
-  const seen = useRef<ReplayShot | null>(shot);
+  // Every update from the server brings a new copy of the same shot, so go by its content. Otherwise any
+  // update that lands mid-shot (one always does as a game ends) would cut the shot off.
+  const sig = shotSig(shot);
+  const seen = useRef(sig);
+  const latest = useRef(shot);
+  latest.current = shot;
   useEffect(() => {
-    if (!shot || shot === seen.current || shot.frames.length < 2) return;
-    // Identity changes on every snapshot; compare by content length+duration+first frame.
-    const sig = (s: ReplayShot | null) => (s ? `${s.durationMs}:${s.frames.length}:${s.frames[0]!.join(',')}:${s.frames.at(-1)!.join(',')}` : '');
-    if (sig(shot) === sig(seen.current)) return;
-    seen.current = shot;
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reduce) return;
+    const shot = latest.current;
+    if (!shot || shot.frames.length < 2 || sig === seen.current) return;
+    seen.current = sig;
+    if (reducedMotion()) return;
     const start = performance.now();
     let raf = 0;
     const frame = () => {
@@ -135,7 +159,7 @@ export function useReplay(shot: ReplayShot | null): Map<string, [number, number]
       cancelAnimationFrame(raf);
       setPos(null);
     };
-  }, [shot]);
+  }, [sig]);
   return pos;
 }
 

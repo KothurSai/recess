@@ -77,8 +77,7 @@ test('two players play Tic Tac Toe to a result, chat, and rematch', async ({ bro
 
   // Rematch needs both votes.
   await a.getByRole('button', { name: 'Rematch' }).click();
-  await expect(b.getByText('1/2 want a rematch')).toBeVisible();
-  await b.getByRole('button', { name: 'Rematch' }).click();
+  await b.getByRole('dialog', { name: 'Rematch?' }).getByRole('button', { name: 'Accept' }).click();
   await expect(a.getByRole('grid')).toBeVisible();
   await expect(a.getByText(/0 moves played/)).toBeVisible();
 });
@@ -116,8 +115,8 @@ test('name place animal thing: answers are scored with shared/unique points', as
   await expect(a.getByText('Check everyone’s answers')).toBeVisible();
   for (const p of [a, b]) await p.getByRole('button', { name: 'Looks good' }).click();
   // Shared "ville" scores 5 for both; everything else unique (10) or blank (0).
-  await expect(a.getByRole('cell', { name: '35' })).toBeVisible();
-  await expect(a.getByRole('cell', { name: '25' })).toBeVisible();
+  await expect(a.getByRole('cell', { name: '35', exact: true })).toBeVisible();
+  await expect(a.getByRole('cell', { name: '25', exact: true })).toBeVisible();
 });
 
 test('rock paper scissors best of 3 finishes', async ({ browser }) => {
@@ -171,4 +170,15 @@ test('dark is the default, even on a phone set to light, and a choice is kept', 
   expect(await theme()).toBe('light');
   await page.reload();
   expect(await theme()).toBe('light');
+});
+
+test('front page warm-up: fast taps still take turns with the pencil', async ({ page }) => {
+  await page.goto('/');
+  const grid = page.getByRole('grid').first();
+  await grid.scrollIntoViewIfNeeded();
+  // Tap every square at once, faster than the pencil can answer.
+  await grid.evaluate((g) => g.querySelectorAll('button').forEach((b) => (b as HTMLElement).click()));
+  await page.waitForTimeout(900);
+  const marks = await grid.evaluate((g) => [...g.querySelectorAll('button')].filter((b) => b.querySelector('svg,img')).length);
+  expect(marks).toBe(2); // one X, one O
 });

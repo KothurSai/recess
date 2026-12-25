@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
+import { SHOP_ITEMS } from '@recess/shared';
 import { moderationActions, users } from '../src/db/schema.js';
-import { aid, connect, registerUser, resetDb, sleep, startServer, type TestServer } from './helpers.js';
+import { aid, Client, connect, registerUser, resetDb, sleep, startServer, type TestServer } from './helpers.js';
 
 let s: TestServer;
 type U = Awaited<ReturnType<typeof registerUser>>;
@@ -32,6 +33,48 @@ describe('who may use the desk', () => {
     expect((await act(mod, admin, { action: 'mute', hours: 1 })).status).toBe(403);
     expect((await act(admin, admin, { action: 'warn' })).status).toBe(400);
     expect((await act(mod, bad, { action: 'suspend', hours: 24 * 31 })).status).toBe(400);
+  });
+  it('shows how busy the site is right now', async () => {
+    const p = await connect(s.url, good.client.cookie, good.id);
+    const { live } = (await admin.client.get<{ live: Record<string, number> }>('/api/mod/overview')).body;
+    expect(live).toMatchObject({ online: 1, playing: 0, waiting: 0, joined: 4, played: 0 });
+    p.socket.disconnect();
+  });
+  it('admins use every shop item without paying; moderators and players don’t', async () => {
+    type W = { balance: number; owned: string[] };
+    const before = (await admin.client.get<W>('/api/wallet')).body;
+    const table = SHOP_ITEMS.find((i) => i.slot === 'table')!.id;
+    expect(SHOP_ITEMS.every((i) => before.owned.includes(i.id))).toBe(true);
+    const after = await admin.client.post<W & { equipped: { table?: string } }>('/api/shop/equip', { slot: 'table', itemId: table });
+    expect(after.body).toMatchObject({ balance: before.balance, equipped: { table } });
+    const paid = SHOP_ITEMS.find((i) => i.slot === 'avatar')!.id;
+    expect((await admin.client.patch('/api/me', { avatar: paid })).status).toBe(200);
+    for (const u of [mod, good]) {
+      expect((await u.client.get<W>('/api/wallet')).body.owned).toEqual([]);
+      expect((await u.client.post('/api/shop/equip', { slot: 'table', itemId: table })).status).toBe(403);
+    }
+  });
+  it('lists guests too, points out rude names, and lets admins delete guests but never accounts', async () => {
+    const { db } = s.built.deps;
+    const g = new Client(s.url);
+    const { body } = await g.post<{ user: { id: string } }>('/api/auth/guest', { displayName: 'Nice Guest', ageConfirmed: true });
+    expect((await new Client(s.url).post('/api/auth/guest', { displayName: 'Gandu', ageConfirmed: true })).status).toBe(400);
+    // Let in before the filter knew the word.
+    await db.update(users).set({ displayName: 'Gandu' }).where(eq(users.id, body.user.id));
+    type L = { total: number; users: { id: string; isGuest: boolean; rude: boolean }[] };
+    const all = (await mod.client.get<L>('/api/mod/users')).body;
+    expect(all.total).toBe(5);
+    expect(all.users.filter((u) => u.rude).map((u) => u.id)).toEqual([body.user.id]);
+    expect((await mod.client.get<L>('/api/mod/users?kind=guests')).body.users.map((u) => u.id)).toEqual([body.user.id]);
+    const ids = [body.user.id, good.id];
+    expect((await mod.client.post('/api/mod/guests/delete', { ids })).status).toBe(403);
+    expect((await good.client.post('/api/mod/guests/delete', { ids })).status).toBe(404);
+    expect((await admin.client.post('/api/mod/guests/delete', { ids })).body).toEqual({ deleted: 1 });
+    expect(await db.select().from(users).where(eq(users.id, body.user.id))).toHaveLength(0);
+    expect(await db.select().from(users).where(eq(users.id, good.id))).toHaveLength(1);
+    expect((await g.get<{ user: unknown }>('/api/auth/me')).body.user).toBeNull();
+    const log = (await admin.client.get<{ actions: { action: string; reason: string }[] }>('/api/mod/history')).body.actions[0];
+    expect(log).toMatchObject({ action: 'delete-guest', reason: 'Gandu' });
   });
   it('in production, staff need two-step sign-in', async () => {
     const cfg = s.built.deps.cfg as { NODE_ENV: string };

@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import { LAGORI, type LagoriState } from '@recess/shared';
 import { Button } from '@/components/ui';
 import { PlayerStrip, TEAM_LABEL, type BoardProps } from './common';
-import { ArenaCaption, Joystick, fmtMs, nameOf, useArenaInput, useSmoothed } from './kit';
+import { ArenaCaption, Joystick, fmtMs, nameOf, useArenaInput, useSmoothed, TokenName } from './kit';
 
 type View = LagoriState & { timeLeftMs: number | null };
 const TEAM_FILL = ['var(--c-blue)', 'var(--c-orange)'];
@@ -105,7 +105,7 @@ export default function LagoriBoard({ game: g, snap, me, isPlayer, send, act, pe
               <g key={m.id} transform={`translate(${x} ${y})`}>
                 <circle r={LAGORI.r} fill={TEAM_FILL[m.team]} stroke={m.id === me ? '#ffe45c' : '#1e2b5c'} strokeWidth={m.id === me ? 6 : 3} />
                 {marks[m.id] && <Mark e={marks[m.id]!} s={32} />}
-                <text y="38" textAnchor="middle" fontSize="17" fontWeight="700" fill="#1e2b5c">{nameOf(g.names, m.id).slice(0, 8)}</text>
+                <TokenName name={nameOf(g.names, m.id)} y={38} size={17} />
               </g>
             );
           })}

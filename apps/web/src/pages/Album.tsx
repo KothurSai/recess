@@ -50,7 +50,7 @@ function Chakris() {
       <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {sets.map((s) => (
           <li key={s.id} className={clsx('rounded-2xl border-2 p-4', s.n === 4 ? 'border-[var(--edge)] bg-hi text-hi-ink shadow-[0_4px_0_var(--edge)]' : 'border-rule bg-paper-2')}>
-            <p className="mb-2.5 flex items-center justify-between gap-2 font-bold"><span className="truncate">{s.meta.name}</span><span className="text-sm opacity-75">{s.n === 4 ? 'Full set!' : `${s.n}/4`}</span></p>
+            <p className="mb-2.5 flex items-center justify-between gap-2 font-bold"><span className="name">{s.meta.name}</span><span className="text-sm opacity-75">{s.n === 4 ? 'Full set!' : `${s.n}/4`}</span></p>
             <div className="grid grid-cols-4 gap-2">
               {[1, 2, 3, 4].map((n) => { const id = chakriId(s.id, n); const has = owned.has(id); return <button key={n} disabled={!has} onClick={() => { play('whoosh'); setOpen(id); }} aria-label={has ? chakriName(id) : `${chakriName(id)}, not found yet`}><Chakri id={id} found={has} /></button>; })}
             </div>
@@ -116,7 +116,7 @@ function Cards() {
               <button onClick={() => setOpen(c.id)} className="block w-full text-left" aria-label={c.owned ? `${m.name}, ${EDGE_NAME[c.foil].toLowerCase()} edge` : `${m.name}, not collected yet`}>
                 {c.owned ? <GameCover meta={m} foil={c.foil} /> : <LockedCard meta={m} />}
               </button>
-              <p className={clsx('mt-2 truncate text-center text-sm font-semibold', !c.owned && 'text-ink-3')}>{m.name}</p>
+              <p className={clsx('name mt-2 text-center text-sm font-semibold', !c.owned && 'text-ink-3')}>{m.name}</p>
             </li>
           );
         })}

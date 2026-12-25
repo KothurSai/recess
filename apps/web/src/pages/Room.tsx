@@ -12,11 +12,14 @@ import { AlmostThere, useAlmostThere } from '@/components/AlmostThere';
 import { ShareWin } from '@/components/ShareWin';
 import { ChatDock, ChatPanel } from '@/components/RoomChat';
 import { RoomCall } from '@/components/RoomCall';
+import { PrivacyPick } from '@/components/PlayActions';
+import { BotLevelPick, LEVEL_NAME } from '@/components/BotLevel';
 import { PacketArt } from '@/components/Chakri';
 import { Sticker } from '@/components/Sticker';
 import { useMoments } from '@/stores/moments';
 import { VersusIntro } from '@/components/VersusIntro';
 import { reducedMotion, spring } from '@/lib/motion';
+import { useFinale } from '@/lib/finale';
 import { CoinIcon, CountUp } from '@/components/Coins';
 import { Celebration, type CelebrationStyle } from '@/components/Celebration';
 import { useWallet } from '@/lib/economy';
@@ -111,6 +114,7 @@ function RoomView({ snap, me }: { snap: RoomSnapshot; me: string }) {
   const theme = lookOf(snap.players.find((p) => p.id === me)?.cosmetics, 'table');
   const meP = snap.players.find((p) => p.id === me);
   const isHost = snap.hostId === me;
+  const finale = useFinale(snap);
   const inGame = snap.status === 'playing' && meP && !meP.spectator;
 
   // Turn notification sound.
@@ -143,7 +147,7 @@ function RoomView({ snap, me }: { snap: RoomSnapshot; me: string }) {
           <div className="min-w-0">
             <h1 className="line-clamp-2 font-display text-base font-extrabold leading-tight sm:text-3xl">{mod.meta.name}</h1>
             <p className="flex items-center gap-2 text-sm text-ink-2">
-              <span className="hidden sm:inline">Room</span> <span className="font-bold tracking-widest text-ink">{snap.code}</span>
+              <span className="hidden sm:inline">{snap.matched ? '1v1 match' : snap.isPrivate ? 'Private room' : 'Public room'}</span> <span className="font-bold tracking-widest text-ink">{snap.code}</span>
               <span className={clsx('inline-flex items-center gap-1', connected ? 'text-good' : 'text-bad')}>
                 <span className={clsx('size-2 rounded-full', connected ? 'bg-good' : 'animate-pulse bg-bad')} />
                 <span className={clsx(connected && 'sr-only sm:not-sr-only')}>{connected ? 'Connected' : 'Reconnecting…'}</span>
@@ -162,7 +166,7 @@ function RoomView({ snap, me }: { snap: RoomSnapshot; me: string }) {
 
       <ReactionBar snap={snap} me={me} />
       <div className="grid gap-6 xl:grid-cols-[1fr_20rem]">
-        <section ref={table} className={clsx('relative min-w-0 rounded-3xl border-2 border-[var(--edge)] p-4 shadow-[0_5px_0_var(--edge)] sm:p-6', theme ? `tt tt-${theme}` : 'bg-paper-2/70')} aria-label="Game">
+        <section ref={table} data-finale={finale || undefined} className={clsx('relative min-w-0 rounded-3xl border-2 border-[var(--edge)] p-4 shadow-[0_5px_0_var(--edge)] sm:p-6', theme ? `tt tt-${theme}` : 'bg-paper-2/70')} aria-label="Game">
           {/* Your gear hangs across the top of the table; the theme changes the table itself. */}
           <GearBanner look={gear} className={clsx('mb-4 h-12 sm:mb-6', theme ? 'rounded-2xl border-2' : '-mx-4 -mt-4 rounded-t-[22px] sm:-mx-6 sm:-mt-6')} />
           <MoveEffects snap={snap} me={me} table={table} />
@@ -173,8 +177,8 @@ function RoomView({ snap, me }: { snap: RoomSnapshot; me: string }) {
             </p>
           )}
           {snap.status === 'lobby' && <Lobby snap={snap} me={me} isHost={isHost} />}
-          {snap.status !== 'lobby' && snap.game !== null && <Game snap={snap} me={me} />}
-          {snap.status === 'finished' && <Results snap={snap} me={me} isHost={isHost} />}
+          {snap.status !== 'lobby' && snap.game !== null && <Game snap={snap} me={me} over={snap.status === 'finished' && !finale} />}
+          {snap.status === 'finished' && !finale && <Results snap={snap} me={me} isHost={isHost} />}
           </div>
           <VersusIntro snap={snap} me={me} />
           <FloatingReactions snap={snap} />
@@ -210,7 +214,7 @@ const IconBtn = ({ label, onClick, children, className }: { label: string; onCli
   </button>
 );
 
-function Game({ snap, me }: { snap: RoomSnapshot; me: string }) {
+function Game({ snap, me, over }: { snap: RoomSnapshot; me: string; over: boolean }) {
   const Board = BOARDS[snap.gameId];
   const act = useRoom((s) => s.act);
   const pending = useRoom((s) => s.pending);
@@ -219,7 +223,7 @@ function Game({ snap, me }: { snap: RoomSnapshot; me: string }) {
   const isPlayer = !!meP && !meP.spectator;
   if (!Board) return <p>This game can’t be displayed.</p>;
   return (
-    <div className={clsx(snap.status === 'finished' && 'pointer-events-none opacity-60')}>
+    <div className={clsx('transition-opacity duration-300', snap.status === 'finished' && 'pointer-events-none', over && 'opacity-60')}>
       {!isPlayer && snap.status === 'playing' && <p className="mb-4 rounded-xl bg-paper-3 px-4 py-2 text-sm text-ink-2">You’re watching. You’ll be in the next game.</p>}
       <Suspense fallback={<Center><Spinner /></Center>}>
         <Board game={snap.game as never} snap={snap} me={me} isPlayer={isPlayer} act={act} send={send} pending={pending} />
@@ -284,6 +288,15 @@ function Lobby({ snap, me, isHost }: { snap: RoomSnapshot; me: string; isHost: b
         </div>
 
         <div>
+          <h2 className="mb-2 font-display text-xl font-bold">Who can join</h2>
+          {isHost ? (
+            <PrivacyPick isPrivate={snap.matched ? null : snap.isPrivate} friendsOnly={mod.meta.privateOnly} disabled={snap.starting} onPick={(v) => void run('room:privacy', { isPrivate: v })} />
+          ) : (
+            <p className="text-ink-2">{snap.matched ? 'Just the two of you. The host can open the room to others.' : snap.isPrivate ? 'Private: only people with the code.' : 'Public: anyone can join.'}</p>
+          )}
+        </div>
+
+        <div>
           <div className="mb-3 flex items-baseline justify-between">
             <h2 className="font-display text-xl font-bold">Players</h2>
             <span className="text-sm text-ink-3">{players.length} of {mod.meta.maxPlayers} (min {mod.meta.minPlayers})</span>
@@ -301,10 +314,19 @@ function Lobby({ snap, me, isHost }: { snap: RoomSnapshot; me: string; isHost: b
             <PlayerList players={players} snap={snap} me={me} isHost={isHost} />
           )}
           {isHost && players.length < mod.meta.maxPlayers && snap.stake === 0 && (
-            <button onClick={() => void run('room:add-bot')} className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-rule px-3 py-2.5 text-sm font-semibold text-ink-2 transition hover:border-ink hover:text-ink">
+            <button onClick={() => (snap.botLevel ? void run('room:add-bot') : useUi.getState().setBotPick({ title: 'How tough a bot?', go: (level) => void run('room:add-bot', { level }) }))} className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-rule px-3 py-2.5 text-sm font-semibold text-ink-2 transition hover:border-ink hover:text-ink">
               Add a bot
             </button>
           )}
+          {players.some((p) => p.isBot) &&
+            (isHost ? (
+              <div className="mt-3 flex items-center gap-3">
+                <span className="text-sm font-semibold">Bots</span>
+                <div className="flex-1"><BotLevelPick level={snap.botLevel} onPick={(level) => void run('room:bot-level', { level })} /></div>
+              </div>
+            ) : (
+              snap.botLevel && <p className="mt-2 text-sm text-ink-2">Bots are set to {LEVEL_NAME[snap.botLevel].toLowerCase()}.</p>
+            ))}
           {snap.players.some((p) => p.spectator) && <p className="mt-2 text-sm text-ink-3">Watching: {snap.players.filter((p) => p.spectator).map((p) => p.displayName).join(', ')}</p>}
         </div>
 
@@ -365,7 +387,7 @@ function PlayerList({ players, snap, me, isHost, onTeam }: { players: RoomPlayer
             <motion.li key={p.id} layout initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className={clsx('flex items-center gap-3 rounded-xl px-3 py-2', lookOf(p.cosmetics, 'plate') ? `plate plate-${lookOf(p.cosmetics, 'plate')} border-2` : 'bg-paper-2')}>
               <Avatar avatar={p.avatar} size={36} online={p.connected} frame={p.cosmetics?.frame} />
               <div className="min-w-0 flex-1">
-                <p className="truncate font-semibold">
+                <p className="name font-semibold">
                   <PlayerName name={p.displayName} colour={p.cosmetics?.nameColour} />
                   {p.id === me && <span className="font-normal text-ink-3"> (you)</span>}
                 </p>
@@ -515,9 +537,9 @@ function Results({ snap, me, isHost }: { snap: RoomSnapshot; me: string; isHost:
   const participant = meP && !meP.spectator;
   const voted = snap.rematchVotes.includes(me);
   const { data: user } = useMe();
-  // The game's own celebration, for whoever's in the room. A bot's win stays quiet.
+  // The game's own celebration is for the winners (and anyone watching). Nobody wants fireworks for losing.
   const champ = o.winners[0] ? snap.players.find((p) => p.id === o.winners[0]) : undefined;
-  const show = !!champ && !champ.isBot && !o.draw;
+  const show = !!champ && !champ.isBot && !o.draw && (won || !participant);
   useEffect(() => {
     play(o.draw ? 'tap' : won ? 'win' : 'lose');
     if (!champ && participant) say(o.solo ? 'ui/badge' : 'ui/draw', { after: 500 });
@@ -540,13 +562,14 @@ function Results({ snap, me, isHost }: { snap: RoomSnapshot; me: string; isHost:
   const name = (id: string) => snap.players.find((p) => p.id === id)?.displayName ?? 'Player';
   const eligible = snap.players.filter((p) => !p.spectator && p.connected && !p.isBot);
   const bots = snap.players.some((p) => p.isBot && !p.spectator);
+  const declined = (snap.rematchDeclined ?? []).filter((id) => id !== me).map(name);
   // Then the winner's finisher from the shop, if they have one on.
   const finisher = shopItem(champ?.cosmetics?.celebration)?.look as CelebrationStyle | undefined;
   const solo = o.solo;
   const near = useAlmostThere({}, snap.gameId);
   return (
     <motion.div ref={panel} initial={{ y: 24, opacity: 0, scale: 0.97 }} animate={{ y: 0, opacity: 1, scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 22 }} className="panel relative mt-6 scroll-mt-20 p-6 sm:p-8 lg:scroll-mt-6" role="status">
-      {show && <GameCheer gameId={snap.gameId} seed={snap.code + o.summary} voice={won || !participant} onDone={() => { useMoments.getState().setHold(false); setEncore(true); reveal(); }} />}
+      {show && <GameCheer gameId={snap.gameId} seed={snap.code + o.summary} onDone={() => { useMoments.getState().setHold(false); setEncore(true); reveal(); }} />}
       {show && finisher && encore && <Celebration style={finisher} play={1} label={champ!.displayName} />}
       <motion.p initial={{ scale: 0.6, rotate: -4 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 300, damping: 12, delay: 0.1 }} className={clsx('origin-left', won ? 'poster text-6xl sm:text-8xl' : 'headline font-display text-5xl font-extrabold sm:text-6xl')}>
         {solo ? 'Run complete!' : o.draw ? 'It’s a draw!' : won ? 'You won!' : participant ? 'Good game!' : 'Game over'}
@@ -565,7 +588,7 @@ function Results({ snap, me, isHost }: { snap: RoomSnapshot; me: string; isHost:
       </ol>
       {user?.isGuest && participant && (
         <p className="mt-4 rounded-xl bg-paper-3 px-4 py-2 text-sm">
-          Guest games don’t count towards stats or earn coins. <Link to="/register" className="font-semibold underline">Create an account</Link> to keep your XP, streaks and coins.
+          You’re on the <Link to="/leaderboards" className="font-semibold underline">leaderboard</Link> as a guest. <Link to="/register" className="font-semibold underline">Create an account</Link> to keep your place and earn coins.
         </p>
       )}
       <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -578,7 +601,7 @@ function Results({ snap, me, isHost }: { snap: RoomSnapshot; me: string; isHost:
         {isHost && <Button size="lg" variant="secondary" onClick={() => void emit('room:lobby')}>Change game or settings</Button>}
         {participant && snap.matchId && hasReplay(snap.gameId) && <Link to={`/replay/${snap.matchId}`} className="font-semibold underline decoration-2 underline-offset-4">Watch the replay</Link>}
         <span className="text-sm text-ink-2">
-          {eligible.length > 1 ? `${snap.rematchVotes.length}/${eligible.length} want a rematch` : bots ? 'Bots are always up for another.' : ''}
+          {declined.length ? `${declined.join(' and ')} passed on a rematch.` : eligible.length > 1 ? `${snap.rematchVotes.length}/${eligible.length} want a rematch` : bots ? 'Bots are always up for another.' : ''}
         </span>
       </div>
       {participant && reward && near.length > 0 && <div className="mt-8"><AlmostThere items={near} /></div>}
@@ -596,7 +619,6 @@ function StakePanel({ snap, me, isHost, run }: { snap: RoomSnapshot; me: string;
   const meP = snap.players.find((p) => p.id === me);
   const players = snap.players.filter((p) => !p.spectator);
   const guests = players.filter((p) => p.isGuest);
-  if (!snap.isPrivate) return null;
   const canSet = isHost && !meP?.isGuest;
   if (!canSet && snap.stake === 0) return null;
   const short = wallet && snap.stake > wallet.balance;
@@ -625,6 +647,7 @@ function StakePanel({ snap, me, isHost, run }: { snap: RoomSnapshot; me: string;
       {snap.stake > 0 && (
         <ul className="mt-2 space-y-0.5 text-sm">
           <li>Everyone puts in {snap.stake}. Winner takes the pot of {snap.stake * players.length}; a draw gives everyone their coins back.</li>
+          {!snap.isPrivate && isHost && <li>This is a public room, so strangers will see the stake before they sit down.</li>}
           <li>Getting ready means you agree to the stake. Leaving mid-game counts as a loss.</li>
           {guests.length > 0 && <li className="font-semibold text-bad">{guests.map((g) => g.displayName).join(', ')} need{guests.length === 1 ? 's' : ''} a free account to play for coins.</li>}
           {short && <li className="font-semibold text-bad">You only have {wallet!.balance} coins.</li>}

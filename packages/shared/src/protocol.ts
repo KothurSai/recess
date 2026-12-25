@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BOT_LEVELS, type BotLevel } from './bots/types.js';
 import type { GameOutcome } from './engine.js';
 import type { Cosmetics, MatchReward } from './economy.js';
 
@@ -49,6 +50,10 @@ export interface RoomSnapshot {
   gameId: string;
   hostId: string;
   isPrivate: boolean;
+  /** Two strangers paired by “Find an opponent”: never listed as a lobby. */
+  matched?: boolean;
+  /** How strong the bots in this room are, as chosen by a player. */
+  botLevel?: BotLevel;
   /** Coins each player puts in (0 = not playing for coins). */
   stake: number;
   /** Stakes are being collected; the game starts in a moment. */
@@ -66,6 +71,8 @@ export interface RoomSnapshot {
   serverNow: number;
   outcome: GameOutcome | null;
   rematchVotes: string[];
+  /** Players who said no to a rematch. */
+  rematchDeclined?: string[];
   matchId: string | null;
   /** Set when nobody has done anything for a while: the room closes then unless someone does. */
   closesAt?: number;
@@ -116,15 +123,20 @@ export const clientEvents = {
   'room:transfer-host': z.object({ playerId: z.string().max(64) }),
   'room:start': z.object({}).optional(),
   'room:lobby': z.object({}).optional(),
-  'room:rematch': z.object({ vote: z.boolean() }),
+  /** `decline`: a clear no, shown to whoever asked. */
+  'room:rematch': z.object({ vote: z.boolean(), decline: z.boolean().optional() }),
+  'room:privacy': z.object({ isPrivate: z.boolean() }),
+  /** Sit down at an open public table for this game, or open one. */
+  'lobby:join': z.object({ gameId: z.string().max(40) }),
   'room:chat': z.object({ text: z.string().trim().min(1).max(200) }),
   'room:invite': z.object({ userId: z.string().max(64) }),
   'game:action': z.object({ actionId: z.string().min(8).max(64), action: z.unknown() }),
   'queue:join': z.object({ gameId: z.string().max(40) }),
   'queue:leave': z.object({}).optional(),
   /** Play a bot now (you still get a real opponent if one is waiting). */
-  'bot:play': z.object({ gameId: z.string().max(40) }),
-  'room:add-bot': z.object({}).optional(),
+  'bot:play': z.object({ gameId: z.string().max(40), level: z.enum(BOT_LEVELS).optional() }),
+  'room:add-bot': z.object({ level: z.enum(BOT_LEVELS).optional() }).optional(),
+  'room:bot-level': z.object({ level: z.enum(BOT_LEVELS) }),
   'room:sync': z.object({}).optional(),
   /** “We’re still here”: keeps a quiet room open. */
   'room:stay': z.object({}).optional(),
@@ -142,7 +154,7 @@ export interface QueueStatus {
   position: number;
   /** When the search began (server clock). */
   since: number;
-  /** Nobody has turned up yet: offer a bot. */
+  /** Nobody has turned up yet: offer a public lobby or a bot. */
   offerBot: boolean;
 }
 

@@ -56,7 +56,7 @@ export default function RpsBoard({ game: g, snap, me, isPlayer, act, pending }: 
                   <li key={m.id} className={clsx('rounded-xl border-2 bg-paper-2 p-2 text-sm', m === mine && !m.winner ? 'border-ink' : 'border-rule')}>
                     {[m.a, m.b].map((p, k) => (
                       <div key={k} className={clsx('flex justify-between gap-2', m.winner && m.winner !== p && 'text-ink-3 line-through')}>
-                        <span className="truncate">{name(p)}</span>
+                        <span className="name">{name(p)}</span>
                         {p && <span className="font-hand text-lg font-bold">{k === 0 ? m.winsA : m.winsB}</span>}
                       </div>
                     ))}
@@ -102,7 +102,7 @@ function MatchCard({ gear, m, me, name, need, act, pending, deadline, total }: {
         </div>
         <span className="font-display text-2xl text-ink-3">vs</span>
         <div>
-          <p className="flex max-w-36 items-center justify-center gap-1.5 font-semibold"><span className="truncate">{name(opp)}</span> {opp && gear(opp)}</p>
+          <p className="flex max-w-40 items-center justify-center gap-1.5 font-semibold"><span className="name">{name(opp)}</span> {opp && gear(opp)}</p>
           <p className="font-hand text-6xl font-bold leading-none">{oppWins}</p>
         </div>
       </div>

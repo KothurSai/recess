@@ -15,7 +15,7 @@ RECESS brings back the games people played on the last page of their notebooks, 
 
 - One shared, server-authoritative game engine: turn-based, physics-shot and real-time games all run on the server
 - Private rooms with codes and invite links, public rooms, and Quick Play matchmaking that looks for a real opponent first
-- Bots for all 32 games: offered when nobody else is free (after 12 seconds by default), or added to a room by the host. Always labelled, always playing by the same rules, and they adjust to each player
+- Bots for all 32 games: offered when nobody else is free (after 12 seconds by default), or added to a room by the host. Always labelled, always playing by the same rules, at Easy, Medium or Hard
 - Unique player names, checked as you type
 - Guest mode (no sign-up) plus accounts with email/password and optional Google sign-in
 - Friends, invites, direct challenges, online presence, blocking and reporting

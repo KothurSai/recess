@@ -22,6 +22,7 @@ async function playBot(page: Page, game: string) {
   await page.goto(`/games/${game}`);
   await page.getByRole('button', { name: 'Find an opponent' }).first().click();
   await page.getByRole('button', { name: 'Play a bot' }).click({ timeout: 20_000 });
+  await page.getByRole('button', { name: /^Easy/ }).click();
   await page.waitForURL('**/r/*');
 }
 

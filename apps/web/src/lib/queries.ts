@@ -63,3 +63,11 @@ export const timeAgo = (iso: string) => {
   const d = Math.floor(s / 86400);
   return d === 1 ? 'yesterday' : d < 30 ? `${d} days ago` : new Date(iso).toLocaleDateString();
 };
+
+export interface Lobby { code: string; gameId: string; players: number; maxPlayers: number; stake: number; host: string | null; hostOnline: boolean }
+/** Public tables people can sit down at right now. */
+export function useLobbies(enabled = true) {
+  const { data } = useQuery({ queryKey: ['lobbies'], queryFn: () => api<{ rooms: Lobby[] }>('/api/rooms/public'), refetchInterval: 10_000, enabled });
+  const rooms = (data?.rooms ?? []).filter((r) => r.hostOnline);
+  return { rooms, /** People sitting at tables that aren't playing for coins. */ count: (gameId: string) => rooms.filter((r) => r.gameId === gameId && !r.stake).reduce((a, r) => a + r.players, 0) };
+}

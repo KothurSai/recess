@@ -94,8 +94,8 @@ export default function TruthOrDareBoard({ game: g, snap, me, isPlayer, act, pen
         </div>
       )}
 
-      {lastDone && g.phase === 'choose' && (
-        <p className="text-center font-semibold text-ink-2" aria-live="polite">
+      {lastDone && (g.phase === 'choose' || g.phase === 'done') && (
+        <p className={clsx('text-center font-semibold', g.phase === 'done' ? 'font-display text-2xl' : 'text-ink-2')} aria-live="polite">
           {nameOf(g.names, lastDone.player)}{' '}
           {lastDone.result === 'skipped' ? `skipped their ${lastDone.kind}.` : lastDone.result === 'timeout' ? 'ran out of time.' : lastDone.accepted ? `nailed the ${lastDone.kind}!` : 'didn’t convince the room.'}
         </p>

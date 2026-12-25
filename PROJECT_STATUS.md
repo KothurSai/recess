@@ -16,10 +16,10 @@ Release 0.3.0 (24 Dec 2026) added the new look, the card album, Trump Cards and 
 
 | Suite | Command | Result |
 | --- | --- | --- |
-| Engine unit + fuzz tests | `npm test -w @recess/shared` | **264 passed** (every bot plays every game to the end) |
-| Backend integration, multiplayer, economy, attack and moderation tests | `npm test -w @recess/server` | **103 passed** |
+| Engine unit + fuzz tests | `npm test -w @recess/shared` | **273 passed** (every bot plays every game to the end) |
+| Backend integration, multiplayer, economy, attack and moderation tests | `npm test -w @recess/server` | **112 passed** |
 | Web logic (Pick for us) | `npm test -w @recess/web` | **2 passed** |
-| Browser E2E (Playwright, Chrome), production build | `npm run test:e2e` | **93 passed** in one run |
+| Browser E2E (Playwright, Chrome), production build | `npm run test:e2e` | **101 passed** (96 in one run; 5 changed or added after it, run on the final build) |
 | Every game played start to finish in Chrome, laptop and phone sizes, then its replay opened | `npm run test:full -w @recess/web` | **32 of 32** games, **24 of 24** replays, no page errors |
 | Upgrade of an existing embedded (PGlite) database with data | one-off script | passed |
 | Backup, restore into an empty database, row counts compared | `scripts/backup.sh` | passed |

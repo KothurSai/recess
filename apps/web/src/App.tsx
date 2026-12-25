@@ -7,6 +7,7 @@ import { Moments } from './components/Moments';
 import { PacketOpener } from './components/PacketOpener';
 import { IdleNotice } from './components/OpenRoom';
 import { AwayReminder, BusyDialog } from './components/StillPlaying';
+import { BotLevelDialog } from './components/BotLevel';
 import { BugReport } from './components/Footer';
 import { WaterBreak } from './components/WaterBreak';
 import { Spinner } from './components/ui';
@@ -65,6 +66,7 @@ export function App() {
       <Moments />
       <PacketOpener />
       <BusyDialog />
+      <BotLevelDialog />
       <AwayReminder />
       <IdleNotice />
       <BugReport />

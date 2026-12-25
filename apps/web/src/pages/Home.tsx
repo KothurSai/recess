@@ -216,7 +216,7 @@ function FriendStreaks({ onPick }: { onPick(f: { id: string; displayName: string
         {list.map((f) => (
           <li key={f.id} className="flex items-center gap-3">
             <Avatar avatar={f.avatar} size={40} online={f.online} />
-            <span className="min-w-0 flex-1 truncate font-semibold">{f.displayName}</span>
+            <span className="name flex-1 font-semibold">{f.displayName}</span>
             <span className="inline-flex items-center gap-0.5 font-display text-xl font-extrabold"><Sticker e="🔥" size={30} />{f.streak}</span>
             <Button size="sm" variant="secondary" onClick={() => onPick(f)}>Play</Button>
           </li>
@@ -244,7 +244,7 @@ function FriendsOnline() {
           {online.map((f) => (
             <li key={f.id} className="flex items-center gap-3">
               <Avatar avatar={f.avatar} size={34} online />
-              <Link to={`/u/${f.username}`} className="flex-1 truncate font-semibold">{f.displayName}</Link>
+              <Link to={`/u/${f.username}`} className="name flex-1 font-semibold">{f.displayName}</Link>
               {f.roomCode && <Link to={`/r/${f.roomCode}`} className="text-sm font-semibold underline">Join</Link>}
             </li>
           ))}

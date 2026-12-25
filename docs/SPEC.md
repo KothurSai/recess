@@ -50,6 +50,7 @@ This document describes the whole RECESS app: what it is, how every screen looks
 - [27. Rewards, shop and room additions (0.4.0)](#27-rewards-shop-and-room-additions-040)
 - [28. Waiting room, chat bar and quiet rooms (0.5.0)](#28-waiting-room-chat-bar-and-quiet-rooms-050)
 - [29. Email confirmation and names (0.6.0)](#29-email-confirmation-and-names-060)
+- [30. Finding people, lobbies, bot levels and endings (0.7.0)](#30-finding-people-lobbies-bot-levels-and-endings-070)
 
 **[Part VI: appendices (source text)](#part-vi-appendices-source-text)**
 
@@ -1529,6 +1530,28 @@ After the choice, a person who has asked least gets 45 s to write the question (
 
 **Names** (`services/names.ts`). This replaces the display-name rules above. The @username is unique without regard to case. A display name is 1–24 characters of anything visible (any script, emoji, symbols), cleaned of control and invisible characters; refused only if rude, staff-sounding or stacked with accents. It needn't be unique: rooms number namesakes (“Sai”, “Sai (2)”), and lists show the @username beside it.
 
+## 30. Finding people, lobbies, bot levels and endings (0.7.0)
+
+This replaces earlier rules on matchmaking, hidden bot strength, private-only stakes and celebrations.
+
+**Find an opponent** pairs exactly two people from the queue into a room marked `matched`, which is never listed. After about 8 s alone the player is offered a public lobby or a bot. Games with a minimum above two refuse the queue.
+
+**Public lobbies.** `lobby:join {gameId}` takes a seat at the fullest open table for that game (host online, no stake, not blocked) or creates a public room. `room:privacy {isPrivate}` is for the host, in the lobby. Truth or Dare is always private.
+
+**Stakes** work in public rooms. The escrow key starts with `public:`; a player whose net winnings under that prefix reach 500 in a UTC day can't start another public coin game. Nothing is taken when a start is refused.
+
+**Bot levels.** `bot:play` and `room:add-bot` take `level` (easy 0.12, medium 0.5, hard 0.94 on the internal scale); `room:bot-level` changes it in the lobby. For board games the server keeps each bot's last two answers per position, per game and group of players, in memory. `pickBest` holds a small penalty against them, small enough that a hard bot never plays a losing move just to be different.
+
+**Endings.** When a game finishes in front of you, the board stays clear until its last move has played (`lib/finale.ts`: the length of the shot in physics games, 1.8–2.8 s elsewhere). Then the result shows. The game's celebration plays for winners and spectators only.
+
+**Rematch.** `room:rematch {vote, decline?}`; the other players get a pop-up on any page. A decline is shown to whoever asked and can be taken back.
+
+**Guests** get XP, records and leaderboard places like anyone else, but no coins, badges, mastery or challenges. Migration 0008 counted their earlier games. Guests idle for 14 days are still deleted, and leave the board then.
+
+**Moderation desk.** `GET /api/mod/users?kind=all|guests|accounts&q=` lists the latest 200 players with games, last seen, online and `rude` (today's word filter). `POST /api/mod/guests/delete {ids}` is admin only, ignores registered accounts, signs the guests out and notes their names in the history. The word filter blocks some words anywhere and others only on their own, so names like Harshit pass.
+
+**Admins** own every shop item while they are admins; nothing is written to their inventory.
+
 # Part VI: appendices (source text)
 
 ## Appendix A. Core contracts
@@ -1711,6 +1734,7 @@ export function normalizeText(s: string): string {
 
 ````ts
 import { z } from 'zod';
+import { BOT_LEVELS, type BotLevel } from './bots/types.js';
 import type { GameOutcome } from './engine.js';
 import type { Cosmetics, MatchReward } from './economy.js';
 
@@ -1761,6 +1785,10 @@ export interface RoomSnapshot {
   gameId: string;
   hostId: string;
   isPrivate: boolean;
+  /** Two strangers paired by “Find an opponent”: never listed as a lobby. */
+  matched?: boolean;
+  /** How strong the bots in this room are, as chosen by a player. */
+  botLevel?: BotLevel;
   /** Coins each player puts in (0 = not playing for coins). */
   stake: number;
   /** Stakes are being collected; the game starts in a moment. */
@@ -1778,6 +1806,8 @@ export interface RoomSnapshot {
   serverNow: number;
   outcome: GameOutcome | null;
   rematchVotes: string[];
+  /** Players who said no to a rematch. */
+  rematchDeclined?: string[];
   matchId: string | null;
   /** Set when nobody has done anything for a while: the room closes then unless someone does. */
   closesAt?: number;
@@ -1828,15 +1858,20 @@ export const clientEvents = {
   'room:transfer-host': z.object({ playerId: z.string().max(64) }),
   'room:start': z.object({}).optional(),
   'room:lobby': z.object({}).optional(),
-  'room:rematch': z.object({ vote: z.boolean() }),
+  /** `decline`: a clear no, shown to whoever asked. */
+  'room:rematch': z.object({ vote: z.boolean(), decline: z.boolean().optional() }),
+  'room:privacy': z.object({ isPrivate: z.boolean() }),
+  /** Sit down at an open public table for this game, or open one. */
+  'lobby:join': z.object({ gameId: z.string().max(40) }),
   'room:chat': z.object({ text: z.string().trim().min(1).max(200) }),
   'room:invite': z.object({ userId: z.string().max(64) }),
   'game:action': z.object({ actionId: z.string().min(8).max(64), action: z.unknown() }),
   'queue:join': z.object({ gameId: z.string().max(40) }),
   'queue:leave': z.object({}).optional(),
   /** Play a bot now (you still get a real opponent if one is waiting). */
-  'bot:play': z.object({ gameId: z.string().max(40) }),
-  'room:add-bot': z.object({}).optional(),
+  'bot:play': z.object({ gameId: z.string().max(40), level: z.enum(BOT_LEVELS).optional() }),
+  'room:add-bot': z.object({ level: z.enum(BOT_LEVELS).optional() }).optional(),
+  'room:bot-level': z.object({ level: z.enum(BOT_LEVELS) }),
   'room:sync': z.object({}).optional(),
   /** “We’re still here”: keeps a quiet room open. */
   'room:stay': z.object({}).optional(),
@@ -1854,7 +1889,7 @@ export interface QueueStatus {
   position: number;
   /** When the search began (server clock). */
   since: number;
-  /** Nobody has turned up yet: offer a bot. */
+  /** Nobody has turned up yet: offer a public lobby or a bot. */
   offerBot: boolean;
 }
 
@@ -2181,7 +2216,11 @@ export interface BotCtx {
   now: number;
   rng: Rng;
   words?: BotWords;
+  /** What this bot played before in this very position; `picked` is filled in by `pickBest`. */
+  vary?: Vary;
 }
+
+export interface Vary { avoid: ReadonlySet<string>; picked?: string }
 
 export interface BotPlan {
   /** null = do nothing, just think again after `delay`. */
@@ -2195,9 +2234,16 @@ export interface BotBrain {
   /** Identifies the decision in front of the bot; null when there's nothing to do. A changed key cancels a pending plan. */
   key(view: BotCtx['view'], id: string): string | null;
   plan(c: BotCtx): BotPlan | null;
+  /** The board as this seat sees it, for games where a bot could otherwise answer the same way every time. */
+  position?(view: BotCtx['view'], id: string): string;
   /** Called on every state change, so a bot can remember things that are only shown briefly. */
   observe?(c: BotCtx): void;
 }
+
+/** The strengths a player can choose. */
+export const BOT_LEVELS = ['easy', 'medium', 'hard'] as const;
+export type BotLevel = (typeof BOT_LEVELS)[number];
+export const LEVEL_SKILL: Record<BotLevel, number> = { easy: 0.12, medium: 0.5, hard: 0.94 };
 
 /** Bell-ish noise, roughly -1..1. */
 export const noise = (rng: Rng) => rng.next() + rng.next() + rng.next() - 1.5;
@@ -2215,17 +2261,22 @@ export function think(rng: Rng, base = 1100): number {
   return Math.round(base * 1.15 * wander + ponder);
 }
 
-/** Pick the best-scoring option after blurring the scores; weaker bots blur more. */
-export function pickBest<T>(rng: Rng, options: readonly { a: T; s: number }[], skill: number, spread: number): T {
+/**
+ * Pick the best-scoring option after blurring the scores; weaker bots blur more. Moves that are about as
+ * good as each other are a coin toss, and one played here recently loses out to anything nearly as good.
+ */
+export function pickBest<T>(rng: Rng, options: readonly { a: T; s: number }[], skill: number, spread: number, vary?: Vary): T {
+  const stale = spread * (0.1 + (1 - skill) * 0.6);
   let best = options[0]!;
   let top = -Infinity;
   for (const o of options) {
-    const s = o.s + noise(rng) * spread * (1 - skill) + rng.next() * 1e-3;
+    const s = o.s + noise(rng) * spread * (1 - skill) + rng.next() * spread * 0.04 - (vary?.avoid.has(JSON.stringify(o.a)) ? stale : 0);
     if (s > top) {
       top = s;
       best = o;
     }
   }
+  if (vary) vary.picked = JSON.stringify(best.a);
   return best.a;
 }
 ````
@@ -2234,7 +2285,7 @@ export function pickBest<T>(rng: Rng, options: readonly { a: T; s: number }[], s
 
 ````ts
 import type { Rng } from '../engine.js';
-import type { BotBrain, BotWords } from './types.js';
+import type { BotBrain, BotWords, Vary } from './types.js';
 
 /** One bot's seat in a game: what it's about to do, and when. Plain JSON so it survives restarts. */
 export interface BotSeat {
@@ -2251,9 +2302,13 @@ export interface BotSeat {
 
 export const newSeat = (id: string, skill: number): BotSeat => ({ id, skill, mem: {}, key: null, due: null, action: null, say: null, fails: 0 });
 
+/** What bots answered in positions this player has shown them before: position → last few moves. */
+export type BotPast = Record<string, string[]>;
+const PAST_POSITIONS = 120;
+
 /** Show the bot the latest view; it keeps, changes or drops its plan. */
-export function consult(seat: BotSeat, brain: BotBrain, view: unknown, now: number, rng: Rng, words?: BotWords): void {
-  const c = { id: seat.id, view, skill: seat.skill, mem: seat.mem, now, rng, ...(words ? { words } : {}) };
+export function consult(seat: BotSeat, brain: BotBrain, view: unknown, now: number, rng: Rng, words?: BotWords, past?: BotPast): void {
+  const c: Parameters<BotBrain['plan']>[0] = { id: seat.id, view, skill: seat.skill, mem: seat.mem, now, rng, ...(words ? { words } : {}) };
   brain.observe?.(c);
   const key = brain.key(view, seat.id);
   if (key === null) {
@@ -2264,7 +2319,15 @@ export function consult(seat: BotSeat, brain: BotBrain, view: unknown, now: numb
   if (key === seat.key && (seat.due !== null || seat.fails >= 5)) return;
   if (key !== seat.key) seat.fails = 0;
   seat.key = key;
-  const p = brain.plan(c);
+  const pos = past && brain.position?.(view, seat.id);
+  const vary: Vary | undefined = pos === undefined ? undefined : { avoid: new Set(past![pos]) };
+  const p = brain.plan(vary ? { ...c, vary } : c);
+  if (vary?.picked && pos !== undefined) {
+    const was = past![pos] ?? [];
+    delete past![pos]; // re-added at the end, so the oldest positions go first
+    past![pos] = [vary.picked, ...was.filter((x) => x !== vary.picked)].slice(0, 2);
+    for (const old of Object.keys(past!).slice(0, -PAST_POSITIONS)) delete past![old];
+  }
   seat.action = p?.action ?? null;
   seat.say = p?.say ?? null;
   seat.due = p ? now + Math.max(50, Math.min((p.action as { type?: string } | null)?.type === 'word' ? p.delay : paced(seat, p.delay, view, now, rng), 180_000)) : null;
@@ -2412,6 +2475,8 @@ h1, h2, h3, p, li {
   /* A 24-letter name must wrap, not stretch the page on a phone. */
   overflow-wrap: anywhere;
 }
+/* A player's name is never cut off: long ones take a second line. */
+.name { overflow-wrap: anywhere; line-height: 1.15; text-wrap: balance; min-width: 0; }
 body {
   min-height: 100dvh;
 }
@@ -3176,6 +3241,58 @@ DROP INDEX IF EXISTS "users_display_name_key_idx";
 
 ````sql
 ALTER TABLE "user_settings" ALTER COLUMN "theme" SET DEFAULT 'dark';
+````
+
+**0008_guests_on_the_board.sql**
+
+````sql
+-- Guests rank from now on. Count the games they have already played, by the same rules as progression.ts:
+-- 20 XP a game (+30 win, +10 draw, +25 for the first game of a day), half for solo runs and games against bots;
+-- weekly and season points only for games with other people.
+CREATE TEMP TABLE guest_games ON COMMIT DROP AS
+SELECT t.*, row_number() OVER (PARTITION BY user_id, day ORDER BY ended_at, match_id) = 1 AS first_of_day
+FROM (
+  SELECT mp.user_id, mp.match_id, m.game_id, mp.result, mp.score, m.ended_at,
+    to_char(m.ended_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+    jsonb_array_length(m.bots) > 0 AND m.player_count - jsonb_array_length(m.bots) = 1 AS vs_bots,
+    jsonb_array_length(m.bots) = 0 AND m.player_count = 1 AS solo
+  FROM match_players mp
+  JOIN matches m ON m.id = mp.match_id
+  JOIN users u ON u.id = mp.user_id AND u.is_guest
+  JOIN user_profiles p ON p.user_id = u.id AND p.games_played = 0
+) t;
+--> statement-breakpoint
+UPDATE user_profiles p SET
+  xp = p.xp + g.xp, games_played = g.played, wins = g.wins, losses = g.losses, draws = g.draws, days_played = g.days, last_played_day = g.last_day
+FROM (
+  SELECT user_id,
+    sum(CASE
+      WHEN solo THEN 10 + CASE WHEN first_of_day THEN 25 ELSE 0 END
+      ELSE round((20 + CASE result WHEN 'win' THEN 30 WHEN 'draw' THEN 10 ELSE 0 END + CASE WHEN first_of_day THEN 25 ELSE 0 END) * CASE WHEN vs_bots THEN 0.5 ELSE 1 END)
+    END)::int AS xp,
+    count(*)::int AS played, count(DISTINCT day)::int AS days, max(day) AS last_day,
+    count(*) FILTER (WHERE result = 'win' AND NOT vs_bots AND NOT solo)::int AS wins,
+    count(*) FILTER (WHERE result = 'loss' AND NOT vs_bots AND NOT solo)::int AS losses,
+    count(*) FILTER (WHERE result = 'draw' AND NOT vs_bots AND NOT solo)::int AS draws
+  FROM guest_games GROUP BY user_id
+) g WHERE g.user_id = p.user_id;
+--> statement-breakpoint
+INSERT INTO game_statistics (user_id, game_id, played, wins, losses, draws, bot_played, bot_wins, best_score, last_played_at)
+SELECT user_id, game_id,
+  count(*) FILTER (WHERE NOT vs_bots), count(*) FILTER (WHERE result = 'win' AND NOT vs_bots AND NOT solo),
+  count(*) FILTER (WHERE result = 'loss' AND NOT vs_bots AND NOT solo), count(*) FILTER (WHERE result = 'draw' AND NOT vs_bots AND NOT solo),
+  count(*) FILTER (WHERE vs_bots), count(*) FILTER (WHERE vs_bots AND result = 'win'), greatest(0, max(score)), max(ended_at)
+FROM guest_games GROUP BY user_id, game_id
+ON CONFLICT DO NOTHING;
+--> statement-breakpoint
+INSERT INTO leaderboard_entries (period, game_id, user_id, points, wins, played)
+SELECT per.period, b.game_id, g.user_id, sum(CASE g.result WHEN 'win' THEN 3 WHEN 'draw' THEN 1 ELSE 0 END), count(*) FILTER (WHERE g.result = 'win'), count(*)
+FROM guest_games g
+CROSS JOIN LATERAL (VALUES ('W:' || to_char(g.ended_at AT TIME ZONE 'UTC', 'IYYY-"W"IW')), ('S:' || to_char(g.ended_at AT TIME ZONE 'UTC', 'YYYY-"Q"Q'))) per(period)
+CROSS JOIN LATERAL (VALUES ('all'), (g.game_id)) b(game_id)
+WHERE NOT g.vs_bots AND NOT g.solo
+GROUP BY per.period, b.game_id, g.user_id
+ON CONFLICT DO NOTHING;
 ````
 
 ## Appendix D. Shop, achievements and challenges
@@ -4843,9 +4960,31 @@ export function useWalk<T extends number>(target: T, route: (from: T, to: T) => 
   return { at, walking: at !== target };
 }
 
+/** A whole player name under a token: long ones go on two lines, and the letters shrink to fit. */
+export function TokenName({ name, y, size, width = 118 }: { name: string; y: number; size: number; width?: number }) {
+  const letters = Array.from(name);
+  let lines = [name];
+  if (letters.length > 11) {
+    // Break at the space nearest the middle, or in the middle when there isn't one.
+    const mid = letters.length / 2;
+    const gaps = letters.flatMap((c, i) => (c === ' ' ? [i] : [])).sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
+    const at = gaps[0] ?? Math.ceil(mid);
+    lines = [letters.slice(0, at).join(''), letters.slice(gaps.length ? at + 1 : at).join('')];
+  }
+  const longest = Math.max(...lines.map((l) => Array.from(l).length));
+  const fs = Math.min(size, width / (longest * 0.56));
+  return (
+    <text textAnchor="middle" fontSize={fs} fontWeight="700" fill="#1e2b5c" stroke="#fff" strokeOpacity=".55" strokeWidth={fs * 0.16} paintOrder="stroke" strokeLinejoin="round">
+      {lines.map((l, i) => <tspan key={i} x="0" y={y + i * fs * 1.02}>{l}</tspan>)}
+    </text>
+  );
+}
+
 // ── Physics shot replay ──────────────────────────────────────────────────────
 
 export interface ReplayShot { frames: number[][]; ids: string[]; durationMs: number }
+
+const shotSig = (s: ReplayShot | null) => (s ? `${s.durationMs}:${s.frames.length}:${s.frames[0]?.join(',')}:${s.frames.at(-1)?.join(',')}` : '');
 
 /**
  * Plays back a server-simulated shot. Returns interpolated positions for the discs that moved,
@@ -4854,15 +4993,17 @@ export interface ReplayShot { frames: number[][]; ids: string[]; durationMs: num
  */
 export function useReplay(shot: ReplayShot | null): Map<string, [number, number]> | null {
   const [pos, setPos] = useState<Map<string, [number, number]> | null>(null);
-  const seen = useRef<ReplayShot | null>(shot);
+  // Every update from the server brings a new copy of the same shot, so go by its content. Otherwise any
+  // update that lands mid-shot (one always does as a game ends) would cut the shot off.
+  const sig = shotSig(shot);
+  const seen = useRef(sig);
+  const latest = useRef(shot);
+  latest.current = shot;
   useEffect(() => {
-    if (!shot || shot === seen.current || shot.frames.length < 2) return;
-    // Identity changes on every snapshot; compare by content length+duration+first frame.
-    const sig = (s: ReplayShot | null) => (s ? `${s.durationMs}:${s.frames.length}:${s.frames[0]!.join(',')}:${s.frames.at(-1)!.join(',')}` : '');
-    if (sig(shot) === sig(seen.current)) return;
-    seen.current = shot;
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reduce) return;
+    const shot = latest.current;
+    if (!shot || shot.frames.length < 2 || sig === seen.current) return;
+    seen.current = sig;
+    if (reducedMotion()) return;
     const start = performance.now();
     let raf = 0;
     const frame = () => {
@@ -4888,7 +5029,7 @@ export function useReplay(shot: ReplayShot | null): Map<string, [number, number]
       cancelAnimationFrame(raf);
       setPos(null);
     };
-  }, [shot]);
+  }, [sig]);
   return pos;
 }
 
@@ -6178,8 +6319,8 @@ export function IdCard({ who, share }: { who: IdInfo; share?: boolean }) {
         <div className="flex items-center gap-4 p-4">
           <span ref={face} className="grid size-24 shrink-0 place-items-center rounded-2xl border-2 border-[var(--edge)] bg-paper-3"><Avatar avatar={who.avatar} size={74} frame={who.frame} /></span>
           <div className="min-w-0 flex-1">
-            <p className="headline line-clamp-2 font-display text-2xl font-extrabold">{who.name}</p>
-            <p className="truncate text-sm text-ink-3">@{who.username}</p>
+            <p className="headline name font-display text-2xl font-extrabold">{who.name}</p>
+            <p className="name text-sm text-ink-3">@{who.username}</p>
             <p className="mt-2 flex items-baseline justify-between text-sm font-semibold"><span>Class {who.level}</span><span className="text-ink-3">{who.into}/{who.needed} XP</span></p>
             <div className="mt-1 h-3 overflow-hidden rounded-full border-2 border-[var(--edge)] bg-paper-3" role="progressbar" aria-valuenow={who.into} aria-valuemax={who.needed} aria-label="XP to next level"><div className="h-full bg-hi" style={{ width: `${(who.into / who.needed) * 100}%` }} /></div>
           </div>
@@ -7059,7 +7200,7 @@ AUTH_RATE_LIMIT=
 {
   "name": "recess",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.7.0",
   "type": "module",
   "workspaces": [
     "packages/*",

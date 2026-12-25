@@ -10,14 +10,14 @@ import { api } from '@/lib/api';
 import { useMe } from '@/stores/auth';
 
 type Scope = 'global' | 'weekly' | 'season' | 'friends';
-interface Entry { rank: number; user: { id: string; username: string; displayName: string; avatar: string; level: number }; value: number; wins: number; played: number }
+interface Entry { rank: number; user: { id: string; username: string; displayName: string; avatar: string; level: number; isGuest: boolean }; value: number; wins: number; played: number }
 interface Board { scope: Scope; metric: 'xp' | 'wins' | 'points'; period: string | null; entries: Entry[] }
 
 const METRIC: Record<Board['metric'], string> = { xp: 'XP', wins: 'Wins', points: 'Points' };
 
 export default function Leaderboards() {
   const { data: me } = useMe();
-  const [scope, setScope] = useState<Scope>('weekly');
+  const [scope, setScope] = useState<Scope>('global');
   const [game, setGame] = useState('all');
   const canFriends = !!me && !me.isGuest;
   const { data, isLoading, error } = useQuery({
@@ -29,16 +29,16 @@ export default function Leaderboards() {
 
   return (
     <div>
-      <PageHeader title="Leaderboards" sub={scope === 'weekly' ? 'Wins are worth 3 points, draws 1. Resets every Monday.' : scope === 'season' ? 'This season runs for the quarter. Same points as weekly.' : 'Ranked by total XP — or wins for a single game.'} />
+      <PageHeader title="Leaderboards" sub={scope === 'weekly' ? 'Games against people: 3 points for a win, 1 for a draw. Resets every Monday.' : scope === 'season' ? 'This season runs for the quarter. Same points as weekly.' : 'Everyone who has played, ranked by XP. Pick a game to rank by wins against people.'} />
       <div className="mb-8 flex flex-wrap items-center gap-3">
         <Segmented
           label="Leaderboard"
           value={scope}
           onChange={setScope}
           options={[
+            { value: 'global', label: 'All time' },
             { value: 'weekly', label: 'This week' },
             { value: 'season', label: 'Season' },
-            { value: 'global', label: 'All time' },
             ...(canFriends ? [{ value: 'friends' as Scope, label: 'Friends' }] : []),
           ]}
         />
@@ -57,7 +57,7 @@ export default function Leaderboards() {
         <Empty title="Couldn’t load the leaderboard">{(error as Error).message}</Empty>
       ) : !data?.entries.length ? (
         <Empty title="Nobody on the board yet" action={<Link to="/games" className="font-semibold underline">Play a game</Link>}>
-          Registered players show up here after their first game{scope === 'weekly' ? ' this week' : ''}.
+          Players show up here after their first game against someone{scope === 'weekly' ? ' this week' : ''}.
         </Empty>
       ) : (
         <>
@@ -70,8 +70,8 @@ export default function Leaderboards() {
                   <Link to={`/u/${e.user.username}`} className="inline-block">
                     <Avatar avatar={e.user.avatar} size={i === 0 ? 84 : 62} />
                   </Link>
-                  <p className="mt-2 truncate font-bold">{e.user.displayName}</p>
-                  <p className="truncate text-xs text-ink-3">@{e.user.username}</p>
+                  <p className="name mt-2 font-bold">{e.user.displayName}</p>
+                  <p className="name text-xs text-ink-3">{e.user.isGuest ? 'Guest' : `@${e.user.username}`}</p>
                   <p className="text-sm text-ink-2">{e.value} {METRIC[data.metric]?.toLowerCase()}</p>
                   <motion.div initial={{ scaleY: 0 }} animate={{ scaleY: 1 }} transition={{ ...spring.settle, delay: [0.25, 0.12, 0][i] }} className={clsx('mt-3 grid origin-bottom place-items-center rounded-t-2xl border-2 border-b-0 border-[var(--edge)]', i === 0 ? 'h-40 bg-[#f6c343]' : i === 1 ? 'h-28 bg-[#c9d3e4]' : 'h-20 bg-[#dd9560]')}>
                     <span className={clsx('poster', i === 0 ? 'text-7xl' : 'text-5xl')}>{e.rank}</span>
@@ -97,8 +97,8 @@ export default function Leaderboards() {
                     <Link to={`/u/${e.user.username}`} className="flex items-center gap-3">
                       <Avatar avatar={e.user.avatar} size={34} />
                       <span className="min-w-0">
-                        <span className="block truncate font-semibold">{e.user.displayName}</span>
-                        <span className="block text-xs text-ink-3">@{e.user.username}, level {e.user.level}</span>
+                        <span className="name block font-semibold">{e.user.displayName}</span>
+                        <span className="block text-xs text-ink-3">{e.user.isGuest ? 'Guest' : `@${e.user.username}`}, level {e.user.level}</span>
                       </span>
                     </Link>
                   </td>

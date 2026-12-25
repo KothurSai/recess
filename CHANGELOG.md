@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.7.0, 25 December 2026
+
+### Added
+- **Public lobbies**: “Join a public lobby” on every game page and in Quick play seats you at an open table, or opens one. Coin tables are listed separately with their stake
+- **Private or public**, chosen when making a room and changeable by the host between games. Going public takes down the video call link
+- **Bot levels**: Easy, Medium or Hard, asked before every bot game and adjustable in a lobby. Bots remember their last answers to you and pick something else when it's as good
+- **Rematch pop-up** with Accept and Decline, wherever the other player is on the site
+- **Guests on the leaderboards**, marked as guests, including the games they had already played. They earn XP but no coins, badges or mastery; making an account keeps their place
+- The moderation desk lists every player, guests included, points out rude names, and lets admins delete guests
+- Live numbers on the moderation desk: online, games on, open rooms, looking for a game, games and new accounts today
+- Admins can use every shop item without buying it
+
+### Changed
+- Leaderboards open on All time, which counts everyone who has played
+- “Find an opponent” is always one against one. If nobody turns up it offers a public lobby or a bot. Games for three or more use lobbies
+- Coins can be staked in public rooms. Nobody can win more than 500 a day from strangers
+- Celebrations are for winners and people watching, not for whoever lost
+- Long names wrap instead of being cut off
+
+### Fixed
+- Front page warm-up game: tapping quickly no longer places several X's before the pencil answers
+- The word filter blocked real names such as Harshit and Kshitij, and missed common Hindi and Telugu words
+- Every game now plays its last move before the result appears; Hand Cricket never showed the final ball, and shots in Goli and Carrom were cut short by the next update
+- Typing in a pop-up (reports, bug reports) moved the cursor to the ✕ after every letter
+
 ## 0.6.0, 25 December 2026
 
 ### Added

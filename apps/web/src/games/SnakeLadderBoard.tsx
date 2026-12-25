@@ -197,7 +197,7 @@ export default function SnakeLadderBoard({ game: g, snap, me, isPlayer, act, pen
           <ul className="hidden w-full space-y-2.5 text-sm lg:block" aria-label="Positions">
             {[...g.order].sort((a, b) => (g.pos[b] ?? 0) - (g.pos[a] ?? 0)).map((p) => (
               <motion.li key={p} layout transition={spring.settle}>
-                <p className="flex justify-between gap-2 font-semibold"><span className="truncate">{nameOf(g.names, p)}</span><span>{g.left.includes(p) ? 'left' : g.pos[p] || 'start'}</span></p>
+                <p className="flex justify-between gap-2 font-semibold"><span className="name">{nameOf(g.names, p)}</span><span>{g.left.includes(p) ? 'left' : g.pos[p] || 'start'}</span></p>
                 <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-rule"><motion.div className="h-full rounded-full" style={{ background: TOKENS[seat(p) % 6] }} initial={false} animate={{ width: `${Math.max(2, g.pos[p] ?? 0)}%` }} /></div>
               </motion.li>
             ))}

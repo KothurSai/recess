@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { COINS, dealsFor, priceToday, shopItem, utcDateKey, type MatchReward, type RoomSnapshot, type TicTacToeState, type WalletInfo } from '@recess/shared';
+import { COINS, PUBLIC_WIN_CAP, dealsFor, priceToday, shopItem, utcDateKey, type MatchReward, type RoomSnapshot, type TicTacToeState, type WalletInfo } from '@recess/shared';
 import { eq } from 'drizzle-orm';
-import { wallets } from '../src/db/schema.js';
+import { stakes, wallets } from '../src/db/schema.js';
 import { MemoryStore } from '../src/lib/store.js';
 import { createDb } from '../src/db/client.js';
 import { holdStakes, payMatchCoins, refundOrphanStakes, walletInfo } from '../src/services/economy.js';
@@ -170,15 +170,40 @@ describe('friendly stakes', () => {
     close(pa, pb);
   });
 
-  it('refuses public rooms, guests and players who can’t afford it — taking nothing', async () => {
+  it('strangers can play for coins in public rooms, up to a daily limit on winnings', async () => {
+    const a = await registerUser(srv.url);
+    const b = await registerUser(srv.url);
+    const pa = await connect(srv.url, a.client.cookie, a.id);
+    const pb = await connect(srv.url, b.client.cookie, b.id);
+    const { data } = await pa.emit<{ code: string }>('room:create', { gameId: 'tic-tac-toe', isPrivate: false });
+    expect((await pa.emit('room:stake', { amount: 25 })).ok).toBe(true);
+    await pb.emit('room:join', { code: data!.code });
+    await pb.emit('room:ready', { ready: true });
+    expect((await pa.emit('room:start')).ok).toBe(true);
+    const reward = pa.waitEvent<MatchReward>('match:reward', 6000);
+    await playTicTacToe(pa, pb, a.id);
+    expect((await reward).breakdown).toEqual(expect.arrayContaining([{ label: 'Stake winnings', coins: 25 }]));
+    // Pretend the day went very well: the next public coin game is refused and nothing is taken.
+    await srv.built.deps.db.update(stakes).set({ payout: PUBLIC_WIN_CAP + 25 }).where(eq(stakes.userId, a.id));
+    const [wa, wb] = [(await wallet(a.client)).balance, (await wallet(b.client)).balance];
+    await pa.emit('room:lobby');
+    await pb.emit('room:ready', { ready: true });
+    expect(await pa.emit('room:start')).toMatchObject({ ok: false, error: expect.stringMatching(/public rooms today/) });
+    expect([(await wallet(a.client)).balance, (await wallet(b.client)).balance]).toEqual([wa, wb]);
+    // Friends aren't affected.
+    await pa.emit('room:privacy', { isPrivate: true });
+    const settled = pb.waitEvent<MatchReward>('match:reward', 6000);
+    expect((await pa.emit('room:start')).ok).toBe(true);
+    await pa.emit('room:leave');
+    await settled;
+    close(pa, pb);
+  });
+
+  it('refuses guests and players who can’t afford it — taking nothing', async () => {
     const a = await registerUser(srv.url);
     const g = await guestClient();
     const pa = await connect(srv.url, a.client.cookie, a.id);
     const pg = await connect(srv.url, g.client.cookie, g.id);
-    const pub = await pa.emit<{ code: string }>('room:create', { gameId: 'tic-tac-toe', isPrivate: false });
-    expect(await pa.emit('room:stake', { amount: 10 })).toMatchObject({ ok: false, error: expect.stringMatching(/private/) });
-    await pa.emit('room:leave');
-    void pub;
     await privateRoom(pa, pg);
     expect((await pa.emit('room:stake', { amount: 10 })).ok).toBe(true);
     await pg.emit('room:ready', { ready: true });

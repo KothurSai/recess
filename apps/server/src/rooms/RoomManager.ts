@@ -1,4 +1,5 @@
 import { nameAmong } from '../services/names.js';
+import { PUBLIC_ROUND } from '../services/economy.js';
 import { Recorder, type Seat } from '../services/replays.js';
 import { hasReplay,
   BOT_BRAINS,
@@ -8,6 +9,9 @@ import { hasReplay,
   consult,
   fire,
   newSeat,
+  LEVEL_SKILL,
+  type BotLevel,
+  type BotPast,
   getGame,
   STAKE_OPTIONS,
   REACTIONS,
@@ -103,7 +107,9 @@ interface Room {
   gameId: string;
   hostId: string;
   isPrivate: boolean;
-  /** Coins each player stakes (private rooms only). */
+  /** Paired by “Find an opponent”: 1v1, so never listed. */
+  matched?: boolean;
+  /** Coins each player stakes. */
   stake: number;
   /** Escrow key of the staked game in progress, if any. */
   roundKey: string | null;
@@ -118,6 +124,7 @@ interface Room {
   outcome: GameOutcome | null;
   matchId: string | null;
   rematchVotes: Set<string>;
+  rematchDeclined?: string[];
   seenActions: Map<string, string[]>;
   startedAt: number | null;
   createdAt: number;
@@ -133,6 +140,8 @@ interface Room {
   /** What each bot is thinking (server only). */
   bots: BotSeat[];
   botSkill: number;
+  /** Strength picked by a player; null lets it follow their results. */
+  botLevel?: BotLevel | null;
   // Not persisted:
   recorder: Recorder | null;
   timer: NodeJS.Timeout | null;
@@ -200,6 +209,7 @@ export class RoomManager {
       gameId: r.gameId,
       status: r.status,
       isPrivate: r.isPrivate,
+      stake: r.stake,
       players: [...r.members.values()].filter((m) => !m.spectator).length,
       maxPlayers: this.mod(r).meta.maxPlayers,
       host: r.members.get(r.hostId)?.user.displayName ?? null,
@@ -209,7 +219,7 @@ export class RoomManager {
 
   listPublic() {
     return [...this.rooms.values()]
-      .filter((r) => !r.isPrivate && r.status === 'lobby')
+      .filter((r) => !r.isPrivate && !r.matched && r.status === 'lobby' && !r.starting)
       .map((r) => this.publicInfo(r.code)!)
       .filter((r) => r.players < r.maxPlayers)
       .slice(0, 50);
@@ -277,12 +287,56 @@ export class RoomManager {
     return code;
   }
 
+  /** Two (or as few as the game allows) strangers, straight into a game. */
+  async createMatched(users: Member['user'][], gameId: string): Promise<string> {
+    const code = this.create(users[0]!, gameId, false);
+    this.rooms.get(code)!.matched = true;
+    for (const u of users.slice(1)) await this.join(u, code);
+    this.forceStart(code);
+    return code;
+  }
+
+  /** A seat at the fullest open table for this game that isn't playing for coins, or a new table. */
+  async joinLobby(user: Member['user'], gameId: string): Promise<{ code: string; created: boolean }> {
+    const mod = getGame(gameId);
+    if (!mod) throw new RoomError('That game isn’t available yet');
+    if (mod.meta.privateOnly) throw new RoomError(`${mod.meta.name} is for friends only. Create a private room and share the code.`);
+    const here = this.rooms.get(this.userRoom.get(user.id) ?? '');
+    if (here && here.gameId === gameId && here.status === 'lobby' && !here.isPrivate && !here.matched) return { code: here.code, created: false };
+    this.assertNotPlaying(user.id);
+    const open = this.listPublic().filter((r) => r.gameId === gameId && r.hostOnline && r.stake === 0).sort((a, b) => b.players - a.players);
+    for (const r of open) {
+      try {
+        await this.join(user, r.code);
+        return { code: r.code, created: false };
+      } catch {
+        // Blocked, filled up or closed in the meantime: try the next one.
+      }
+    }
+    return { code: this.create(user, gameId, false), created: true };
+  }
+
+  /** Host opens the room to anyone, or closes it to people with the code. */
+  setPrivacy(userId: string, isPrivate: boolean) {
+    const { room } = this.ctx(userId);
+    this.assertHost(room, userId);
+    if (room.status !== 'lobby' || room.starting) throw new RoomError('Change this in the lobby, between games');
+    if (!isPrivate && this.mod(room).meta.privateOnly) throw new RoomError(`${this.mod(room).meta.name} is always private`);
+    if (room.isPrivate === isPrivate && !room.matched) return;
+    room.isPrivate = isPrivate;
+    room.matched = false;
+    if (!isPrivate && room.call) room.call = null;
+    this.systemChat(room, isPrivate ? 'This room is now private. Only people with the code can join.' : 'This room is now public. Anyone can join.');
+    this.changed(room);
+  }
+
   /** A private table with just this player and bots, started straight away. */
-  async createWithBots(user: Member['user'], gameId: string): Promise<string> {
+  async createWithBots(user: Member['user'], gameId: string, level?: BotLevel): Promise<string> {
     const skill = await this.hooks.botSkill?.([user.id], gameId).catch(() => DEFAULT_SKILL);
     const code = this.create(user, gameId, true);
     const room = this.rooms.get(code)!;
     if (skill !== undefined) room.botSkill = skill;
+    room.botLevel = level ?? null;
     const size = Math.min(botTableSize(gameId, this.mod(room).meta.minPlayers), this.mod(room).meta.maxPlayers);
     while (room.members.size < size) this.seatBot(room);
     this.begin(room);
@@ -290,7 +344,7 @@ export class RoomManager {
   }
 
   /** Host adds a bot to the lobby. */
-  addBot(userId: string) {
+  addBot(userId: string, level?: BotLevel) {
     const { room } = this.ctx(userId);
     this.assertHost(room, userId);
     if (room.status !== 'lobby') throw new RoomError('Add bots in the lobby');
@@ -298,10 +352,31 @@ export class RoomManager {
     const players = [...room.members.values()].filter((m) => !m.spectator).length;
     if (players >= this.mod(room).meta.maxPlayers) throw new RoomError('This room is full');
     if ([...room.members.values()].filter((m) => m.bot).length >= BOT_PERSONAS.length) throw new RoomError('That’s every bot we have!');
+    if (level) room.botLevel = level;
     const m = this.seatBot(room);
     this.refreshSkill(room);
     this.systemChat(room, `${m.user.displayName} (bot) joined`);
     this.changed(room);
+  }
+
+  /** Host picks how strong the bots are. */
+  setBotLevel(userId: string, level: BotLevel) {
+    const { room } = this.ctx(userId);
+    this.assertHost(room, userId);
+    if (room.status !== 'lobby') throw new RoomError('Change this in the lobby, between games');
+    room.botLevel = level;
+    this.changed(room);
+  }
+
+  /** Bots' recent answers, per game and set of people, so they don't play the same game twice. Lost on restart. */
+  private botPast = new Map<string, BotPast>();
+  private pastFor(room: Room): BotPast {
+    const key = `${room.gameId}:${people(room).map((m) => m.user.id).sort().join()}`;
+    const past = this.botPast.get(key) ?? {};
+    this.botPast.delete(key);
+    this.botPast.set(key, past);
+    if (this.botPast.size > 500) this.botPast.delete(this.botPast.keys().next().value!);
+    return past;
   }
 
   private seatBot(room: Room): Member {
@@ -442,7 +517,10 @@ export class RoomManager {
     if (players > mod.meta.maxPlayers) throw new RoomError(`${mod.meta.name} allows at most ${mod.meta.maxPlayers} players`);
     room.gameId = gameId;
     room.config = mod.defaultConfig;
-    if (mod.meta.privateOnly) room.isPrivate = true;
+    if (mod.meta.privateOnly) {
+      room.isPrivate = true;
+      room.matched = false;
+    }
     this.refreshSkill(room);
     this.assignTeams(room);
     this.unready(room);
@@ -517,7 +595,7 @@ export class RoomManager {
     const max = this.mod(room).meta.maxPlayers;
     const players = [...room.members.values()].filter((m) => !m.spectator).sort((a, b) => a.joinedAt - b.joinedAt).slice(0, max);
     const ids = players.map((m) => m.user.id);
-    const roundKey = `${room.code}:${Date.now().toString(36)}:${randomBytes(4).toString('hex')}`;
+    const roundKey = `${room.isPrivate ? '' : PUBLIC_ROUND}${room.code}:${Date.now().toString(36)}:${randomBytes(4).toString('hex')}`;
     room.starting = true;
     this.changed(room);
     try {
@@ -546,13 +624,12 @@ export class RoomManager {
     }
   }
 
-  /** Host sets how many coins everyone plays for (private rooms, registered host). */
+  /** Host sets how many coins everyone plays for (registered host). */
   setStake(userId: string, amount: number) {
     const { room, member } = this.ctx(userId);
     this.assertHost(room, userId);
     if (room.status !== 'lobby') throw new RoomError('Change the stake in the lobby');
     if (room.starting) throw new RoomError('Starting…');
-    if (amount > 0 && !room.isPrivate) throw new RoomError('Coin games are for private rooms with friends');
     if (amount > 0 && member.user.isGuest) throw new RoomError('Create a free account to play for coins');
     if (amount > 0 && [...room.members.values()].some((m) => m.bot)) throw new RoomError('Bots don’t play for coins — remove them first');
     if (!(STAKE_OPTIONS as readonly number[]).includes(amount)) throw new RoomError('Pick one of the stake options');
@@ -640,12 +717,13 @@ export class RoomManager {
     this.changed(room);
   }
 
-  rematch(userId: string, vote: boolean) {
+  rematch(userId: string, vote: boolean, decline = false) {
     const { room, member } = this.ctx(userId);
     if (room.status !== 'finished') throw new RoomError('Rematch is available when the game ends');
     if (member.spectator) throw new RoomError('Spectators join the next game automatically');
     if (vote) room.rematchVotes.add(userId);
     else room.rematchVotes.delete(userId);
+    room.rematchDeclined = [...(room.rematchDeclined ?? []).filter((x) => x !== userId), ...(decline && !vote ? [userId] : [])];
     if (!this.maybeAutoRematch(room)) this.changed(room);
   }
 
@@ -709,6 +787,8 @@ export class RoomManager {
       gameId: room.gameId,
       hostId: room.hostId,
       isPrivate: room.isPrivate,
+      ...(room.matched ? { matched: true } : {}),
+      ...(room.botLevel ? { botLevel: room.botLevel } : {}),
       stake: room.stake,
       ...(room.starting ? { starting: true } : {}),
       status: room.status,
@@ -736,6 +816,7 @@ export class RoomManager {
       serverNow: Date.now(),
       outcome: room.outcome,
       rematchVotes: [...room.rematchVotes],
+      ...(room.rematchDeclined?.length ? { rematchDeclined: room.rematchDeclined } : {}),
       matchId: room.matchId,
       ...(room.closesAt ? { closesAt: room.closesAt } : {}),
       ...(room.call ? { call: room.call } : {}),
@@ -935,10 +1016,11 @@ export class RoomManager {
     room.outcome = null;
     room.matchId = null;
     room.rematchVotes.clear();
+    room.rematchDeclined = [];
     room.seenActions.clear();
     room.startedAt = Date.now();
     room.recorder = hasReplay(room.gameId) ? new Recorder() : null;
-    room.bots = players.filter((m) => m.bot).map((m) => newSeat(m.user.id, Math.min(0.97, Math.max(0.03, room.botSkill + (this.rng.next() - 0.5) * 0.1))));
+    room.bots = players.filter((m) => m.bot).map((m) => newSeat(m.user.id, Math.min(0.97, Math.max(0.03, room.botLevel ? LEVEL_SKILL[room.botLevel] + (this.rng.next() - 0.5) * 0.05 : room.botSkill + (this.rng.next() - 0.5) * 0.1))));
     this.unready(room);
     this.afterGameChange(room);
     this.banter(room, 'hello');
@@ -954,6 +1036,7 @@ export class RoomManager {
     room.matchId = null;
     room.participants = [];
     room.rematchVotes.clear();
+    room.rematchDeclined = [];
     const max = this.mod(room).meta.maxPlayers;
     const ordered = [...room.members.values()].sort((a, b) => a.joinedAt - b.joinedAt);
     ordered.forEach((m, i) => {
@@ -975,6 +1058,7 @@ export class RoomManager {
       if (room.starting) return true;
       this.holdAndBegin(room).catch((e: Error) => {
         room.rematchVotes.clear();
+    room.rematchDeclined = [];
         if (this.rooms.get(room.code) === room) {
           this.systemChat(room, e.message);
           this.changed(room);
@@ -1103,9 +1187,10 @@ export class RoomManager {
     if (!room.bots.length || room.status !== 'playing' || !room.state || !brain) return;
     const mod = this.mod(room);
     const now = Date.now();
+    const past = this.pastFor(room);
     for (const seat of room.bots) {
       try {
-        consult(seat, brain, mod.view(room.state, seat.id), now, this.rng, botWords);
+        consult(seat, brain, mod.view(room.state, seat.id), now, this.rng, botWords, past);
       } catch (e) {
         // A confused bot sits still; the game's own turn timer keeps things moving.
         seat.due = null;

@@ -52,7 +52,7 @@ export function AlmostThere({ items, title = 'Almost there' }: { items: Near[]; 
             <Link to={n.to} className="press flex h-full items-center gap-3.5 rounded-2xl bg-paper-2 p-3.5">
               <span className="grid w-14 shrink-0 place-items-center">{n.art}</span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-bold leading-tight">{n.title}</span>
+                <span className="name block font-bold">{n.title}</span>
                 <span className="mt-1.5 block h-3 overflow-hidden rounded-full border-2 border-[var(--edge)] bg-paper-3"><motion.span className="block h-full bg-hi" initial={{ width: 0 }} animate={{ width: `${(n.have / n.of) * 100}%` }} transition={{ ...spring.settle, delay: 0.2 + i * 0.08 }} /></span>
                 <span className="mt-1 block text-sm font-semibold text-ink-2">{n.left}</span>
               </span>

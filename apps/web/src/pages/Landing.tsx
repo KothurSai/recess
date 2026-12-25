@@ -1,5 +1,5 @@
 import { Footer } from '@/components/Footer';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
@@ -180,6 +180,11 @@ function LiveNow() {
 function DemoBoard() {
   const [board, setBoard] = useState<(0 | 1 | null)[]>(Array(9).fill(null));
   const [score, setScore] = useState({ you: 0, pencil: 0 });
+  // The pencil is about to move: no more X's until it has.
+  const [thinking, setThinking] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const busy = useRef(false); // two taps can land before React re-renders
+  useEffect(() => () => clearTimeout(timer.current), []);
   const line = useMemo(() => {
     for (let i = 0; i < 9; i++) {
       const l = board[i] !== null ? findLine(board, 3, 3, i) : null;
@@ -193,12 +198,12 @@ function DemoBoard() {
   const botMove = (b: (0 | 1 | null)[]) => {
     const empty = b.flatMap((v, i) => (v === null ? [i] : []));
     const tryWin = (mark: 0 | 1) => empty.find((i) => findLine(b.map((v, k) => (k === i ? mark : v)), 3, 3, i));
-    // Win, else block, else centre, else random — beatable on purpose.
-    return tryWin(1) ?? (Math.random() < 0.85 ? tryWin(0) : undefined) ?? (b[4] === null ? 4 : empty[Math.floor(Math.random() * empty.length)]);
+    // Win, else usually block, else a good square, not always the same one. Beatable on purpose.
+    return tryWin(1) ?? (Math.random() < 0.85 ? tryWin(0) : undefined) ?? (b[4] === null && Math.random() < 0.5 ? 4 : empty[Math.floor(Math.random() * empty.length)]);
   };
 
   const place = (cell: number) => {
-    if (over || board[cell] !== null) return;
+    if (over || busy.current || board[cell] !== null) return;
     play('move');
     const b = board.slice();
     b[cell] = 0;
@@ -210,7 +215,11 @@ function DemoBoard() {
     }
     if (b.every((c) => c !== null)) return setBoard(b);
     setBoard(b);
-    setTimeout(() => {
+    busy.current = true;
+    setThinking(true);
+    timer.current = setTimeout(() => {
+      busy.current = false;
+      setThinking(false);
       const m = botMove(b);
       if (m === undefined) return;
       const b2 = b.slice();
@@ -233,7 +242,7 @@ function DemoBoard() {
         </p>
       </div>
       <div className="flex justify-center">
-        <TicTacToeGrid board={board} size={3} winLine={line?.l ?? null} canPlay={!over} onPlace={place} />
+        <TicTacToeGrid board={board} size={3} winLine={line?.l ?? null} canPlay={!over && !thinking} onPlace={place} />
       </div>
       <div className="mt-4 flex min-h-10 items-center justify-between">
         <p className="font-hand text-2xl">{line ? (line.who === 0 ? 'You got it!' : 'The pencil wins this one.') : full ? 'Draw. Classic.' : 'You’re X. Tap a square.'}</p>

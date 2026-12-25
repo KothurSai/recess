@@ -26,8 +26,8 @@ export function IdCard({ who, share }: { who: IdInfo; share?: boolean }) {
         <div className="flex items-center gap-4 p-4">
           <span ref={face} className="grid size-24 shrink-0 place-items-center rounded-2xl border-2 border-[var(--edge)] bg-paper-3"><Avatar avatar={who.avatar} size={74} frame={who.frame} /></span>
           <div className="min-w-0 flex-1">
-            <p className="headline line-clamp-2 font-display text-2xl font-extrabold">{who.name}</p>
-            <p className="truncate text-sm text-ink-3">@{who.username}</p>
+            <p className="headline name font-display text-2xl font-extrabold">{who.name}</p>
+            <p className="name text-sm text-ink-3">@{who.username}</p>
             <p className="mt-2 flex items-baseline justify-between text-sm font-semibold"><span>Class {who.level}</span><span className="text-ink-3">{who.into}/{who.needed} XP</span></p>
             <div className="mt-1 h-3 overflow-hidden rounded-full border-2 border-[var(--edge)] bg-paper-3" role="progressbar" aria-valuenow={who.into} aria-valuemax={who.needed} aria-label="XP to next level"><div className="h-full bg-hi" style={{ width: `${(who.into / who.needed) * 100}%` }} /></div>
           </div>

@@ -46,14 +46,14 @@ export function PlayerStrip({
             key={id}
             data-player={id}
             className={clsx(
-              'flex items-center gap-2 rounded-2xl border-2 py-1.5 pl-1.5 pr-3 transition',
+              'flex max-w-full items-center gap-2 rounded-2xl border-2 py-1.5 pl-1.5 pr-3 transition',
               plate ? `plate plate-${plate}` : active ? 'border-transparent bg-hi text-hi-ink' : 'border-rule bg-paper-2',
               plate && active && 'outline-3 outline-offset-2 outline-hi',
               p && !p.connected && 'opacity-60',
             )}
           >
-            <Avatar avatar={p?.avatar ?? 'ghost'} size={30} frame={p?.cosmetics?.frame} />
-            <span className="max-w-[9rem] truncate font-semibold">
+            <Avatar avatar={p?.avatar ?? 'ghost'} size={30} className="shrink-0" frame={p?.cosmetics?.frame} />
+            <span className="name max-w-[14rem] font-semibold">
               <PlayerName name={p?.displayName ?? 'Left'} colour={active || plate ? null : p?.cosmetics?.nameColour} />
               {id === me && <span className="font-normal opacity-70"> (you)</span>}
             </span>
@@ -62,7 +62,7 @@ export function PlayerStrip({
             {colors?.[id] && <span className={clsx('size-3.5 rounded-full border-2', active && !plate ? 'border-hi-ink' : 'border-transparent', colors[id])} aria-hidden />}
             {scores?.[id] !== undefined && (
               // Scores pop when they change.
-              <motion.span key={String(scores[id])} initial={{ scale: 1.6, rotate: -8 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 500, damping: 14 }} className="inline-block font-hand text-2xl font-bold leading-none">
+              <motion.span key={String(scores[id])} initial={{ scale: 1.6, rotate: -8 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 500, damping: 14 }} className="inline-block shrink-0 whitespace-nowrap font-hand text-2xl font-bold leading-none">
                 {scores[id]}
               </motion.span>
             )}

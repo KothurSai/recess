@@ -102,6 +102,8 @@ h1, h2, h3, p, li {
   /* A 24-letter name must wrap, not stretch the page on a phone. */
   overflow-wrap: anywhere;
 }
+/* A player's name is never cut off: long ones take a second line. */
+.name { overflow-wrap: anywhere; line-height: 1.15; text-wrap: balance; min-width: 0; }
 body {
   min-height: 100dvh;
 }

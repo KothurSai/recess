@@ -3,7 +3,7 @@ import clsx from 'clsx';
 import { emblems } from '@/components/Gear';
 import { KABADDI, type KabaddiState } from '@recess/shared';
 import { PlayerStrip, TEAM_LABEL, type BoardProps } from './common';
-import { ArenaCaption, Joystick, fmtMs, nameOf, useArenaInput, useSmoothed } from './kit';
+import { ArenaCaption, Joystick, fmtMs, nameOf, useArenaInput, useSmoothed, TokenName } from './kit';
 
 type View = KabaddiState & { breathLeftMs: number | null };
 const TEAM_FILL = ['var(--c-blue)', 'var(--c-orange)'];
@@ -58,7 +58,7 @@ export default function KabaddiBoard({ game: g, snap, me, isPlayer, send }: Boar
                 <circle r={KABADDI.r} fill={TEAM_FILL[p.team]} stroke={id === me ? '#ffe45c' : '#1e2b5c'} strokeWidth={id === me ? 6 : 3} />
                 {marks[id] && <Mark e={marks[id]!} s={34} />}
                 {touched && <text y="-26" textAnchor="middle" fontSize="22">✋</text>}
-                <text y="44" textAnchor="middle" fontSize="20" fontWeight="700" fill="#1e2b5c">{nameOf(g.names, id).slice(0, 8)}</text>
+                <TokenName name={nameOf(g.names, id)} y={44} size={20} />
               </g>
             );
           })}
