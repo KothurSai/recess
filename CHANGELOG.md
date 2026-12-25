@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0, 25 December 2026
+
+### Added
+- **Codes by email** (`EMAIL_CODES=true`, needs `SMTP_URL`). A new account is made only after its 6-digit code comes back, and password sign-ins need a new code each time. Codes last 10 minutes, allow 5 tries, work once and only in the browser that asked. An authenticator app replaces the email; password resets and Google sign-in don't need one. Guests are unaffected
+- `scripts/load-test.mjs`, for measuring a local copy
+
+### Changed
+- Mail is refused over unencrypted connections in production, and slow mail servers time out
+
 ## 0.5.0, 25 December 2026
 
 ### Added

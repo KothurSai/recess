@@ -86,6 +86,7 @@ Give helpers the `moderator` role: they can mute and suspend for up to 30 days, 
 | --- | --- |
 | `WEB_ORIGIN`, `API_URL` | Only with a custom domain. Set both to `https://your.domain`. Otherwise the Render address is detected automatically |
 | `SMTP_URL`, `MAIL_FROM` | Password-reset emails. Free Render blocks ports 25, 465 and 587, so use a provider that offers **port 2525** |
+| `EMAIL_CODES` | `true` makes password sign-ins and sign-ups also need a 6-digit code sent by email. Turn it on only after a real reset email has arrived: if mail stops working, nobody can sign in with a password until you set it back to `false` |
 | `ENCRYPTION_KEY` | Render makes this up itself. On another host: `openssl rand -hex 32`. Without it, two-step sign-in and the moderation desk are unavailable. Keep it when moving hosts |
 | `TRUST_PROXY` | Only on hosts other than Render: how many of your own proxies sit in front (usually 1). If it's too low, all visitors share one limit; too high, and they can dodge limits |
 | `ROOM_IDLE_MINUTES` | Close rooms after this long without anyone doing anything. 10 by default, 0 never |

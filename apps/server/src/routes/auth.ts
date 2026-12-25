@@ -24,6 +24,7 @@ import { claimName, cleanName, isNameClash, nameFree, nameTaken, suggestNames, u
 import {
   assertNotLocked, base32, checkSecondStep, clearFailures, closeTicket, deviceName, dropResetLinks, endSessions, newRecoveryCodes, openTicket, recordFailure, seal, ticketUser, totpStep, twoStepAvailable, unseal,
 } from '../services/security.js';
+import { emailCodesOn, maskEmail, openEmailTicket, redeemEmailCode, resendEmailCode, type Pending } from '../services/email-code.js';
 import { parse, requireAccount, requireUser } from './helpers.js';
 
 const username = z.string().trim().regex(usernameSchemaRule, 'Usernames are 3–20 letters, numbers or underscores');
@@ -49,6 +50,7 @@ export function setSessionCookie(reply: FastifyReply, deps: Deps, token: string)
 }
 
 const MFA_COOKIE = 'recess_mfa';
+const MAIL_COOKIE = 'recess_mail';
 export const PASSWORD_WRONG = 'Current password is incorrect';
 
 /** Ask again for proof before something that can't be undone or that weakens the account. */
@@ -84,7 +86,14 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
     const token = await createSession(db, userId, cfg.SESSION_TTL_DAYS, req.headers['user-agent']);
     setSessionCookie(reply, deps, token);
     reply.clearCookie(MFA_COOKIE, { path: '/api/auth' });
+    reply.clearCookie(MAIL_COOKIE, { path: '/api/auth' });
     if (req.sessionId) deps.drop({ sessions: [req.sessionId] });
+  };
+  const ticketCookie = (maxAge: number) => ({ path: '/api/auth', httpOnly: true, sameSite: cfg.CROSS_SITE_COOKIES ? 'none' as const : 'lax' as const, secure: cfg.CROSS_SITE_COOKIES || (cfg.COOKIE_SECURE ?? cfg.NODE_ENV === 'production'), maxAge });
+  /** Send a code and answer “check your email”. Nothing is signed in or created until it comes back. */
+  const askForEmailCode = async (req: FastifyRequest, reply: FastifyReply, pending: Pending) => {
+    reply.setCookie(MAIL_COOKIE, await openEmailTicket(deps, pending, (err) => req.log.error({ err }, 'code mail failed')), ticketCookie(600));
+    return { emailCode: maskEmail(pending.email) };
   };
   /** Password or Google was right. Sign in, or ask for the second step first. */
   const passFirstStep = async (req: FastifyRequest, reply: FastifyReply, u: UserRow): Promise<boolean> => {
@@ -92,11 +101,11 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
       await signIn(req, reply, u.id);
       return true;
     }
-    reply.setCookie(MFA_COOKIE, await openTicket(deps, u.id), { path: '/api/auth', httpOnly: true, sameSite: cfg.CROSS_SITE_COOKIES ? 'none' : 'lax', secure: cfg.CROSS_SITE_COOKIES || (cfg.COOKIE_SECURE ?? cfg.NODE_ENV === 'production'), maxAge: 300 });
+    reply.setCookie(MFA_COOKIE, await openTicket(deps, u.id), ticketCookie(300));
     return false;
   };
 
-  app.get('/api/auth/providers', async () => ({ google: googleEnabled(cfg), emailReset: true, twoStep: twoStepAvailable(cfg) }));
+  app.get('/api/auth/providers', async () => ({ google: googleEnabled(cfg), emailReset: true, twoStep: twoStepAvailable(cfg), emailCodes: emailCodesOn(deps) }));
 
   app.get('/api/auth/me', async (req) => ({ user: req.user ? await toAuthUser(db, req.user) : null }));
 
@@ -136,6 +145,22 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
     return { user: await toAuthUser(db, u) };
   });
 
+  /** Create the account a sign-up asked for. Names are checked again: with a code, minutes may have passed. */
+  const makeAccount = async (p: Extract<Pending, { kind: 'register' }>): Promise<UserRow> => {
+    if (await usernameTaken(db, p.username, p.guestId ?? undefined)) throw conflict('That username is taken');
+    if (await emailTaken(db, p.email)) throw conflict('An account with that email already exists');
+    // A guest upgrading keeps their id, so their room seat and friends survive.
+    const [guest] = p.guestId ? await db.select().from(users).where(and(eq(users.id, p.guestId), eq(users.isGuest, true))) : [];
+    await claimName(db, p.displayName, guest?.id);
+    if (!guest) return naming(p.displayName, () => createUser(db, { username: p.username, displayName: p.displayName, email: p.email, passwordHash: p.passwordHash, avatar: p.avatar }));
+    const [u] = await naming(p.displayName, () => db
+      .update(users)
+      .set({ username: p.username, email: p.email, passwordHash: p.passwordHash, isGuest: false, displayName: p.displayName, avatar: p.avatar ? safeAvatar(p.avatar) : guest.avatar })
+      .where(eq(users.id, guest.id))
+      .returning());
+    return u!;
+  };
+
   app.post('/api/auth/register', strict, async (req, reply) => {
     const body = parse(
       z.object({ username, email, password, displayName: displayName.optional(), avatar: z.string().optional(), ageConfirmed }),
@@ -144,30 +169,16 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
     if (containsProfanity(body.username) || (body.displayName && containsProfanity(body.displayName))) throw badRequest('Please pick a friendlier name');
     const shown = body.displayName ?? (req.user?.isGuest ? req.user.displayName : body.username);
     await claimName(db, shown, req.user?.isGuest ? req.user.id : undefined);
-    const passwordHash = await hashPassword(body.password);
-    // A guest upgrading keeps their id, so their room seat and friends survive.
-    if (req.user?.isGuest) {
-      if (await usernameTaken(db, body.username, req.user.id)) throw conflict('That username is taken');
-      if (await emailTaken(db, body.email)) throw conflict('An account with that email already exists');
-      const guest = req.user;
-      const [u] = await naming(shown, () => db
-        .update(users)
-        .set({
-          username: body.username,
-          email: body.email,
-          passwordHash,
-          isGuest: false,
-          displayName: shown,
-          avatar: body.avatar ? safeAvatar(body.avatar) : guest.avatar,
-        })
-        .where(eq(users.id, guest.id))
-        .returning());
-      await signIn(req, reply, u!.id);
-      return { user: await toAuthUser(db, u!) };
-    }
-    const u = await naming(shown, () => createUser(db, { username: body.username, displayName: shown, email: body.email, passwordHash, avatar: body.avatar }));
+    if (await usernameTaken(db, body.username, req.user?.isGuest ? req.user.id : undefined)) throw conflict('That username is taken');
+    if (await emailTaken(db, body.email)) throw conflict('An account with that email already exists');
+    const signUp = {
+      kind: 'register' as const, email: body.email, username: body.username, displayName: shown, avatar: body.avatar,
+      passwordHash: await hashPassword(body.password), guestId: req.user?.isGuest ? req.user.id : null,
+    };
+    if (emailCodesOn(deps)) return askForEmailCode(req, reply, signUp);
+    const u = await makeAccount(signUp);
     await signIn(req, reply, u.id);
-    reply.code(201);
+    if (!signUp.guestId) reply.code(201);
     return { user: await toAuthUser(db, u) };
   });
 
@@ -186,8 +197,25 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
       throw unauthorized('That username/email and password don’t match');
     }
     await clearFailures(deps, 'login', body.identifier);
+    // An authenticator app is the stronger second step, so it replaces the email.
+    if (!u.totpEnabledAt && u.email && emailCodesOn(deps)) return askForEmailCode(req, reply, { kind: 'login', userId: u.id, email: u.email });
     if (!(await passFirstStep(req, reply, u))) return { twoStep: true };
     return { user: await toAuthUser(db, u) };
+  });
+
+  /** The code from the email: finishes the sign-in or sign-up this browser started. */
+  app.post('/api/auth/email-code', strict, async (req, reply) => {
+    const { code } = parse(z.object({ code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6 digits from the email') }), req.body);
+    const p = await redeemEmailCode(deps, req.cookies[MAIL_COOKIE], code);
+    const [u] = p.kind === 'login' ? await db.select().from(users).where(eq(users.id, p.userId)) : [await makeAccount(p)];
+    // The password was changed or an authenticator added while the code was on its way: start again.
+    if (!u || u.email !== p.email || u.totpEnabledAt) throw new HttpError(401, 'Something changed on this account. Sign in again.', 'ticket');
+    await signIn(req, reply, u.id);
+    return { user: await toAuthUser(db, u) };
+  });
+  app.post('/api/auth/email-code/resend', strict, async (req) => {
+    await resendEmailCode(deps, req.cookies[MAIL_COOKIE], (err) => req.log.error({ err }, 'code mail failed'));
+    return { ok: true };
   });
 
   /** Second step: the authenticator or a recovery code. The ticket cookie proves the first step. */

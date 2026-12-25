@@ -49,6 +49,7 @@ This document describes the whole RECESS app: what it is, how every screen looks
 - [26. The deck: look, album, Trump Cards and ID card (0.3.0)](#26-the-deck-look-album-trump-cards-and-id-card-030)
 - [27. Rewards, shop and room additions (0.4.0)](#27-rewards-shop-and-room-additions-040)
 - [28. Waiting room, chat bar and quiet rooms (0.5.0)](#28-waiting-room-chat-bar-and-quiet-rooms-050)
+- [29. Codes by email (0.6.0)](#29-codes-by-email-060)
 
 **[Part VI: appendices (source text)](#part-vi-appendices-source-text)**
 
@@ -1521,6 +1522,10 @@ After the choice, a person who has asked least gets 45 s to write the question (
 - **Service worker** (`public/sw.js`). Page loads only, never `/api/`. If the reply lacks the `x-recess` header, fails, or takes 4 s, it shows the cached waiting room; for 90 s after a wake-up it steps aside.
 - **Chat.** From 1280 px a panel stays beside the board. Below that, `ChatDock` is a fixed bar: the latest message for 6 s, an unread count, and a sheet of at most 55% of the height, lifted above the on-screen keyboard through `visualViewport`.
 - **Quiet rooms.** `activeAt` moves on every accepted room event or game action by a person, except `room:sync` and `room:join`. A minute before `ROOM_IDLE_MINUTES` (10) the snapshot carries `closesAt`; `room:stay` or any action clears it; otherwise the room closes and stakes are refunded.
+
+## 29. Codes by email (0.6.0)
+
+`services/email-code.ts`. Active when `EMAIL_CODES=true` and mail is configured. Register and password login answer `{emailCode: "r•••@…"}` and set the httpOnly cookie `recess_mail` (10 min); nothing is created or signed in. `POST /api/auth/email-code {code}` finishes it; `/resend` gives a new code after 30 s. The store holds a hash of ticket and code: 5 tries per ticket, one use, 6 mails an hour per address. An authenticator app replaces the email; resets and Google sign-in skip it, because both prove the mailbox.
 
 # Part VI: appendices (source text)
 
@@ -6997,6 +7002,8 @@ GOOGLE_CLIENT_SECRET=
 # Email for password resets (optional). Without it, development prints the reset
 # link to the server console; production reports that email is unavailable.
 SMTP_URL=
+# true = signing in or up with a password also needs a 6-digit code sent by email. Turn on only once mail arrives.
+EMAIL_CODES=false
 MAIL_FROM=RECESS <no-reply@example.com>
 
 # Serve the built web app from the API (single-service deploy). Path to apps/web/dist.
@@ -7030,7 +7037,7 @@ AUTH_RATE_LIMIT=
 {
   "name": "recess",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.6.0",
   "type": "module",
   "workspaces": [
     "packages/*",

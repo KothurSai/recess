@@ -13,7 +13,10 @@ export interface Mailer {
  */
 export function createMailer(cfg: Config, log: { info(o: object, m: string): void; warn(m: string): void }): Mailer {
   if (cfg.SMTP_URL) {
-    const transport: Transporter = nodemailer.createTransport(cfg.SMTP_URL);
+    const transport: Transporter = nodemailer.createTransport({ url: cfg.SMTP_URL, 
+      // The login and the codes never travel unencrypted.
+      requireTLS: cfg.NODE_ENV === 'production' && !/@?(localhost|127\.0\.0\.1)(:|$)/.test(cfg.SMTP_URL),
+      connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 15_000 });
     return {
       configured: true,
       async send(to, subject, text) {

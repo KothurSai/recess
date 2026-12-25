@@ -1,6 +1,6 @@
 import { NameField } from '@/components/NameField';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { AVATARS, getGame } from '@recess/shared';
 import { GameCover } from '@/components/GameCover';
@@ -41,7 +41,7 @@ export default function Auth({ mode }: { mode: Mode }) {
         <div className="mx-auto w-full max-w-md">
           <Link to="/" className="mb-8 inline-block lg:hidden" aria-label="RECESS home"><Logo /></Link>
           {params.get('error') === 'oauth' && <p className="mb-4 rounded-xl bg-bad/10 px-3 py-2 text-sm text-bad">Google sign-in didn’t go through. Try again or use your email.</p>}
-          {mode === 'login' && (needsCode ? <CodeStep onDone={done} /> : <Login key={params.get('as')} onDone={done} next={next} guest={params.get('as') === 'guest'} />)}
+          {mode === 'login' && (needsCode ? <CodeStep onDone={done} /> : params.get('step') === 'email' ? <EmailStep onDone={done} /> : <Login key={params.get('as')} onDone={done} next={next} guest={params.get('as') === 'guest'} />)}
           {mode === 'register' && <Register onDone={done} next={next} />}
           {mode === 'forgot' && <Forgot />}
           {mode === 'reset' && <Reset token={params.get('token') ?? ''} onDone={() => navigate('/home', { replace: true })} />}
@@ -100,8 +100,9 @@ function Login({ onDone, next, guest }: { onDone(): void; next: string; guest: b
               setBusy(true);
               setError(null);
               try {
-                if (await login(identifier, password)) onDone();
-                else navigate(`/login?step=code&next=${encodeURIComponent(next)}`, { replace: true });
+                const r = await login(identifier, password);
+                if (!r.need) onDone();
+                else navigate(`/login?step=${r.need === 'app' ? 'code' : 'email'}&next=${encodeURIComponent(next)}`, { replace: true, state: r.need === 'email' ? { to: r.to } : null });
               } catch (err) {
                 setError((err as Error).message);
               } finally {
@@ -123,6 +124,82 @@ function Login({ onDone, next, guest }: { onDone(): void; next: string; guest: b
         </>
       )}
     </div>
+  );
+}
+
+/** The 6-digit code we emailed: confirms a new address, or finishes a password sign-in. */
+function EmailStep({ onDone }: { onDone(): void }) {
+  const { emailCode } = useAuthActions();
+  const { to, signUp } = (useLocation().state ?? {}) as { to?: string; signUp?: boolean };
+  const [code, setCode] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [expired, setExpired] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [wait, setWait] = useState(30);
+  const [again, setAgain] = useState(false);
+  useEffect(() => {
+    if (wait <= 0) return;
+    const t = setTimeout(() => setWait(wait - 1), 1000);
+    return () => clearTimeout(t);
+  }, [wait]);
+  const back = signUp ? '/register' : '/login';
+  const fail = (err: unknown) => {
+    setError((err as Error).message);
+    setExpired(err instanceof ApiError && (err.code === 'ticket' || err.status === 409));
+    setCode('');
+  };
+  const submit = async (c: string) => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await emailCode(c);
+      onDone();
+    } catch (err) {
+      fail(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (expired)
+    return (
+      <div className="space-y-4">
+        <h1 className="font-display text-5xl font-extrabold">Start again</h1>
+        <p>{error}</p>
+        <Link to={back} className="inline-flex h-11 items-center rounded-xl bg-ink px-5 font-semibold text-paper">{signUp ? 'Back to sign-up' : 'Sign in'}</Link>
+      </div>
+    );
+  return (
+    <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); void submit(code); }}>
+      <h1 className="font-display text-5xl font-extrabold">Check your email</h1>
+      <p className="text-ink-2">We sent a 6-digit code to {to ? <strong className="text-ink">{to}</strong> : 'your email address'}. If it isn’t there in a minute, look in Spam.</p>
+      <Field label="6-digit code" hint="It works for 10 minutes." error={error}>
+        {(id) => (
+          <Input id={id} value={code} onChange={(e) => { const c = e.target.value.replace(/\D/g, '').slice(0, 6); setCode(c); if (c.length === 6) void submit(c); }} inputMode="numeric" autoComplete="one-time-code" autoFocus required invalid={!!error} className="!h-14 text-center font-display !text-2xl font-bold tracking-[0.2em]" />
+        )}
+      </Field>
+      <Button type="submit" size="lg" className="w-full" loading={busy} disabled={code.length < 6}>{signUp ? 'Create my account' : 'Sign in'}</Button>
+      <div className="flex justify-between text-sm">
+        <button
+          type="button"
+          disabled={wait > 0}
+          className="font-semibold underline decoration-2 underline-offset-4 disabled:text-ink-3 disabled:no-underline"
+          onClick={async () => {
+            setError(null);
+            setWait(30);
+            try {
+              await api('/api/auth/email-code/resend', { body: {} });
+              setAgain(true);
+            } catch (err) {
+              fail(err);
+            }
+          }}
+        >
+          {wait > 0 ? `${again ? 'Sent again. ' : ''}New code in ${wait}s` : 'Send a new code'}
+        </button>
+        <Link to={back} className="font-semibold underline decoration-2 underline-offset-4">Back</Link>
+      </div>
+    </form>
   );
 }
 
@@ -178,6 +255,7 @@ function CodeStep({ onDone }: { onDone(): void }) {
 
 function Register({ onDone, next }: { onDone(): void; next: string }) {
   const { register } = useAuthActions();
+  const navigate = useNavigate();
   const { data: me } = useMe();
   const [f, setF] = useState({ username: '', email: '', password: '', displayName: me?.displayName ?? '' });
   const [avatar, setAvatar] = useState<string>(me?.avatar ?? AVATARS[0]);
@@ -196,8 +274,9 @@ function Register({ onDone, next }: { onDone(): void; next: string }) {
           setBusy(true);
           setError(null);
           try {
-            await register({ ...f, displayName: f.displayName || undefined, avatar });
-            onDone();
+            const r = await register({ ...f, displayName: f.displayName || undefined, avatar });
+            if (r.need) navigate(`/login?step=email&next=${encodeURIComponent(next)}`, { state: { to: r.to, signUp: true } });
+            else onDone();
           } catch (err) {
             setError((err as Error).message);
           } finally {
@@ -207,7 +286,7 @@ function Register({ onDone, next }: { onDone(): void; next: string }) {
       >
         <NameField kind="username" label="Username" hint="3–20 letters, numbers or underscores. This is how friends find you." value={f.username} onChange={(username) => setF({ ...f, username })} required autoComplete="username" />
         <NameField label="Display name" hint="Optional. The name everyone sees in games; no two players share one." value={f.displayName} onChange={(displayName) => setF({ ...f, displayName })} current={me?.displayName} autoComplete="nickname" />
-        <Field label="Email" hint="Only used for password resets. Never shown to other players.">
+        <Field label="Email" hint="For sign-in codes and password resets. Never shown to other players.">
           {(id) => <Input id={id} type="email" value={f.email} onChange={set('email')} required autoComplete="email" />}
         </Field>
         <Field label="Password" hint="At least 8 characters." error={error}>

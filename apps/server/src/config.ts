@@ -35,6 +35,8 @@ const schema = z.object({
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
   SMTP_URL: z.string().optional(),
+  /** Password sign-ins and sign-ups also need a 6-digit code from the player's email. Needs SMTP_URL. */
+  EMAIL_CODES: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   MAIL_FROM: z.string().default('RECESS <no-reply@recess.local>'),
   /** Serve the built web app from this server (single-service deploys). */
   SERVE_WEB_DIST: z.string().optional(),

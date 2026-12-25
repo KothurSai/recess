@@ -17,7 +17,7 @@ Release 0.3.0 (24 Dec 2026) added the new look, the card album, Trump Cards and 
 | Suite | Command | Result |
 | --- | --- | --- |
 | Engine unit + fuzz tests | `npm test -w @recess/shared` | **264 passed** (every bot plays every game to the end) |
-| Backend integration, multiplayer, economy, attack and moderation tests | `npm test -w @recess/server` | **97 passed** |
+| Backend integration, multiplayer, economy, attack and moderation tests | `npm test -w @recess/server` | **104 passed** |
 | Web logic (Pick for us) | `npm test -w @recess/web` | **2 passed** |
 | Browser E2E (Playwright, Chrome), production build | `npm run test:e2e` | **92 passed** in one run |
 | Every game played start to finish in Chrome, laptop and phone sizes, then its replay opened | `npm run test:full -w @recess/web` | **32 of 32** games, **24 of 24** replays, no page errors |

@@ -23,11 +23,18 @@ export function useAuthActions() {
       return r.user;
     },
     async login(identifier: string, password: string) {
-      const r = await api<{ user: AuthUser } | { twoStep: true }>('/api/auth/login', { body: { identifier, password } });
-      if ('twoStep' in r) return null; // the password was right; a code is still needed
+      const r = await api<{ user: AuthUser } | { twoStep: true } | { emailCode: string }>('/api/auth/login', { body: { identifier, password } });
+      // The password was right; a code is still needed.
+      if ('twoStep' in r) return { need: 'app' as const };
+      if ('emailCode' in r) return { need: 'email' as const, to: r.emailCode };
       disconnectSocket(); // re-authenticate the socket with the new cookie
       setUser(r.user);
-      return r.user;
+      return { need: null };
+    },
+    async emailCode(code: string) {
+      const r = await api<{ user: AuthUser }>('/api/auth/email-code', { body: { code } });
+      disconnectSocket();
+      setUser(r.user);
     },
     async secondStep(code: string) {
       const r = await api<{ user: AuthUser }>('/api/auth/two-step', { body: { code } });
@@ -36,10 +43,11 @@ export function useAuthActions() {
       return r.user;
     },
     async register(body: { username: string; email: string; password: string; displayName?: string; avatar?: string }) {
-      const r = await api<{ user: AuthUser }>('/api/auth/register', { body: { ...body, ageConfirmed: true } });
+      const r = await api<{ user: AuthUser } | { emailCode: string }>('/api/auth/register', { body: { ...body, ageConfirmed: true } });
+      if ('emailCode' in r) return { need: 'email' as const, to: r.emailCode };
       disconnectSocket();
       setUser(r.user);
-      return r.user;
+      return { need: null };
     },
     async logout() {
       await api('/api/auth/logout', { body: {} });
