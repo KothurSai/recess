@@ -6,7 +6,7 @@ interface Waiting { user: QueueUser; since: number; offered: boolean; timer: Nod
 
 /**
  * “Find an opponent”: always one against one, with whoever else is looking for the same game.
- * If nobody turns up within `offerMs` (plus up to a second), the player is offered a public lobby or a
+ * If nobody turns up within `offerMs`, the player is offered a public lobby or a
  * bot (and keeps their place in the queue until they pick one). A user can wait in only one queue at a time.
  */
 export class Matchmaker {
@@ -17,7 +17,7 @@ export class Matchmaker {
     private rooms: RoomManager,
     private notify: { status(userId: string, s: QueueStatus | null): void; matched(userId: string, code: string): void },
     private isBlocked: (a: string, b: string) => Promise<boolean>,
-    private offerMs = 7_000,
+    private offerMs = 5_000,
   ) {}
 
   queuedFor(userId: string) {
@@ -42,7 +42,7 @@ export class Matchmaker {
     this.check(user, gameId);
     this.leave(user.id);
     const q = this.queues.get(gameId) ?? [];
-    const w: Waiting = { user, since: Date.now(), offered: false, timer: setTimeout(() => this.offer(user.id), this.offerMs + Math.min(1000, this.offerMs / 7) * Math.random()) };
+    const w: Waiting = { user, since: Date.now(), offered: false, timer: setTimeout(() => this.offer(user.id), this.offerMs) };
     q.push(w);
     this.queues.set(gameId, q);
     this.userQueue.set(user.id, gameId);

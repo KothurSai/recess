@@ -12,6 +12,8 @@ export interface BotWords {
   isWord(w: string): boolean;
   /** Any dictionary word starting with `prefix`, or null. */
   find(prefix: string, min: number, max: number, used: ReadonlySet<string>): string | null;
+  /** Picks something nobody at the table has had lately. */
+  fresh?<T>(items: readonly T[]): T;
 }
 
 export interface BotCtx {

@@ -78,6 +78,7 @@ export default function SequenceBoard({ game: g, snap, me, isPlayer, act }: Boar
         snap={snap}
         me={me}
         yourTurn={`Your turn — repeat all ${g.length}`}
+        upNext={g.phase === 'result' && 'Next level coming up…'}
         waitingFor={g.phase === 'show' ? 'Watch closely…' : g.phase === 'result' ? (mine?.status === 'done' ? 'Nailed it!' : mine?.out ? 'You’re out — cheer them on' : 'Next level coming…') : mine?.status === 'done' ? 'Done! Waiting for the others…' : undefined}
       >
         <span className="rounded-full bg-paper-3 px-3 py-1 font-display font-bold">Level {g.level}</span>

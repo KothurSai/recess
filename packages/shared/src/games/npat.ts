@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { assertGame, normalizeText, type GameModule } from '../engine.js';
+import { dealer } from '../deal.js';
 import { parseWith } from './util.js';
 
 /**
@@ -139,7 +140,7 @@ export const namePlaceAnimalThing: GameModule<NpatState, NpatAction, NpatConfig>
       deadline: null,
       totals: Object.fromEntries(players.map((p) => [p.id, 0])),
     };
-    return startRound(s, ctx.rng.pick.bind(ctx.rng), ctx.now);
+    return startRound(s, dealer(ctx), ctx.now);
   },
 
   apply(state, playerId, act, ctx) {
@@ -208,7 +209,7 @@ export const namePlaceAnimalThing: GameModule<NpatState, NpatAction, NpatConfig>
         return s;
       }
       s.round += 1;
-      return startRound(s, ctx.rng.pick.bind(ctx.rng), ctx.now);
+      return startRound(s, dealer(ctx), ctx.now);
     }
     return s;
   },

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { assertGame, type GameModule } from '../engine.js';
 import { RACE_PASSAGES } from '../data/typing.js';
+import { deal } from '../deal.js';
 import { maskProfanity } from '../moderation.js';
 import { parseWith } from './util.js';
 import { rankOutcome } from './turns.js';
@@ -64,7 +65,7 @@ export const typeRacer: GameModule<TypeRacerState, TypeRacerAction, TypeRacerCon
 
   init(players, cfg, ctx) {
     assertGame(players.length >= 2 && players.length <= 10, 'Type Racer needs 2–10 players');
-    const passage = (cfg.custom && cfg.custom.split(/\s+/).length >= 8 ? maskProfanity(cfg.custom) : ctx.rng.pick(RACE_PASSAGES)).replace(/\s+/g, ' ').trim();
+    const passage = (cfg.custom && cfg.custom.split(/\s+/).length >= 8 ? maskProfanity(cfg.custom) : deal(ctx, RACE_PASSAGES)[0]!).replace(/\s+/g, ' ').trim();
     const startAt = ctx.now + COUNTDOWN_MS;
     return {
       cfg,

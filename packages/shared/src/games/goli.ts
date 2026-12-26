@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { assertGame, type GameModule } from '../engine.js';
-import { simulate, shotVelocity, type Disc, type Table } from '../physics.js';
+import { SHOT_INTRO_MS, simulate, shotVelocity, type Disc, type Table } from '../physics.js';
 import { parseWith } from './util.js';
 import { later, nextActive, rankOutcome } from './turns.js';
 
@@ -37,7 +37,7 @@ const action = z.object({
 });
 export type GoliAction = z.infer<typeof action>;
 
-export interface GoliShot { player: string; frames: number[][]; ids: string[]; durationMs: number; captured: string[]; continues: boolean }
+export interface GoliShot { player: string; /** Shot from here. */ at: [number, number]; angle: number; power: number; tracks: number[][]; hits: [number, number][]; ids: string[]; durationMs: number; captured: string[]; continues: boolean }
 
 export interface GoliState {
   cfg: GoliConfig;
@@ -188,7 +188,7 @@ function shoot(s: GoliState, from: number, angle: number, power: number, now: nu
   // Breaking the cross is the easiest shot of the game, so the opening shot never earns another.
   const opening = Object.values(s.shots).reduce((a, b) => a + b, 0) === 1;
   const continues = captured.length > 0 && !opening && s.run < MAX_RUN && (s.shots[player] ?? 0) < s.cfg.shotsEach;
-  s.last = { player, frames: res.frames, ids: res.ids, durationMs: res.durationMs, captured, continues };
+  s.last = { player, at: [Math.round(x), Math.round(y)], angle, power, tracks: res.tracks, hits: res.hits, ids: res.ids, durationMs: res.durationMs, captured, continues };
   const ringEmpty = s.marbles.every((m) => m.out);
   const allShotsUsed = s.players.filter((p) => !s.left.includes(p)).every((p) => (s.shots[p] ?? 0) >= s.cfg.shotsEach);
   if (ringEmpty || allShotsUsed) {
@@ -206,6 +206,6 @@ function shoot(s: GoliState, from: number, angle: number, power: number, now: nu
     // Next player who still has shots.
     s.turn = nextActive(s.players, s.turn, (p) => s.left.includes(p) || (s.shots[p] ?? 0) >= s.cfg.shotsEach);
   }
-  s.deadline = later(now + res.durationMs, s.cfg.turnSeconds);
+  s.deadline = later(now + SHOT_INTRO_MS + res.durationMs, s.cfg.turnSeconds);
   return s;
 }

@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { assertGame, normalizeText, type GameModule, type PlayerRef } from '../engine.js';
+import { hasClues } from '../data/bots.js';
+import { dealer } from '../deal.js';
 import { CHARADES_PACKS, CHARADES_PACK_IDS, CHARADES_TOKENS, type CharadesPack } from '../data/charades.js';
 import { parseWith } from './util.js';
 
@@ -60,6 +62,8 @@ export interface CharadesState {
   points: Record<string, number>;
   teamPoints: [number, number];
   used: string[];
+  /** Seats played by RECESS: they only act out prompts they have clues for. */
+  bots?: string[];
   /** Players who left mid-game. */
   left: string[];
   deadline: number | null;
@@ -128,10 +132,11 @@ export const dumbCharades: GameModule<CharadesState, CharadesAction, CharadesCon
       points: Object.fromEntries(players.map((p) => [p.id, 0])),
       teamPoints: [0, 0],
       used: [],
+      bots: players.filter((p) => p.bot).map((p) => p.id),
       left: [],
       deadline: null,
     };
-    return beginTurn(s, ctx.rng.pick.bind(ctx.rng), ctx.now);
+    return beginTurn(s, dealer(ctx), ctx.now);
   },
 
   apply(state, playerId, act, ctx) {
@@ -154,7 +159,7 @@ export const dumbCharades: GameModule<CharadesState, CharadesAction, CharadesCon
         assertGame(s.phase === 'acting' && isActor, 'Only the actor can skip');
         assertGame(turn.skipsLeft > 0, 'No skips left this turn');
         turn.skipsLeft -= 1;
-        const next = drawPrompt(s, ctx.rng.pick.bind(ctx.rng));
+        const next = drawPrompt(s, dealer(ctx));
         turn.prompt = next.prompt;
         turn.pack = next.pack;
         turn.clues = [];
@@ -187,7 +192,7 @@ export const dumbCharades: GameModule<CharadesState, CharadesAction, CharadesCon
     if (s.phase === 'acting') return endTurn(s, null, ctx.now);
     if (s.phase === 'reveal') {
       s.turnIndex += 1;
-      return beginTurn(s, ctx.rng.pick.bind(ctx.rng), ctx.now);
+      return beginTurn(s, dealer(ctx), ctx.now);
     }
     return s;
   },
@@ -277,7 +282,8 @@ function canGuess(s: CharadesState, p: string): boolean {
 
 function drawPrompt(s: CharadesState, pick: <T>(a: readonly T[]) => T): { prompt: string; pack: string } {
   const packId = (s.cfg.pack === 'mixed' ? pick(CHARADES_PACK_IDS) : s.cfg.pack) as CharadesPack;
-  const all = CHARADES_PACKS[packId].prompts as readonly string[];
+  const pack = CHARADES_PACKS[packId].prompts as readonly string[];
+  const all = s.bots?.includes(s.queue[s.turnIndex]!) ? pack.filter(hasClues) : pack;
   const fresh = all.filter((p) => !s.used.includes(p));
   const prompt = pick(fresh.length ? fresh : all);
   s.used.push(prompt);

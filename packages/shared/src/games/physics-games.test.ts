@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { simulate } from '../physics.js';
+import { simulate, trackAt } from '../physics.js';
 import { carrom, CARROM_TABLE, initialDiscs, strikerSpot, type CarromState } from './carrom.js';
 import { goli, initialMarbles, MAX_RUN, RING, type GoliState } from './goli.js';
 import { stapoo, boxAt, boxCentre, hopPath, STAPOO_ROWS, ROW_DEPTH, type StapooState } from './stapoo.js';
@@ -29,6 +29,27 @@ describe('physics', () => {
     expect(b.x).toBeGreaterThan(a.x);
   });
 
+  it('the recorded paths match the simulation closely at every moment, and end exactly where the discs do', () => {
+    for (const [pos, angle, power] of [[0.5, -Math.PI / 2, 1], [0.2, -1.2, 0.7], [0.8, -2.2, 0.45]] as const) {
+      const [x, y] = strikerSpot(0, pos);
+      const input = [...initialDiscs(), { id: 'S', x, y, vx: Math.cos(angle) * power * 2600, vy: Math.sin(angle) * power * 2600, r: 24, m: 2.2 }];
+      const r = simulate(input, CARROM_TABLE, 'S');
+      expect(JSON.stringify(r.tracks).length).toBeLessThan(20_000);
+      for (const d of r.discs) {
+        const t = r.tracks.find((q) => r.ids[q[0]!] === d.id);
+        const [ex, ey] = t ? trackAt(t, r.durationMs, CARROM_TABLE.friction) : [input.find((i) => i.id === d.id)!.x, input.find((i) => i.id === d.id)!.y];
+        expect(Math.hypot(ex - d.x, ey - d.y), d.id).toBeLessThan(0.2);
+      }
+      // No jumps: nothing moves further in 4 ms than the striker's top speed allows (plus the nudge of a collision).
+      for (const t of r.tracks)
+        for (let ms = 0; ms < r.durationMs; ms += 4) {
+          const [ax, ay] = trackAt(t, ms, CARROM_TABLE.friction);
+          const [bx, by] = trackAt(t, ms + 4, CARROM_TABLE.friction);
+          expect(Math.hypot(bx - ax, by - ay)).toBeLessThan(26);
+        }
+    }
+  });
+
   it('the carrom starting layout has 19 non-overlapping pieces', () => {
     const d = initialDiscs();
     expect(d).toHaveLength(19);
@@ -47,7 +68,8 @@ describe('Carrom', () => {
     expect(s.last!.pocketed).toEqual([seat0.colour === 'white' ? 'W0' : 'B0']);
     expect(s.pocketed[seat0.colour]).toBe(1);
     expect(s.turn).toBe(0);
-    expect(s.last!.frames.length).toBeGreaterThan(5);
+    expect(s.last!.tracks.length).toBe(2); // the striker and the coin
+    expect(s.last!.hits.length).toBeGreaterThan(0);
     expect(JSON.stringify(s.last).length).toBeLessThan(20_000);
   });
 

@@ -4,7 +4,7 @@ import { CHARADES_EMOJI, CHARADES_GESTURES, type CharadesState, type CharadesTur
 import { Button, Countdown, Input } from '@/components/ui';
 import { play } from '@/lib/sound';
 import { Emblem, gearOf } from '@/components/Gear';
-import { PlayerStrip, TEAM_LABEL, playerById, type BoardProps } from './common';
+import { PlayerStrip, UpNext, TEAM_LABEL, playerById, type BoardProps } from './common';
 
 type TurnView = Omit<CharadesTurn, 'prompt'> & { prompt: string | null; shape: number[]; packLabel: string };
 type View = Omit<CharadesState, 'turn'> & { turn: TurnView | null };
@@ -56,7 +56,7 @@ export default function CharadesBoard({ game: g, snap, me, isPlayer, act, pendin
           {g.phase === 'acting' && (isActor ? <span className="hl">Act it out — no words!</span> : canGuess ? <span className="hl">Guess what {name(t.actor)} is acting</span> : `${name(t.actor)} is acting for ${TEAM_LABEL[actorTeam as 0 | 1] ?? 'everyone'}`)}
           {g.phase === 'reveal' && (t.solvedBy ? `${name(t.solvedBy)} got it!` : 'Time’s up!')}
         </p>
-        <Countdown deadline={snap.deadline} total={g.phase === 'acting' ? g.cfg.turnSeconds : undefined} />
+        {g.phase === 'reveal' ? <UpNext>{g.turnIndex + 1 < g.queue.length ? 'Next turn coming up…' : 'Final scores coming up…'}</UpNext> : <Countdown deadline={snap.deadline} total={g.phase === 'acting' ? g.cfg.turnSeconds : undefined} />}
       </div>
 
       {/* Prompt card */}

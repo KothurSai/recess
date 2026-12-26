@@ -76,7 +76,7 @@ export function PlayerStrip({
 }
 
 /** One line telling the viewer exactly what's happening, plus the turn clock. */
-export function TurnBanner({ snap, me, yourTurn, waitingFor, total, children }: { snap: RoomSnapshot; me: string; yourTurn: ReactNode; waitingFor?: ReactNode; total?: number; children?: ReactNode }) {
+export function TurnBanner({ snap, me, yourTurn, waitingFor, total, upNext, children }: { snap: RoomSnapshot; me: string; yourTurn: ReactNode; waitingFor?: ReactNode; total?: number; upNext?: string | false; children?: ReactNode }) {
   const mine = snap.activePlayers.includes(me);
   const names = snap.activePlayers.map((id) => playerById(snap, id)?.displayName ?? 'Player');
   return (
@@ -92,10 +92,15 @@ export function TurnBanner({ snap, me, yourTurn, waitingFor, total, children }: 
       </motion.p>
       <div className="flex items-center gap-3">
         {children}
-        <Countdown deadline={snap.deadline} total={total} />
+        {upNext ? <UpNext>{upNext}</UpNext> : <Countdown deadline={snap.deadline} total={total} />}
       </div>
     </div>
   );
+}
+
+/** Shown instead of the clock while results are up: there's nothing to hurry for. */
+export function UpNext({ children }: { children: ReactNode }) {
+  return <span className="text-sm font-semibold text-ink-2">{children}</span>;
 }
 
 /** Hand-drawn X mark. */

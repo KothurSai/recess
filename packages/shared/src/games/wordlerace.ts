@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { assertGame, type GameModule } from '../engine.js';
+import { deal } from '../deal.js';
 import { WORDLE_ANSWERS } from '../data/typing.js';
 import { parseWith } from './util.js';
 import { rankOutcome } from './turns.js';
@@ -95,7 +96,7 @@ export const wordleRace: GameModule<WordleState, WordleAction, WordleConfig> = {
       names: Object.fromEntries(players.map((p) => [p.id, p.name])),
       players: ids,
       round: 0,
-      secrets: ctx.rng.shuffle(WORDLE_ANSWERS).slice(0, cfg.rounds),
+      secrets: deal(ctx, WORDLE_ANSWERS, cfg.rounds),
       phase: 'play',
       roundStart: ctx.now,
       boards: freshBoards(ids),

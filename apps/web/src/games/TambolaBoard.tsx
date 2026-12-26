@@ -25,7 +25,14 @@ export default function TambolaBoard({ game: g, snap, me, isPlayer, act, pending
     spoken.current = g.called.length;
     if (speak && last) say(`housie/${last}`, { force: true });
   }, [g.called.length, last, speak]);
-  const isDabbed = (n: number) => (autoDab ? called.has(n) : dabbed.has(n));
+  // Only called numbers can be marked.
+  const isDabbed = (n: number) => called.has(n) && (autoDab || dabbed.has(n));
+  const [early, setEarly] = useState<{ n: number; k: number } | null>(null);
+  useEffect(() => {
+    if (!early) return;
+    const t = setTimeout(() => setEarly(null), 2200);
+    return () => clearTimeout(t);
+  }, [early]);
   const strikes = g.strikes[me] ?? 0;
   const dauber = gearOf(snap, me)?.emblem;
   const blocked = strikes >= 3;
@@ -70,13 +77,17 @@ export default function TambolaBoard({ game: g, snap, me, isPlayer, act, pending
                             ) : (
                               <button
                                 disabled={autoDab || !isPlayer}
-                                onClick={() => setDabbed((d) => { const x = new Set(d); if (x.has(n)) x.delete(n); else x.add(n); return x; })}
+                                onClick={() => {
+                                  if (!called.has(n)) return setEarly((e) => ({ n, k: (e?.k ?? 0) + 1 }));
+                                  setEarly(null);
+                                  setDabbed((d) => { const x = new Set(d); if (x.has(n)) x.delete(n); else x.add(n); return x; });
+                                }}
                                 aria-pressed={isDabbed(n)}
                                 className={clsx('relative grid aspect-square w-full place-items-center font-display text-sm font-bold sm:text-lg', isDabbed(n) && 'text-paper')}
                               >
                                 {isDabbed(n) && <span className="stamp absolute inset-0.5 rounded-full bg-c-red/90" aria-hidden />}
                                 {isDabbed(n) && dauber && <Sticker e={dauber} size={26} className="stamp absolute -right-1.5 -top-1.5 z-10" />}
-                                <span className="relative">{n}</span>
+                                <span key={early?.n === n ? early.k : 0} className={clsx('relative', early?.n === n && 'wiggle text-bad')}>{n}</span>
                               </button>
                             )}
                           </td>
@@ -85,6 +96,7 @@ export default function TambolaBoard({ game: g, snap, me, isPlayer, act, pending
                     ))}
                   </tbody>
                 </table>
+                <p className="mt-2 min-h-6 text-center text-sm font-semibold text-bad" role="status">{early && t.flat().includes(early.n) ? `${early.n} hasn’t been called yet` : ''}</p>
               </div>
               {isPlayer && !g.finished && (
                 <div className="flex flex-wrap justify-center gap-2">

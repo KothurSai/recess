@@ -131,6 +131,7 @@ export function moderationRoutes(app: FastifyInstance, deps: Deps, rt: Realtime)
       if (rows.length) await tx.insert(moderationActions).values({ targetId: me.id, moderatorId: me.id, action: 'delete-guest', reason: rows.map((r) => r.name).join(', ').slice(0, 500) });
       return rows.length;
     });
+    for (const { id } of found) await rt.rooms.seen.forget(id);
     return { deleted: gone };
   });
 

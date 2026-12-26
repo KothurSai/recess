@@ -51,6 +51,7 @@ This document describes the whole RECESS app: what it is, how every screen looks
 - [28. Waiting room, chat bar and quiet rooms (0.5.0)](#28-waiting-room-chat-bar-and-quiet-rooms-050)
 - [29. Email confirmation and names (0.6.0)](#29-email-confirmation-and-names-060)
 - [30. Finding people, lobbies, bot levels and endings (0.7.0)](#30-finding-people-lobbies-bot-levels-and-endings-070)
+- [31. Shots and fresh questions (0.8.0)](#31-shots-and-fresh-questions-080)
 
 **[Part VI: appendices (source text)](#part-vi-appendices-source-text)**
 
@@ -657,7 +658,7 @@ Migrations run by themselves on start and can be repeated safely. The third migr
 1. If a public lobby for the game exists whose host is online, join it.
 2. Otherwise take people already waiting for this game (enough to reach the minimum number of players), skipping anyone blocked in either direction and anyone who has started something else meanwhile.
 3. If enough people are found, a room is made and the game starts at once with default settings.
-4. Otherwise wait. A player waits for one game at a time. After `BOT_OFFER_SECONDS` (7, plus up to a second) the server sends `offerBot: true` and **keeps the player in the queue**.
+4. Otherwise wait. A player waits for one game at a time. After `BOT_OFFER_SECONDS` (5) the server sends `offerBot: true` and **keeps the player in the queue**.
 
 `bot:play` first repeats steps 1–3, so a real person always wins over a bot. Only then does it make a private table with bots and start.
 
@@ -1507,7 +1508,7 @@ New slots, all cosmetic: `table` (a full colour theme for the game area, own scr
 
 ### 27.6 Bots
 
-`think()` spreads delays log-normally (about 10% snap decisions, 12% long hesitations). The driver adds a personal tempo of 1 to 1.35 that drifts, never beyond 70% of the time left. Ludo and Snake and Ladder wait 130 ms per step for the last token. A bot answers a reaction 45% of the time. A bot is offered after `BOT_OFFER_SECONDS` (7) plus up to a second.
+`think()` spreads delays log-normally (about 10% snap decisions, 12% long hesitations). The driver adds a personal tempo of 1 to 1.35 that drifts, never beyond 70% of the time left. Ludo and Snake and Ladder wait 130 ms per step for the last token. A bot answers a reaction 45% of the time. A bot is offered after `BOT_OFFER_SECONDS` (5).
 
 ### 27.7 Truth or Dare
 
@@ -1554,6 +1555,14 @@ This replaces earlier rules on matchmaking, hidden bot strength, private-only st
 
 **Admins** own every shop item while they are admins; nothing is written to their inventory.
 
+## 31. Shots and fresh questions (0.8.0)
+
+**Shots.** `simulate` returns `tracks`: per disc, a point `[t, x, y, speed]` wherever it was hit, bounced, fell in or stopped. `trackAt(track, t, friction)` gives the place at any moment. `games/shot.tsx` moves each piece as its own layer, directly on every frame. A shot by someone else is preceded by `SHOT_SLIDE_MS` (striker to its spot) and `SHOT_AIM_MS` (drawn back); clocks and bots allow for it.
+
+**Fresh questions.** `deal(ctx, items, n)` gives items nobody at the table has had, then those seen longest ago. `ctx.seen` comes from the server's `rooms/seen.ts`: per player and game, up to 900 short codes, saved in the store for 14 days, deleted with the account. Used by Would You Rather, Truth or Dare, Dumb Charades, Hangman, 20 Questions, Skribbl, Type Racer, Wordle Race, Name Place Animal Thing (letters) and Chinese Whispers (starters).
+
+**Between rounds** `TurnBanner` takes `upNext` and shows it instead of the clock.
+
 # Part VI: appendices (source text)
 
 ## Appendix A. Core contracts
@@ -1574,6 +1583,8 @@ Shared TypeScript files. Every game, both physics-based and real-time, depends o
  * Determinism: all randomness comes from the injected `Rng`, and all time
  * comes from `ctx.now`. That makes every game unit-testable and replayable.
  */
+
+import type { Seen } from './deal.js';
 
 export interface Rng {
   /** Float in [0, 1). */
@@ -1639,6 +1650,8 @@ export interface GameContext {
   /** Current room host (some games give the host referee powers). */
   hostId?: string;
   services?: GameServices;
+  /** What these players have been given before, so questions and words don't come round again (see deal.ts). */
+  seen?: Seen;
 }
 
 /** Thrown for any rejected player action. Message is safe to show players. */
@@ -1954,14 +1967,18 @@ export interface ShotResult {
   pocketed: string[];
   /** First disc the moving cue disc touched (null if none). */
   firstContact: string | null;
-  /** Frames for replay: [t(ms), ...[idIndex, x, y] for discs that moved]. Integers. */
-  frames: number[][];
+  /**
+   * How each disc that moved got there: [idIndex, then t(ms), x, y, speed for every point where it was hit,
+   * bounced, fell in or stopped]. Read with `trackAt`.
+   */
+  tracks: number[][];
+  /** Every knock worth hearing: [t(ms), speed]. */
+  hits: [number, number][];
   ids: string[];
   durationMs: number;
 }
 
 const DT = 1 / 240;
-const FRAME_EVERY = 12; // 20 fps of replay
 const MAX_SECONDS = 9;
 const REST = 4; // speed below which a disc stops (units/s)
 
@@ -1971,7 +1988,13 @@ export function simulate(input: Disc[], table: Table, cueId: string | null): Sho
   const ids = discs.map((d) => d.id);
   const pocketed: string[] = [];
   let firstContact: string | null = null;
-  const frames: number[][] = [];
+  const paths = new Map<Disc, number[]>();
+  const hits: [number, number][] = [];
+  const turned = new Set<Disc>();
+  const ms = (n: number) => Math.round(n * DT * 1000);
+  const r1 = (n: number) => Math.round(n * 10) / 10;
+  const point = (d: Disc, at: number) => [ms(at), r1(d.x), r1(d.y), Math.round(Math.hypot(d.vx, d.vy))];
+  discs.forEach((d, i) => { if (d.vx || d.vy) paths.set(d, [i, ...point(d, 0)]); });
   const maxSteps = Math.round(MAX_SECONDS / DT);
   let step = 0;
   const live = () => discs.filter((d) => !d.out);
@@ -1987,6 +2010,7 @@ export function simulate(input: Disc[], table: Table, cueId: string | null): Sho
       if (ns <= REST) {
         d.vx = 0;
         d.vy = 0;
+        turned.add(d);
         continue;
       }
       d.vx *= ns / sp;
@@ -2005,6 +2029,7 @@ export function simulate(input: Disc[], table: Table, cueId: string | null): Sho
           d.x = p.x;
           d.y = p.y;
           pocketed.push(d.id);
+          turned.add(d);
           break;
         }
       }
@@ -2013,10 +2038,15 @@ export function simulate(input: Disc[], table: Table, cueId: string | null): Sho
     // Rails.
     if (table.walls) {
       for (const d of live()) {
+        const { vx, vy } = d;
         if (d.x < d.r) { d.x = d.r; d.vx = Math.abs(d.vx) * table.rail; }
         if (d.x > table.w - d.r) { d.x = table.w - d.r; d.vx = -Math.abs(d.vx) * table.rail; }
         if (d.y < d.r) { d.y = d.r; d.vy = Math.abs(d.vy) * table.rail; }
         if (d.y > table.h - d.r) { d.y = table.h - d.r; d.vy = -Math.abs(d.vy) * table.rail; }
+        if (vx !== d.vx || vy !== d.vy) {
+          turned.add(d);
+          if (Math.hypot(vx, vy) > 250) hits.push([ms(step + 1), Math.round(Math.hypot(vx, vy) * 0.6)]);
+        }
       }
     }
 
@@ -2033,6 +2063,8 @@ export function simulate(input: Disc[], table: Table, cueId: string | null): Sho
         if (dist >= min || dist === 0) continue;
         const nx = dx / dist;
         const ny = dy / dist;
+        // Still until now: its path starts here.
+        for (const [i2, d] of [[i, a], [j, b]] as const) if (!paths.has(d)) paths.set(d, [discs.indexOf(L[i2]!), ms(step), r1(d.x), r1(d.y), 0]);
         // Separate overlap proportionally to inverse mass.
         const overlap = min - dist;
         const ia = 1 / a.m;
@@ -2047,6 +2079,9 @@ export function simulate(input: Disc[], table: Table, cueId: string | null): Sho
           if (a.id === cueId) firstContact = b.id;
           else if (b.id === cueId) firstContact = a.id;
         }
+        // Discs rolling along together touch at every step; only real knocks bend a path noticeably.
+        if (-rel > 12 || !a.vx && !a.vy || !b.vx && !b.vy) turned.add(a).add(b);
+        if (-rel > 40) hits.push([ms(step + 1), Math.round(-rel)]);
         const jImp = (-(1 + table.disc) * rel) / (ia + ib);
         a.vx -= jImp * ia * nx;
         a.vy -= jImp * ia * ny;
@@ -2055,32 +2090,40 @@ export function simulate(input: Disc[], table: Table, cueId: string | null): Sho
       }
     }
 
-    if (step % FRAME_EVERY === 0) frames.push(frameOf(step, discs, input));
+    for (const d of turned) paths.get(d)?.push(...point(d, step + 1));
+    turned.clear();
   }
-  frames.push(frameOf(step, discs, input));
-  // Only keep moving discs in frames (drop columns that never changed).
-  return { discs, pocketed, firstContact, frames: compact(frames, ids.length), ids, durationMs: Math.round(step * DT * 1000) };
+  // End every path exactly where its disc is (nudged a hair by a neighbour, or out of time and still rolling).
+  for (const [d, p] of paths) if (p.at(-3) !== r1(d.x) || p.at(-2) !== r1(d.y) || p.length < 9) p.push(ms(step), r1(d.x), r1(d.y), 0);
+  // One knock per moment is plenty.
+  const heard = hits.filter((h, i) => i === 0 || h[0] - hits[i - 1]![0] > 25).slice(0, 24);
+  return { discs, pocketed, firstContact, tracks: [...paths.values()], hits: heard, ids, durationMs: ms(step) };
 }
 
-function frameOf(step: number, discs: Disc[], _start: Disc[]): number[] {
-  const f = [Math.round(step * DT * 1000)];
-  discs.forEach((d, i) => f.push(i, Math.round(d.x), Math.round(d.y)));
-  return f;
+/**
+ * Where a disc is `t` ms into a shot, from its track (see ShotResult.tracks). Between two points it rolls in a
+ * straight line and slows down with the table's friction, so the motion is smooth at any frame rate.
+ */
+export function trackAt(track: readonly number[], t: number, friction: number): [number, number] {
+  const last = track.length - 4;
+  if (t <= track[1]!) return [track[2]!, track[3]!];
+  if (t >= track[last]!) return [track[last + 1]!, track[last + 2]!];
+  let i = 1;
+  while (track[i + 4]! <= t) i += 4;
+  const span = (track[i + 4]! - track[i]!) / 1000;
+  const at = (t - track[i]!) / 1000;
+  const v = track[i + 3]!;
+  // Distance rolled so far, as a share of the whole stretch.
+  const roll = (s: number) => { const q = Math.min(s, v / friction); return v * q - (friction * q * q) / 2; };
+  const whole = roll(span);
+  const k = whole > 0 ? Math.min(1, roll(at) / whole) : at / span;
+  return [track[i + 1]! + (track[i + 5]! - track[i + 1]!) * k, track[i + 2]! + (track[i + 6]! - track[i + 2]!) * k];
 }
 
-/** Remove discs whose position never changes across all frames, to keep payloads small. */
-function compact(frames: number[][], n: number): number[][] {
-  if (frames.length < 2) return frames;
-  const first = frames[0]!;
-  const moved = new Set<number>();
-  for (const f of frames)
-    for (let k = 0; k < n; k++) if (f[1 + k * 3 + 1] !== first[1 + k * 3 + 1] || f[1 + k * 3 + 2] !== first[1 + k * 3 + 2]) moved.add(k);
-  return frames.map((f) => {
-    const out = [f[0]!];
-    for (const k of moved) out.push(k, f[1 + k * 3 + 1]!, f[1 + k * 3 + 2]!);
-    return out;
-  });
-}
+/** Other people's shots start with the striker sliding into place (ms) and being drawn back (ms). */
+export const SHOT_SLIDE_MS = 700;
+export const SHOT_AIM_MS = 550;
+export const SHOT_INTRO_MS = SHOT_SLIDE_MS + SHOT_AIM_MS;
 
 /** Velocity from aim angle (radians, 0 = +x, π/2 = +y) and power 0..1. */
 export const shotVelocity = (angle: number, power: number, maxSpeed: number) => ({ vx: Math.cos(angle) * power * maxSpeed, vy: Math.sin(angle) * power * maxSpeed });
@@ -2203,6 +2246,8 @@ export interface BotWords {
   isWord(w: string): boolean;
   /** Any dictionary word starting with `prefix`, or null. */
   find(prefix: string, min: number, max: number, used: ReadonlySet<string>): string | null;
+  /** Picks something nobody at the table has had lately. */
+  fresh?<T>(items: readonly T[]): T;
 }
 
 export interface BotCtx {
@@ -2561,6 +2606,12 @@ h2.font-display { font-stretch: 88%; letter-spacing: -0.022em; text-wrap: balanc
   75% { transform: rotate(3deg); }
 }
 .wiggle { animation: wiggle 400ms ease-in-out; }
+/* Tokens you may move bounce on the spot. */
+@keyframes token-hop {
+  0%, 60%, 100% { transform: translateY(0); }
+  30% { transform: translateY(-7px); }
+}
+.token-hop { animation: token-hop 1.1s ease-in-out infinite; }
 
 /* A thrown stone dropping onto the court. */
 @keyframes stone-drop {
@@ -3556,158 +3607,38 @@ Used by Dumb Charades, Would You Rather, Truth or Dare, Hangman, Chinese Whisper
 export const HANGMAN_CATEGORIES = {
   animals: {
     label: 'Animals',
-    words: ['elephant', 'giraffe', 'kangaroo', 'penguin', 'cheetah', 'dolphin', 'octopus', 'peacock', 'squirrel', 'crocodile', 'butterfly', 'rhinoceros', 'hedgehog', 'flamingo', 'leopard', 'tortoise', 'chimpanzee', 'porcupine', 'jellyfish', 'camel', 'buffalo', 'parrot', 'scorpion', 'mongoose', 'sparrow'],
+    words: ['elephant', 'giraffe', 'kangaroo', 'penguin', 'cheetah', 'dolphin', 'octopus', 'peacock', 'squirrel', 'crocodile', 'butterfly', 'rhinoceros', 'hedgehog', 'flamingo', 'leopard', 'tortoise', 'chimpanzee', 'porcupine', 'jellyfish', 'camel', 'buffalo', 'parrot', 'scorpion', 'mongoose', 'sparrow', 'alligator', 'antelope', 'armadillo', 'baboon', 'badger', 'beaver', 'caterpillar', 'centipede', 'chameleon', 'cockroach', 'crab', 'dragonfly', 'eagle', 'earthworm', 'firefly', 'gazelle', 'gorilla', 'grasshopper', 'hippopotamus', 'hyena', 'iguana', 'jaguar', 'kingfisher', 'ladybird', 'langur', 'lizard', 'lobster', 'meerkat', 'monkey', 'nightingale', 'ostrich', 'otter', 'panther', 'pelican', 'pigeon', 'platypus', 'rabbit', 'raccoon', 'reindeer', 'salamander', 'seahorse'],
   },
   countries: {
     label: 'Countries',
-    words: ['india', 'brazil', 'canada', 'australia', 'germany', 'argentina', 'egypt', 'japan', 'mexico', 'nigeria', 'portugal', 'singapore', 'thailand', 'norway', 'kenya', 'indonesia', 'switzerland', 'bangladesh', 'vietnam', 'morocco', 'netherlands', 'nepal', 'iceland', 'peru', 'greece'],
+    words: ['india', 'brazil', 'canada', 'australia', 'germany', 'argentina', 'egypt', 'japan', 'mexico', 'nigeria', 'portugal', 'singapore', 'thailand', 'norway', 'kenya', 'indonesia', 'switzerland', 'bangladesh', 'vietnam', 'morocco', 'netherlands', 'nepal', 'iceland', 'peru', 'greece', 'afghanistan', 'austria', 'belgium', 'bhutan', 'bolivia', 'cambodia', 'chile', 'china', 'colombia', 'croatia', 'cuba', 'denmark', 'ethiopia', 'finland', 'france', 'ghana', 'hungary', 'iraq', 'ireland', 'italy', 'jamaica', 'jordan', 'kuwait', 'lebanon', 'madagascar', 'malaysia', 'maldives', 'mongolia', 'myanmar', 'oman', 'pakistan', 'philippines', 'poland', 'qatar', 'romania', 'russia', 'senegal', 'spain', 'sweden', 'turkey', 'uganda', 'ukraine'],
   },
   food: {
     label: 'Food',
-    words: ['biryani', 'samosa', 'dosa', 'pizza', 'noodles', 'chocolate', 'pancake', 'jalebi', 'sandwich', 'burger', 'icecream', 'popcorn', 'paneer', 'idli', 'momos', 'pasta', 'gulabjamun', 'khichdi', 'pakora', 'lasagna', 'cupcake', 'omelette', 'rasgulla', 'vadapav', 'sushi'],
+    words: ['biryani', 'samosa', 'dosa', 'pizza', 'noodles', 'chocolate', 'pancake', 'jalebi', 'sandwich', 'burger', 'icecream', 'popcorn', 'paneer', 'idli', 'momos', 'pasta', 'gulabjamun', 'khichdi', 'pakora', 'lasagna', 'cupcake', 'omelette', 'rasgulla', 'vadapav', 'sushi', 'barfi', 'bhel puri', 'butter chicken', 'chapati', 'cheesecake', 'chutney', 'coconut', 'cornflakes', 'croissant', 'cutlet', 'dhokla', 'doughnut', 'falafel', 'french fries', 'fried rice', 'garlic bread', 'halwa', 'hot chocolate', 'jackfruit', 'kachori', 'kebab', 'kulfi', 'lassi', 'lemonade', 'manchurian', 'marshmallow', 'masala dosa', 'milkshake', 'muffin', 'mushroom', 'naan', 'pani puri', 'paratha', 'pickle', 'pineapple', 'poha', 'pomegranate', 'pulao', 'rajma', 'sambar', 'spaghetti', 'spring roll', 'strawberry', 'tandoori', 'toffee', 'upma', 'uttapam', 'waffle', 'watermelon'],
   },
   school: {
     label: 'School',
-    words: ['blackboard', 'notebook', 'sharpener', 'eraser', 'compass', 'protractor', 'headmaster', 'assembly', 'homework', 'timetable', 'uniform', 'library', 'canteen', 'playground', 'examination', 'geography', 'chemistry', 'stapler', 'backpack', 'attendance', 'recess', 'principal', 'classroom', 'dictionary', 'scholarship'],
+    words: ['blackboard', 'notebook', 'sharpener', 'eraser', 'compass', 'protractor', 'headmaster', 'assembly', 'homework', 'timetable', 'uniform', 'library', 'canteen', 'playground', 'examination', 'geography', 'chemistry', 'stapler', 'backpack', 'attendance', 'recess', 'principal', 'classroom', 'dictionary', 'scholarship', 'admission', 'algebra', 'alphabet', 'astronomy', 'auditorium', 'bell', 'bench', 'biology', 'bookshelf', 'calculator', 'calendar', 'cardboard', 'certificate', 'chalk', 'computer', 'corridor', 'crayon', 'debate', 'detention', 'diary', 'duster', 'economics', 'envelope', 'equation', 'farewell', 'geometry', 'globe', 'grammar', 'graduation', 'history', 'hostel', 'hall ticket', 'ink', 'laboratory', 'lunchbox', 'magazine', 'marksheet', 'microscope', 'monitor', 'multiplication', 'number line', 'orchestra', 'paintbrush', 'paperclip', 'physics', 'projector', 'quiz', 'report card', 'rucksack', 'science fair', 'semester', 'spelling bee', 'staff room', 'syllabus', 'teacher', 'textbook', 'vacation', 'whiteboard'],
   },
   sports: {
     label: 'Sports',
-    words: ['cricket', 'football', 'badminton', 'kabaddi', 'hockey', 'basketball', 'tennis', 'volleyball', 'swimming', 'wrestling', 'archery', 'cycling', 'marathon', 'gymnastics', 'chess', 'boxing', 'carrom', 'skating', 'athletics', 'squash', 'baseball', 'rowing', 'karate', 'snooker', 'fencing'],
+    words: ['cricket', 'football', 'badminton', 'kabaddi', 'hockey', 'basketball', 'tennis', 'volleyball', 'swimming', 'wrestling', 'archery', 'cycling', 'marathon', 'gymnastics', 'chess', 'boxing', 'carrom', 'skating', 'athletics', 'squash', 'baseball', 'rowing', 'karate', 'snooker', 'fencing', 'arm wrestling', 'bowling', 'canoeing', 'climbing', 'croquet', 'curling', 'darts', 'deadlift', 'discus throw', 'diving', 'dodgeball', 'equestrian', 'figure skating', 'formula one', 'free kick', 'golf', 'goalkeeper', 'handball', 'high jump', 'hurdles', 'ice hockey', 'javelin', 'judo', 'kayaking', 'kho kho', 'lacrosse', 'long jump', 'medal', 'netball', 'penalty', 'polo', 'pole vault', 'racing', 'referee', 'relay race', 'rugby', 'sailing', 'scoreboard', 'shooting', 'skiing', 'skipping', 'sprint', 'stadium', 'surfing', 'table tennis', 'taekwondo', 'triathlon', 'trophy', 'tug of war', 'umpire', 'weightlifting', 'wicket', 'yoga'],
   },
 } as const;
 export type HangmanCategory = keyof typeof HANGMAN_CATEGORIES;
 
-export const WYR_PACKS = {
-  classic: {
-    label: 'Classic',
-    prompts: [
-      ['be able to fly', 'be invisible'],
-      ['never use social media again', 'never watch TV again'],
-      ['always be 10 minutes late', 'always be 20 minutes early'],
-      ['have more time', 'have more money'],
-      ['live without music', 'live without movies'],
-      ['speak every language', 'play every instrument'],
-      ['explore space', 'explore the deep ocean'],
-      ['have a rewind button', 'have a pause button for life'],
-      ['know the future', 'change the past'],
-      ['only whisper', 'only shout'],
-      ['have unlimited free travel', 'never pay for food again'],
-      ['be the funniest person in the room', 'be the smartest'],
-    ],
-  },
-  school: {
-    label: 'School days',
-    prompts: [
-      ['have homework every day', 'have exams every week'],
-      ['sit on the first bench', 'sit on the last bench'],
-      ['be the class monitor', 'be the sports captain'],
-      ['have a 2-hour lunch break', 'finish school at noon'],
-      ['repeat your favourite school year', 'skip straight to graduation'],
-      ['give a speech in assembly', 'sing in the annual day function'],
-      ['have the strictest teacher who is fair', 'the nicest teacher who grades randomly'],
-      ['lose your homework', 'lose your tiffin box'],
-      ['have PT every period', 'never have PT again'],
-      ['write with a fountain pen forever', 'write with a pencil forever'],
-    ],
-  },
-  food: {
-    label: 'Food fights',
-    prompts: [
-      ['eat only biryani forever', 'eat only dosa forever'],
-      ['give up chocolate', 'give up chips'],
-      ['always eat spicy food', 'never eat spicy food'],
-      ['have chai forever', 'have coffee forever'],
-      ['eat street food every day', 'eat home food every day'],
-      ['only eat breakfast foods', 'never eat breakfast foods again'],
-      ['eat a raw onion', 'drink a glass of pickle juice'],
-      ['have dessert before every meal', 'never have dessert'],
-    ],
-  },
-  powers: {
-    label: 'Superpowers',
-    prompts: [
-      ['read minds', 'see through walls'],
-      ['teleport', 'time travel'],
-      ['control the weather', 'talk to animals'],
-      ['never need sleep', 'never need food'],
-      ['be super strong', 'be super fast'],
-      ['breathe underwater', 'survive in space'],
-      ['shape-shift', 'duplicate yourself'],
-      ['heal others', 'heal yourself instantly'],
-    ],
-  },
-} as const;
-export type WyrPack = keyof typeof WYR_PACKS;
-
 export const TWENTY_Q_SECRETS: Record<'person' | 'place' | 'animal' | 'thing', string[]> = {
-  person: ['a teacher', 'a pilot', 'a doctor', 'a chef', 'an astronaut', 'a cricketer', 'a magician', 'a firefighter', 'a farmer', 'a detective'],
-  place: ['a library', 'a beach', 'a railway station', 'a zoo', 'a hospital', 'a cinema hall', 'a desert', 'the moon', 'a temple', 'a stadium'],
-  animal: ['an elephant', 'a penguin', 'a snake', 'a cat', 'a shark', 'a parrot', 'a camel', 'a frog', 'an owl', 'a tiger'],
-  thing: ['an umbrella', 'a pencil', 'a bicycle', 'a mirror', 'a laptop', 'a pressure cooker', 'a kite', 'a football', 'a clock', 'a toothbrush'],
+  person: ['a teacher', 'a pilot', 'a doctor', 'a chef', 'an astronaut', 'a cricketer', 'a magician', 'a firefighter', 'a farmer', 'a detective', 'a nurse', 'a singer', 'a tailor', 'a police officer', 'a dentist', 'a painter', 'a king', 'a clown', 'a soldier', 'a bus driver', 'a pirate', 'a ghost', 'a barber', 'a judge', 'a baby'],
+  place: ['a library', 'a beach', 'a railway station', 'a zoo', 'a hospital', 'a cinema hall', 'a desert', 'the moon', 'a temple', 'a stadium', 'an airport', 'a park', 'a museum', 'a kitchen', 'a farm', 'a jungle', 'a school', 'a swimming pool', 'a castle', 'a prison', 'an island', 'a mountain', 'a hotel', 'a market', 'a haunted house'],
+  animal: ['an elephant', 'a penguin', 'a snake', 'a cat', 'a shark', 'a parrot', 'a camel', 'a frog', 'an owl', 'a tiger', 'a dog', 'a horse', 'a cow', 'a peacock', 'a monkey', 'a giraffe', 'a dolphin', 'a crocodile', 'a rabbit', 'a butterfly', 'a bat', 'a tortoise', 'a mosquito', 'a spider', 'a hen'],
+  thing: ['an umbrella', 'a pencil', 'a bicycle', 'a mirror', 'a laptop', 'a pressure cooker', 'a kite', 'a football', 'a clock', 'a toothbrush', 'a guitar', 'a book', 'a chair', 'a mobile phone', 'a refrigerator', 'a pillow', 'a pair of glasses', 'a candle', 'a knife', 'an aeroplane', 'a school bag', 'a television', 'a cricket bat', 'a ring', 'a balloon'],
 };
 
-export const TRUTH_OR_DARE_PACKS = {
-  mild: {
-    label: 'Mild (friends)',
-    truths: [
-      'What was your most embarrassing moment in school?',
-      'Who was your favourite teacher and why?',
-      'What is the silliest thing you have ever cried about?',
-      'What is a habit you are secretly proud of?',
-      'What is the last lie you told?',
-      'Which app do you spend the most time on?',
-      'What is your guilty-pleasure song?',
-      'What is the weirdest food combination you enjoy?',
-      'Have you ever pretended to be sick to skip something?',
-      'What is one thing you would change about yourself?',
-      'What is your most irrational fear?',
-      'What is the best compliment you have ever received?',
-    ],
-    dares: [
-      'Talk in a robot voice until your next turn.',
-      'Do your best impression of a teacher everyone knows.',
-      'Send a 👋 to the third person in your recent chats.',
-      'Do 10 jumping jacks on camera.',
-      'Sing the chorus of any song in a funny accent.',
-      'Speak only in questions until your next turn.',
-      'Share the last photo in your gallery (if you’re comfortable).',
-      'Do a dramatic movie-trailer voice describing your day.',
-      'Balance a spoon on your nose for 10 seconds.',
-      'Write a two-line poem about the player to your left.',
-      'Make up a new handshake and teach it to someone.',
-      'Act like a cricket commentator for the next minute.',
-    ],
-  },
-  spicy: {
-    label: 'Bold (close friends)',
-    truths: [
-      'Who in this room would you trust with your phone unlocked?',
-      'What is the most childish thing you still do?',
-      'What is a secret talent nobody here knows about?',
-      'What is something you have never told your parents?',
-      'Which friend do you text the most?',
-      'What is the most rebellious thing you have done?',
-      'What is the worst gift you have ever received?',
-      'What is something you pretend to like but actually hate?',
-    ],
-    dares: [
-      'Let the group pick your profile picture for one hour.',
-      'Call a friend and sing “Happy Birthday” even if it isn’t their birthday.',
-      'Read your last sent message aloud.',
-      'Let someone in the room post a status for you (keep it kind).',
-      'Speak in rhymes until your next turn.',
-      'Do your best dance move for 15 seconds.',
-      'Tell the group a joke. If nobody laughs, do another dare.',
-      'Imitate another player until someone guesses who.',
-    ],
-  },
-} as const;
-export type TruthOrDarePack = keyof typeof TRUTH_OR_DARE_PACKS;
-
 export const DRAWING_WORDS = {
-  easy: ['sun', 'house', 'tree', 'cat', 'fish', 'car', 'ball', 'star', 'cup', 'apple', 'kite', 'boat', 'moon', 'flower', 'book', 'chair', 'hat', 'clock', 'bird', 'umbrella', 'egg', 'shoe', 'key', 'door', 'bed', 'pen', 'leaf', 'cloud', 'bus', 'train', 'bell', 'drum', 'duck', 'frog', 'ant', 'heart', 'banana', 'mango', 'candle', 'bottle', 'spoon', 'glasses', 'ring', 'sock', 'tent', 'snail', 'pencil', 'ladder', 'balloon', 'crown', 'carrot', 'phone', 'lamp', 'window', 'bread', 'cake', 'dog', 'cow', 'goat', 'spider'],
-  medium: ['bicycle', 'rainbow', 'snowman', 'rocket', 'guitar', 'butterfly', 'castle', 'elephant', 'pizza', 'robot', 'ladder', 'lighthouse', 'scissors', 'mountain', 'camera', 'dinosaur', 'cricket bat', 'auto rickshaw', 'ice cream', 'telescope', 'helicopter', 'penguin', 'octopus', 'giraffe', 'kangaroo', 'pineapple', 'sandwich', 'mermaid', 'pirate', 'tractor', 'skateboard', 'headphones', 'backpack', 'toothbrush', 'peacock', 'samosa', 'temple', 'windmill', 'cactus', 'anchor', 'treehouse', 'carrom board', 'paper boat', 'school bag', 'sunflower', 'igloo', 'compass', 'microphone', 'hammock', 'fire engine', 'scarecrow', 'trophy', 'popcorn', 'chess', 'tortoise', 'jellyfish', 'submarine', 'campfire', 'calculator', 'hot air balloon'],
-  hard: ['traffic jam', 'homework', 'birthday party', 'thunderstorm', 'treasure map', 'roller coaster', 'school bus', 'firework', 'haunted house', 'time machine', 'parachute', 'volcano', 'tug of war', 'hopscotch', 'jigsaw puzzle', 'magnifying glass', 'tightrope', 'spaceship', 'waterfall', 'fortune teller', 'monsoon', 'sleepover', 'stage fright', 'lunch break', 'sunburn', 'power cut', 'exam result', 'traffic police', 'wedding', 'cricket match', 'hide and seek', 'shooting star', 'black hole', 'lost and found', 'night shift', 'snakes and ladders', 'news reader', 'deep sea diver', 'mirror maze', 'class monitor', 'pillow fight', 'loud alarm', 'fashion show', 'echo', 'gravity', 'hiccup', 'daydream', 'nightmare', 'invisible man', 'rush hour', 'standing ovation', 'jet lag', 'brain freeze', 'photobomb', 'sandcastle', 'bungee jump', 'magic trick', 'last bench', 'kite festival', 'water balloon'],
+  easy: ['sun', 'house', 'tree', 'cat', 'fish', 'car', 'ball', 'star', 'cup', 'apple', 'kite', 'boat', 'moon', 'flower', 'book', 'chair', 'hat', 'clock', 'bird', 'umbrella', 'egg', 'shoe', 'key', 'door', 'bed', 'pen', 'leaf', 'cloud', 'bus', 'train', 'bell', 'drum', 'duck', 'frog', 'ant', 'heart', 'banana', 'mango', 'candle', 'bottle', 'spoon', 'glasses', 'ring', 'sock', 'tent', 'snail', 'pencil', 'ladder', 'balloon', 'crown', 'carrot', 'phone', 'lamp', 'window', 'bread', 'cake', 'dog', 'cow', 'goat', 'spider', 'arm', 'baby', 'bag', 'bat', 'bee', 'belt', 'bone', 'bowl', 'box', 'branch', 'bridge', 'broom', 'brush', 'bucket', 'button', 'cap', 'chalk', 'cheese', 'cherry', 'circle', 'coat', 'coconut', 'coin', 'comb', 'cookie', 'crab', 'desk', 'dice', 'dress', 'ear', 'envelope', 'eye', 'face', 'fan', 'feather', 'fence', 'finger', 'fire', 'flag', 'foot', 'fork', 'glove', 'grapes', 'grass', 'guava', 'hammer', 'hand', 'hen', 'hill', 'horse', 'jar', 'jug', 'kettle', 'knife', 'leg', 'lemon', 'letter', 'lion', 'lips', 'lock', 'milk', 'mouse', 'mouth', 'mug', 'nail', 'neck', 'nest', 'nose', 'onion', 'orange', 'owl', 'paint', 'pan', 'paper', 'parrot', 'peacock feather', 'pear', 'pig', 'pillow', 'plate', 'pond', 'pot', 'potato', 'rabbit', 'rain', 'river', 'road', 'rope', 'rose', 'ruler', 'saw', 'shell', 'ship', 'shirt', 'skirt', 'snake', 'soap', 'sofa', 'square', 'stairs', 'stick', 'stone', 'strawberry', 'sweet', 'table', 'tail', 'tap', 'tie', 'tomato', 'tongue', 'tooth', 'towel', 'toy', 'triangle', 'turtle', 'vase', 'violin', 'wall', 'watch', 'water', 'watermelon', 'well', 'wheel', 'whistle', 'wing', 'worm', 'zip', 'arrow', 'bangle', 'bulb', 'crayon', 'dosa', 'eraser', 'garland', 'idli', 'jalebi', 'laddu', 'mat', 'matka', 'mosquito', 'lizard', 'mirror', 'notebook', 'pigeon', 'plane', 'roti', 'slippers', 'stool', 'swing', 'tiffin box', 'torch', 'tray', 'truck', 'turban'],
+  medium: ['bicycle', 'rainbow', 'snowman', 'rocket', 'guitar', 'butterfly', 'castle', 'elephant', 'pizza', 'robot', 'ladder', 'lighthouse', 'scissors', 'mountain', 'camera', 'dinosaur', 'cricket bat', 'auto rickshaw', 'ice cream', 'telescope', 'helicopter', 'penguin', 'octopus', 'giraffe', 'kangaroo', 'pineapple', 'sandwich', 'mermaid', 'pirate', 'tractor', 'skateboard', 'headphones', 'backpack', 'toothbrush', 'peacock', 'samosa', 'temple', 'windmill', 'cactus', 'anchor', 'treehouse', 'carrom board', 'paper boat', 'school bag', 'sunflower', 'igloo', 'compass', 'microphone', 'hammock', 'fire engine', 'scarecrow', 'trophy', 'popcorn', 'chess', 'tortoise', 'jellyfish', 'submarine', 'campfire', 'calculator', 'hot air balloon', 'accordion', 'airport', 'alien', 'ambulance', 'angel', 'aquarium', 'astronaut', 'axe', 'badminton', 'bandage', 'barbecue', 'basket', 'bathtub', 'beehive', 'binoculars', 'biryani', 'blackboard', 'bow and arrow', 'bowling', 'boxing gloves', 'bride', 'broken heart', 'bulldozer', 'bullet train', 'bullock cart', 'camel', 'candy floss', 'caterpillar', 'ceiling fan', 'chandelier', 'chimney', 'chopsticks', 'circus', 'clown', 'cobra', 'coconut tree', 'compass box', 'cooker', 'crane', 'cricket stumps', 'crocodile', 'cupcake', 'cycle rickshaw', 'deer', 'diamond', 'dolphin', 'donkey', 'doughnut', 'dragon', 'drone', 'eagle', 'earphones', 'elevator', 'escalator', 'ferris wheel', 'flute', 'football', 'fountain', 'fox', 'frying pan', 'ghost', 'globe', 'goalpost', 'golf', 'gorilla', 'hairdryer', 'harmonium', 'hedgehog', 'high heels', 'hockey stick', 'honey', 'horseshoe', 'iron', 'ironing board', 'island', 'joker', 'juice', 'keyboard', 'king', 'kite string', 'ladybird', 'lantern', 'laptop', 'lawn mower', 'lift', 'lipstick', 'lobster', 'locket', 'magnet', 'mango tree', 'maze', 'medal', 'metro train', 'mic stand', 'milkshake', 'monkey', 'mosque', 'motorbike', 'moustache', 'mushroom', 'necklace', 'ninja', 'noodles', 'origami', 'ostrich', 'paint brush', 'palm tree', 'panda', 'pani puri', 'parrot cage', 'passport', 'petrol pump', 'piano', 'piggy bank', 'pillow cover', 'pirate ship', 'plug', 'polar bear', 'police car', 'pumpkin', 'puppet', 'puzzle', 'queen', 'racing car', 'radio', 'rain boots', 'rangoli', 'remote control', 'rhinoceros', 'rocking chair', 'roller skates', 'sari', 'satellite', 'saxophone', 'school bell', 'scooter', 'seesaw', 'sewing machine', 'shark', 'shield', 'shower', 'sitar', 'skeleton', 'slide', 'sling bag', 'snowflake', 'soap bubble', 'spider web', 'stethoscope', 'strainer', 'suitcase', 'sunglasses', 'sword', 'tabla', 'taj mahal', 'taxi', 'teapot', 'teddy bear', 'television', 'tiger', 'toaster', 'toilet', 'traffic light', 'treasure chest', 'trumpet', 'typewriter', 'unicorn', 'vacuum cleaner', 'vending machine', 'volleyball', 'waffle', 'walking stick', 'washing machine', 'watering can', 'whale', 'wheelbarrow', 'wheelchair', 'wig', 'witch', 'wizard', 'yo-yo', 'zebra'],
+  hard: ['traffic jam', 'homework', 'birthday party', 'thunderstorm', 'treasure map', 'roller coaster', 'school bus', 'firework', 'haunted house', 'time machine', 'parachute', 'volcano', 'tug of war', 'hopscotch', 'jigsaw puzzle', 'magnifying glass', 'tightrope', 'spaceship', 'waterfall', 'fortune teller', 'monsoon', 'sleepover', 'stage fright', 'lunch break', 'sunburn', 'power cut', 'exam result', 'traffic police', 'wedding', 'cricket match', 'hide and seek', 'shooting star', 'black hole', 'lost and found', 'night shift', 'snakes and ladders', 'news reader', 'deep sea diver', 'mirror maze', 'class monitor', 'pillow fight', 'loud alarm', 'fashion show', 'echo', 'gravity', 'hiccup', 'daydream', 'nightmare', 'invisible man', 'rush hour', 'standing ovation', 'jet lag', 'brain freeze', 'photobomb', 'sandcastle', 'bungee jump', 'magic trick', 'last bench', 'kite festival', 'water balloon', 'air hostess', 'allergy', 'alphabet soup', 'applause', 'april fool', 'archaeologist', 'auction', 'autograph', 'avalanche', 'backache', 'balance', 'bargain', 'bedtime story', 'best friends', 'birthday wish', 'blackout', 'blind spot', 'board exam', 'bodyguard', 'body language', 'brainstorm', 'broken phone', 'bus stop', 'call centre', 'camping', 'cheating in exam', 'childhood', 'chinese whispers', 'climate change', 'clumsy', 'comedy show', 'coming soon', 'competition', 'copycat', 'couch potato', 'crossroads', 'crowded train', 'cyclone', 'dance class', 'dandruff', 'deadline', 'deja vu', 'democracy', 'desert island', 'detective', 'diet', 'dizzy', 'double decker', 'dress rehearsal', 'dust storm', 'earthquake', 'eclipse', 'election', 'electric shock', 'emergency exit', 'evolution', 'eyewitness', 'family tree', 'farewell', 'fast food', 'final whistle', 'finger painting', 'fire drill', 'first aid', 'first day of school', 'fitness', 'flash mob', 'flood', 'food fight', 'forgetful', 'fossil', 'free wifi', 'friendship band', 'full moon', 'garage sale', 'ghost town', 'global warming', 'goosebumps', 'gossip', 'graduation', 'group photo', 'growing up', 'guard of honour', 'haircut', 'half time', 'hand cricket', 'heatwave', 'heavy traffic', 'hibernation', 'high tide', 'hitchhike', 'home alone', 'honeymoon', 'hostel life', 'hypnotise', 'idea', 'identity card', 'independence day', 'insomnia', 'interval', 'invisible', 'itchy', 'jackpot', 'job interview', 'juggling', 'karaoke', 'landslide', 'late for class', 'laundry day', 'lazy sunday', 'left handed', 'library silence', 'long queue', 'lost luggage', 'lottery', 'loudspeaker', 'marathon', 'mask', 'midnight snack', 'mind reader', 'mirage', 'missed call', 'morning walk', 'motion sickness', 'moving house', 'music festival', 'nap time', 'no parking', 'northern lights', 'office party', 'old age', 'on the phone', 'online class', 'opposite', 'out of balance', 'outer space', 'overtime', 'package delivery', 'paparazzi', 'parallel parking', 'parents meeting', 'password', 'peer pressure', 'pickpocket', 'plot twist', 'pocket money', 'pollution', 'population', 'power nap', 'prank call', 'procession', 'punishment', 'quicksand', 'race against time', 'rain dance', 'recess', 'recycling', 'retirement', 'reunion', 'road trip', 'rock concert', 'room service', 'rumour', 'runaway train', 'sandstorm', 'save water', 'science fair', 'second hand', 'secret agent', 'seat belt', 'selfie', 'shadow puppet', 'shipwreck', 'shopping spree', 'sixth sense', 'sleepwalking', 'slow motion', 'snowball fight', 'social media', 'speed breaker', 'staring contest', 'stomach ache', 'street food', 'stuck in lift', 'summer camp', 'sunrise', 'superstition', 'surprise party', 'survival', 'sweet tooth', 'talent show', 'teamwork', 'tiptoe', 'toothache', 'tourist', 'traffic signal', 'train journey', 'treasure hunt', 'tuition class', 'ugly duckling', 'under construction', 'unlucky', 'vacation', 'ventriloquist', 'video call', 'village fair', 'vote', 'wake up call', 'water balloon fight', 'weather forecast', 'weekend', 'weightlifting', 'wild goose chase', 'window shopping', 'yawn', 'zombie'],
 } as const;
 
 export const WHISPER_STARTERS = [
@@ -3721,6 +3652,56 @@ export const WHISPER_STARTERS = [
   'The physics teacher’s cat can solve simple equations',
   'Bring an umbrella, the clouds are planning a surprise party',
   'The new boy in class can whistle the national anthem backwards',
+  'My neighbour’s parrot has started giving people cricket advice',
+  'The lift only stops at the floor you are thinking about',
+  'Nobody told the ghost that the house had been sold',
+  'Our bus driver sings opera whenever the light turns red',
+  'The missing sock has opened a small shop in the washing machine',
+  'Grandfather says the mango tree was planted by a retired pirate',
+  'The librarian keeps a crocodile under the desk for noisy people',
+  'Two pigeons are renting the balcony and refuse to pay',
+  'The birthday cake was delivered to a very happy goat',
+  'Someone painted the principal’s car with bright yellow polka dots',
+  'The astronaut forgot his lunch and went back for the pickle',
+  'A sleepy tiger is guarding the last packet of biscuits',
+  'The headmaster’s wig flew away during the morning prayer',
+  'My uncle claims he taught the kangaroos how to jump',
+  'The moon is closed on Tuesdays for cleaning and repairs',
+  'Eleven monkeys stole the wedding band’s trumpets last night',
+  'The dentist has a sweet shop on the other side of the road',
+  'Every Friday the statues in the park swap places',
+  'The cat signed for a parcel addressed to the dog',
+  'The school bell rings by itself when somebody tells a lie',
+  'Three grandmothers beat the army team at tug of war',
+  'The dragon in the basement is allergic to dust',
+  'Please return the borrowed ladder before the giant wakes up',
+  'The magician pulled a samosa out of the mayor’s ear',
+  'Rahul’s kite is now officially a small aeroplane',
+  'The snowman asked for directions to the nearest beach',
+  'The hostel cook has a secret recipe for invisible curry',
+  'An octopus applied for eight jobs and got every one',
+  'The train was late because a cow wanted the window seat',
+  'My shoes had an argument and now they walk in different directions',
+  'The king traded his crown for a plate of hot pakoras',
+  'A detective is looking for whoever ate the evidence',
+  'The clock in the hall runs backwards when it rains',
+  'The tortoise won the marathon but nobody waited to see it',
+  'Aunty’s pressure cooker whistles only old film songs',
+  'The scarecrow has quit and joined a rock band',
+  'Seven left-handed barbers live on the same crooked street',
+  'The submarine got stuck in the hotel swimming pool',
+  'The watchman reads bedtime stories to the street dogs',
+  'The robot blushed when the toaster asked it to dance',
+  'Someone replaced the exam papers with menu cards',
+  'The balloon seller floated away and sent us a postcard',
+  'The photocopier makes one extra copy for the ghost',
+  'My cousin trained a snail to deliver urgent letters',
+  'The mountain moved two steps left to see the parade',
+  'The jalebi is a straight line that lost its way',
+  'A polite burglar left a thank you note and some flowers',
+  'The umbrella refuses to open unless you say please',
+  'The goalkeeper caught a cold instead of the ball',
+  'All the chairs in the staff room face the wrong way on purpose',
 ];
 
 export const MEMORY_SYMBOLS = ['🍎', '🚀', '🐯', '🎈', '⚽', '🌈', '🎸', '🍕', '🦋', '🌵', '🍩', '🐙', '🎩', '🪁', '🍉', '🦄', '🚲', '🧩', '🎯', '🐢', '🍦', '⭐', '🏏', '🔔'];
@@ -3738,6 +3719,13 @@ export const CHARADES_PACKS = {
       'Chak De India', 'Munna Bhai MBBS', 'Andaz Apna Apna', 'Hera Pheri', 'Jab We Met', 'Rang De Basanti', 'Queen', 'Barfi', 'PK', 'Gully Boy',
       'Swades', 'Kabhi Khushi Kabhie Gham', 'Om Shanti Om', 'Dil Chahta Hai', 'Mughal-e-Azam', 'Mother India', 'Golmaal', 'Bajrangi Bhaijaan',
       'Kal Ho Naa Ho', 'Devdas', 'Jodhaa Akbar', 'Yeh Jawaani Hai Deewani', 'Krrish', 'Dhoom', 'Lage Raho Munna Bhai', 'Padosan', 'Chupke Chupke',
+      'Bahubali', 'RRR', 'Pushpa', 'KGF', 'Jawan', 'Pathaan', 'Animal', 'Stree', 'Bhool Bhulaiyaa', 'Tumbbad',
+      'Drishyam', 'Andhadhun', 'Kahaani', 'Special 26', 'Baby', 'Uri', 'Raazi', 'Mary Kom', 'Bhaag Milkha Bhaag', 'Sultan',
+      'Tiger Zinda Hai', 'Dabangg', 'Singham', 'Simmba', 'Welcome', 'Phir Hera Pheri', 'Dhamaal', 'Housefull', 'Bhagam Bhag', 'Partner',
+      'Ready', 'Bodyguard', 'Kick', 'Ra.One', 'Don', 'Baazigar', 'Darr', 'Karan Arjun', 'Raja Hindustani', 'Hum Aapke Hain Koun',
+      'Maine Pyar Kiya', 'Mohabbatein', 'Veer-Zaara', 'Kabir Singh', 'Aashiqui', 'Rockstar', 'Tamasha', 'Wake Up Sid', 'Ae Dil Hai Mushkil', 'Student of the Year',
+      'Badhaai Ho', 'Dream Girl', 'Bala', 'English Vinglish', 'Hichki', 'Super 30', 'Chhichhore', 'Masaan', 'Newton', 'Article 15',
+      'Pink', 'Piku', 'Black', 'Paa', 'Guru', 'Bunty Aur Babli', 'Koi Mil Gaya', 'Mr. India', 'Nayak', 'Gadar',
     ],
   },
   hollywood: {
@@ -3747,6 +3735,13 @@ export const CHARADES_PACKS = {
       'The Dark Knight', 'Back to the Future', 'Forrest Gump', 'Inception', 'Avatar', 'Shrek', 'Spider-Man', 'The Incredibles', 'Ratatouille',
       'Star Wars', 'Harry Potter', 'Pirates of the Caribbean', 'Kung Fu Panda', 'Ghostbusters', 'Jumanji', 'The Jungle Book', 'Cars', 'Inside Out',
       'Mission Impossible', 'The Godfather', 'Rocky', 'E.T.', 'Mean Girls', 'Night at the Museum', 'Despicable Me',
+      'Avengers', 'Iron Man', 'Black Panther', 'Batman', 'Superman', 'Wonder Woman', 'Joker', 'Deadpool', 'Ant-Man', 'Doctor Strange',
+      'Thor', 'Guardians of the Galaxy', 'Transformers', 'Godzilla', 'King Kong', 'Aladdin', 'Beauty and the Beast', 'Cinderella', 'Moana', 'Tangled',
+      'Coco', 'Brave', 'Zootopia', 'Madagascar', 'Ice Age', 'Minions', 'Monsters, Inc.', 'How to Train Your Dragon', 'The Boss Baby', 'Sing',
+      'Paddington', 'Charlie and the Chocolate Factory', 'Matilda', 'The Mask', 'Men in Black', 'Independence Day', 'Interstellar', 'Gravity', 'The Martian', 'Oppenheimer',
+      'Barbie', 'Dune', 'Top Gun', 'Fast and Furious', 'Speed', 'Gladiator', 'Troy', '300', 'The Mummy', 'Indiana Jones',
+      'Sherlock Holmes', 'Now You See Me', 'Catch Me If You Can', 'Cast Away', 'Life of Pi', 'The Terminal', 'La La Land', 'The Sound of Music', 'Mamma Mia', 'Twilight',
+      'The Hunger Games', 'The Lord of the Rings', 'The Hobbit', 'Edward Scissorhands', 'Casper', 'Free Willy', 'Baby’s Day Out', 'The Parent Trap',
     ],
   },
   animals: {
@@ -3754,6 +3749,14 @@ export const CHARADES_PACKS = {
     prompts: [
       'Elephant', 'Kangaroo', 'Penguin', 'Giraffe', 'Monkey', 'Snake', 'Crab', 'Octopus', 'Peacock', 'Frog', 'Rabbit', 'Chicken', 'Gorilla',
       'Camel', 'Owl', 'Shark', 'Butterfly', 'Crocodile', 'Horse', 'Squirrel', 'Bat', 'Tortoise', 'Lion', 'Duck', 'Spider', 'Cow', 'Dolphin', 'Bee',
+      'Tiger', 'Leopard', 'Cheetah', 'Wolf', 'Fox', 'Bear', 'Panda', 'Koala', 'Zebra', 'Rhinoceros',
+      'Hippopotamus', 'Donkey', 'Goat', 'Sheep', 'Pig', 'Buffalo', 'Deer', 'Hedgehog', 'Mouse', 'Rat',
+      'Cat', 'Dog', 'Hamster', 'Seal', 'Whale', 'Jellyfish', 'Starfish', 'Lobster', 'Goldfish', 'Seahorse',
+      'Parrot', 'Pigeon', 'Crow', 'Eagle', 'Vulture', 'Flamingo', 'Ostrich', 'Swan', 'Turkey', 'Woodpecker',
+      'Hummingbird', 'Sparrow', 'Lizard', 'Chameleon', 'Cobra', 'Python', 'Snail', 'Worm', 'Caterpillar', 'Ant',
+      'Mosquito', 'Housefly', 'Cockroach', 'Ladybird', 'Grasshopper', 'Scorpion', 'Dragonfly', 'Sloth', 'Anteater', 'Skunk',
+      'Otter', 'Meerkat', 'Yak', 'Mongoose', 'Porcupine', 'Walrus', 'Polar bear', 'Dinosaur', 'Dragon', 'Unicorn',
+      'Bull', 'Cockerel',
     ],
   },
   actions: {
@@ -3763,6 +3766,14 @@ export const CHARADES_PACKS = {
       'Cooking pasta', 'Climbing a tree', 'Waiting for the school bus', 'Skipping rope', 'Washing dishes', 'Blowing up a balloon', 'Ironing clothes',
       'Reading a newspaper', 'Changing a light bulb', 'Walking a dog', 'Getting a haircut', 'Painting a wall', 'Writing an exam', 'Dancing at a wedding',
       'Eating a hot samosa', 'Catching a bus', 'Opening a stuck jar',
+      'Making a paper plane', 'Milking a cow', 'Peeling an onion', 'Rolling chapatis', 'Threading a needle', 'Crossing a busy road', 'Riding a horse', 'Driving in traffic', 'Paying at a toll', 'Haggling with a shopkeeper',
+      'Missing the bus', 'Falling asleep in class', 'Being chased by a dog', 'Swatting a mosquito', 'Putting on a sari', 'Tying shoelaces', 'Packing a suitcase', 'Assembling furniture', 'Losing a phone', 'Looking for glasses',
+      'Answering a video call', 'Typing a long message', 'Doing yoga', 'Lifting weights', 'Running a race', 'Bowling a yorker', 'Taking a catch', 'Scoring a goal', 'Playing carrom', 'Playing the tabla',
+      'Conducting an orchestra', 'Singing in the shower', 'Walking in the rain', 'Slipping on a banana peel', 'Opening an umbrella in the wind', 'Shivering in the cold', 'Eating something very spicy', 'Drinking hot tea', 'Eating noodles', 'Sharing an ice cream',
+      'Baking a cake', 'Lighting a candle', 'Bursting a balloon', 'Opening a present', 'Planting a tree', 'Watering plants', 'Sweeping the floor', 'Hanging up washing', 'Making the bed', 'Killing a cockroach',
+      'Feeding a baby', 'Playing hide and seek', 'Flying in an aeroplane', 'Rowing a boat', 'Fishing', 'Climbing a mountain', 'Building a sandcastle', 'Walking on the moon', 'Casting a spell', 'Hypnotising someone',
+      'Directing traffic', 'Arresting a thief', 'Visiting the dentist', 'Getting an injection', 'Proposing marriage', 'Waiting for exam results', 'Voting', 'Taking an oath', 'Telling a ghost story', 'Being stuck in a lift',
+      'Winning the lottery', 'Sleepwalking', 'Applying mehndi', 'Playing Holi', 'Lighting a diya',
     ],
   },
   objects: {
@@ -3771,6 +3782,14 @@ export const CHARADES_PACKS = {
       'Umbrella', 'Toothbrush', 'Ceiling fan', 'Pressure cooker', 'Scissors', 'Ladder', 'Bicycle', 'Guitar', 'Camera', 'Telescope', 'Lipstick',
       'Remote control', 'Pencil sharpener', 'Water bottle', 'Backpack', 'Alarm clock', 'Rubber band', 'Compass box', 'Hairdryer', 'Football',
       'Sunglasses', 'Candle', 'Kite', 'Mirror', 'Rocking chair',
+      'Television', 'Washing machine', 'Refrigerator', 'Microwave', 'Vacuum cleaner', 'Broom', 'Bucket', 'Mop', 'Hammer', 'Screwdriver',
+      'Saw', 'Axe', 'Knife', 'Rolling pin', 'Frying pan', 'Teapot', 'Straw', 'Chopsticks', 'Tiffin box', 'Pillow',
+      'Blanket', 'Mattress', 'Curtain', 'Door bell', 'Lock and key', 'Treasure chest', 'Wallet', 'Handbag', 'Necktie', 'High heels',
+      'Slippers', 'Raincoat', 'Helmet', 'Gloves', 'Wristwatch', 'Earphones', 'Microphone', 'Drum', 'Flute', 'Piano',
+      'Violin', 'Harmonium', 'Cricket bat', 'Badminton racket', 'Hula hoop', 'Skateboard', 'Yo-yo', 'Spinning top', 'Marbles', 'Teddy bear',
+      'Jigsaw puzzle', 'Playing cards', 'Chess board', 'Dice', 'Balloon', 'Whistle', 'Trophy', 'Crown', 'Magic wand', 'Sword',
+      'Bow and arrow', 'Parachute', 'Rocket', 'Helicopter', 'Submarine', 'Auto rickshaw', 'Wheelchair', 'Traffic light', 'Lighthouse', 'Binoculars',
+      'Magnifying glass', 'Calculator', 'Stapler', 'Paintbrush', 'Globe', 'Thermometer',
     ],
   },
 } as const;
@@ -3831,6 +3850,26 @@ export const RACE_PASSAGES: readonly string[] = [
   'If you can type this sentence without a single mistake, you are either very careful or very lucky, and both are good enough to win.',
   'The school trip bus had one window seat that everyone wanted, a teacher counting heads every hour, and someone singing the same song for three hundred kilometres.',
   'Snakes and ladders taught us that life is unfair: you can climb all the way to ninety eight and slide right back down to the start.',
+  'The last bench had its own rules: share your lunch, never give a straight answer, and always warn the others when the teacher turned around.',
+  'We played chor police in the building stairwell until every family on every floor had come out at least once to ask us to go home.',
+  'My cousin invented a card game with forty rules, changed them whenever he was losing, and still managed to lose almost every single time.',
+  'The best seat in the bus was the last one, because every speed breaker threw you into the air and nobody could tell you to sit still.',
+  'On sports day I came fourth in the lemon and spoon race, which sounds quite good until you hear that only four of us were running.',
+  'Somebody hid the chalk, somebody else hid the duster, and for five wonderful minutes there was no way at all to teach mathematics.',
+  'The aeroplane made from the science worksheet flew out of the window, across the corridor and straight onto the principal’s desk.',
+  'If you want to win at hide and seek, choose a boring place, stay completely still, and remember to come out before dinner is served.',
+  'There is a special kind of silence in an exam hall, broken only by one squeaky fan and thirty people hoping for the same question.',
+  'We measured summer in mangoes, and by the time the basket under the bed was empty it was nearly time to cover new notebooks in brown paper.',
+  'The projector took so long to start that the class had finished two rounds of hangman before the first slide finally appeared on the wall.',
+  'Our team had no uniform, no coach and only nine players, but we had a drum, and we were easily the loudest losing side in the whole district.',
+  'He said he would only play one game, and four hours later he was still explaining why the previous eleven did not count.',
+  'The dog next door chased every ball we hit over the wall, and he returned them all, slightly wet, for the price of one biscuit.',
+  'In the monsoon the corridor became our playground, and we learned to run on wet tiles with the skill and confidence of ice skaters.',
+  'She folded the note eight times, passed it across six desks, and it came back with a reply, two drawings and a small oil stain.',
+  'Every game of cricket had one argument about whether the ball touched the wall, and that argument usually lasted longer than the innings.',
+  'I learnt to ride a bicycle on a slope, which taught me balance, courage, and exactly how thick the hedge at the bottom was.',
+  'The library had one comic that everyone wanted, so there was a secret waiting list, and the librarian had put her own name at the top.',
+  'When the final bell rang on the last day of school we all promised to meet every week, and some of us are still trying to pick a date.',
 ];
 
 /** Common short words for the timed typing test. */
@@ -3866,7 +3905,7 @@ Generated from the game modules. The rules column of each game page is `rules` i
 | `tambola` | Tambola | 2–20 | board | 10 | easy | red | – | `{"callSeconds":5,"ticketsPerPlayer":1}` |
 | `ludo` | Ludo | 2–4 | board | 20 | medium | red | – | `{"turnSeconds":20}` |
 | `paper-football` | Paper Football | 2 | paper | 6 | medium | green | – | `{"width":8,"height":10,"goalsToWin":1,"turnSeconds":30}` |
-| `chinese-whispers` | Chinese Whispers | 3–12 | party | 8 | easy | purple | – | `{"peekSeconds":6,"writeSeconds":40,"voteSeconds":40}` |
+| `chinese-whispers` | Chinese Whispers | 3–12 | party | 8 | easy | purple | – | `{"peekSeconds":5,"writeSeconds":25,"voteSeconds":20}` |
 | `truth-or-dare` | Truth or Dare | 2–12 | party | 15 | easy | red | privateOnly | `{"pack":"mild","turnsEach":2,"skipsEach":2,"customTruths":[],"customDares":[],"performSeconds":90,"friendsAsk":true}` |
 | `antakshari` | Antakshari | 2–12 | party | 15 | medium | orange | teams | `{"turnsPerTeam":6,"turnSeconds":40}` |
 | `guess-the-drawing` | Skribbl | 2–12 | party | 10 | easy | blue | – | `{"difficulty":"mixed","rounds":2,"drawSeconds":80,"wordChoices":3,"hints":2,"customWords":[],"customOnly":false}` |
@@ -3982,7 +4021,7 @@ Generated from the game modules. The rules column of each game page is `rules` i
 *Tambola*
 
 1. Everyone gets a ticket with 15 numbers between 1 and 90.
-2. Numbers are called one by one. Tap them on your ticket as they’re called.
+2. Numbers are called one by one. Tap them on your ticket once they’re called.
 3. Claim a prize as soon as you have it: Early Five, any of the three lines, or Full House.
 4. Each prize goes to the first valid claim. A false claim is a strike; three strikes and you can’t claim any more.
 
@@ -4182,6 +4221,7 @@ const CLUES_RAW: Record<string, string> = {
   umbrella: '🌧️💧⬆️', toothbrush: '😀💧🔁', 'ceiling fan': '🏠⬆️🔁', 'pressure cooker': '🔥❗🏠', scissors: '✂️➖📚', ladder: '⬆️🏠🌳', bicycle: '🚲➡️🔁', guitar: '🎸🎵❤️', camera: '📷😀⭐', telescope: '⭐🌙👀', lipstick: '😍💋🌹',
   'remote control': '🎬🔢🏠', 'pencil sharpener': '✏️🔁🏫', 'water bottle': '💧🥵🏫', backpack: '🏫📚⛰️', 'alarm clock': '🕰️😴❗', 'rubber band': '🔁➡️⬅️', 'compass box': '✏️🏫🔢', hairdryer: '🔥💧🔁', football: '⚽🏆➡️', sunglasses: '☀️😀🏝️', candle: '🔥💡🌙', kite: '⬆️🌈⭐', mirror: '👀😀🔁', 'rocking chair': '👴🔁😴',
 };
+export const hasClues = (prompt: string) => prompt.toLowerCase() in CLUES_RAW;
 export const charadesClues = (prompt: string): string[] => [...(CLUES_RAW[prompt.toLowerCase()] ?? '❓⭐').matchAll(/\p{Extended_Pictographic}️?/gu)].map((m) => m[0]);
 
 /**
@@ -4190,36 +4230,52 @@ export const charadesClues = (prompt: string): string[] => [...(CLUES_RAW[prompt
  */
 export interface Fact { q: string; ask: RegExp; yes: string; some?: string }
 export const FACTS: readonly Fact[] = [
-  { q: 'Is it alive?', ask: /\b(alive|living|breath|live thing)\b/, yes: 'teacher pilot doctor chef astronaut cricketer magician firefighter farmer detective elephant penguin snake cat shark parrot camel frog owl tiger' },
-  { q: 'Is it a person?', ask: /\b(person|human|man|woman|someone|job|profession)\b/, yes: 'teacher pilot doctor chef astronaut cricketer magician firefighter farmer detective' },
-  { q: 'Is it an animal?', ask: /\banimal\b/, yes: 'elephant penguin snake cat shark parrot camel frog owl tiger' },
-  { q: 'Is it a place?', ask: /\b(place|visit|go there|building|location)\b/, yes: 'library beach railway_station zoo hospital cinema_hall desert moon temple stadium' },
-  { q: 'Is it an object?', ask: /\b(object|thing|item)\b/, yes: 'umbrella pencil bicycle mirror laptop pressure_cooker kite football clock toothbrush' },
-  { q: 'Can you hold it in one hand?', ask: /\b(hold|hand|carry|small|pocket|pick it up)\b/, yes: 'umbrella pencil mirror kite football toothbrush', some: 'laptop clock parrot frog pressure_cooker' },
-  { q: 'Is it bigger than a person?', ask: /\b(big|bigger|large|huge|size|heavy)\b/, yes: 'elephant shark camel library beach railway_station zoo hospital cinema_hall desert moon temple stadium', some: 'tiger bicycle' },
-  { q: 'Can it fly?', ask: /\b(fly|flies|flying|wings?|air|sky)\b/, yes: 'parrot owl kite pilot astronaut moon' },
-  { q: 'Does it have four legs?', ask: /\b(legs?|four|walk|paws?)\b/, yes: 'elephant cat camel frog tiger' },
-  { q: 'Does it live in or near water?', ask: /\b(water|sea|ocean|swim|wet|river)\b/, yes: 'penguin shark frog beach', some: 'elephant snake' },
-  { q: 'Is it dangerous?', ask: /\b(danger|dangerous|scary|bite|attack|harm)\b/, yes: 'snake shark tiger', some: 'elephant firefighter desert pressure_cooker' },
-  { q: 'Does it eat meat?', ask: /\b(meat|carnivore|hunt|predator)\b/, yes: 'snake cat shark owl tiger penguin' },
-  { q: 'Could it be a pet?', ask: /\b(pet|domestic|at home)\b/, yes: 'cat parrot' },
-  { q: 'Does it use electricity?', ask: /\b(electric|electricity|battery|charge|plug|screen|power)\b/, yes: 'laptop hospital cinema_hall', some: 'clock stadium railway_station' },
-  { q: 'Would you find it at school?', ask: /\b(school|class|study|learn|books?|teach)\b/, yes: 'teacher library pencil', some: 'laptop clock football' },
-  { q: 'Is it to do with food?', ask: /\b(food|cook|eat|kitchen)\b/, yes: 'chef pressure_cooker farmer' },
-  { q: 'Is it to do with sport?', ask: /\b(sport|play|game|ball|exercise)\b/, yes: 'cricketer football stadium bicycle', some: 'kite' },
-  { q: 'Do they wear a uniform?', ask: /\b(uniform|wear|clothes|costume|helmet)\b/, yes: 'pilot doctor chef astronaut cricketer firefighter', some: 'magician teacher' },
-  { q: 'Do they help people in trouble?', ask: /\b(help|save|rescue|emergency|hero)\b/, yes: 'doctor firefighter detective hospital', some: 'teacher pilot' },
+  { q: 'Is it alive?', ask: /\b(alive|living|breath|live thing)\b/, yes: 'teacher pilot doctor chef astronaut cricketer magician firefighter farmer detective elephant penguin snake cat shark parrot camel frog owl tiger nurse singer tailor police_officer dentist painter king clown soldier bus_driver pirate barber judge baby dog horse cow peacock monkey giraffe dolphin crocodile rabbit butterfly bat tortoise mosquito spider hen', some: 'ghost jungle' },
+  { q: 'Is it a person?', ask: /\b(person|human|man|woman|someone|job|profession)\b/, yes: 'teacher pilot doctor chef astronaut cricketer magician firefighter farmer detective nurse singer tailor police_officer dentist painter king clown soldier bus_driver pirate barber judge baby', some: 'ghost' },
+  { q: 'Is it an animal?', ask: /\banimal\b/, yes: 'elephant penguin snake cat shark parrot camel frog owl tiger dog horse cow peacock monkey giraffe dolphin crocodile rabbit butterfly bat tortoise mosquito spider hen' },
+  { q: 'Is it a place?', ask: /\b(place|visit|go there|building|location)\b/, yes: 'library beach railway_station zoo hospital cinema_hall desert moon temple stadium airport park museum kitchen farm jungle school swimming_pool castle prison island mountain hotel market haunted_house' },
+  { q: 'Is it an object?', ask: /\b(object|thing|item)\b/, yes: 'umbrella pencil bicycle mirror laptop pressure_cooker kite football clock toothbrush guitar book chair mobile_phone refrigerator pillow pair_of_glasses candle knife aeroplane school_bag television cricket_bat ring balloon' },
+  { q: 'Can you hold it in one hand?', ask: /\b(hold|hand|carry|small|pocket|pick it up)\b/, yes: 'umbrella pencil mirror kite football toothbrush butterfly mosquito spider book mobile_phone pair_of_glasses candle knife cricket_bat ring balloon', some: 'laptop clock parrot frog pressure_cooker rabbit bat hen guitar pillow school_bag chair' },
+  { q: 'Is it bigger than a person?', ask: /\b(big|bigger|large|huge|size|heavy)\b/, yes: 'elephant shark camel library beach railway_station zoo hospital cinema_hall desert moon temple stadium horse cow giraffe crocodile dolphin airport park museum farm jungle school swimming_pool castle prison island mountain hotel market haunted_house aeroplane', some: 'tiger bicycle kitchen refrigerator' },
+  { q: 'Can it fly?', ask: /\b(fly|flies|flying|wings?|air|sky)\b/, yes: 'parrot owl kite pilot astronaut moon butterfly bat mosquito aeroplane balloon', some: 'peacock hen ghost airport' },
+  { q: 'Does it have four legs?', ask: /\b(legs?|four|walk|paws?)\b/, yes: 'elephant cat camel frog tiger dog horse cow giraffe crocodile rabbit tortoise chair', some: 'monkey' },
+  { q: 'Does it live in or near water?', ask: /\b(water|sea|ocean|swim|wet|river)\b/, yes: 'penguin shark frog beach dolphin crocodile pirate swimming_pool island', some: 'elephant snake tortoise mosquito' },
+  { q: 'Is it dangerous?', ask: /\b(danger|dangerous|scary|bite|attack|harm)\b/, yes: 'snake shark tiger crocodile mosquito pirate knife jungle', some: 'elephant firefighter desert pressure_cooker dog spider soldier ghost mountain haunted_house prison bat candle' },
+  { q: 'Does it eat meat?', ask: /\b(meat|carnivore|hunt|predator)\b/, yes: 'snake cat shark owl tiger penguin dog dolphin crocodile spider', some: 'bat' },
+  { q: 'Could it be a pet?', ask: /\b(pet|domestic|at home)\b/, yes: 'cat parrot dog rabbit tortoise hen', some: 'horse' },
+  { q: 'Does it use electricity?', ask: /\b(electric|electricity|battery|charge|plug|screen|power)\b/, yes: 'laptop hospital cinema_hall mobile_phone refrigerator television airport hotel', some: 'clock stadium railway_station kitchen school museum aeroplane' },
+  { q: 'Would you find it at school?', ask: /\b(school|class|study|learn|books?|teach)\b/, yes: 'teacher library pencil book chair school_bag school', some: 'laptop clock football cricket_bat pair_of_glasses mobile_phone' },
+  { q: 'Is it to do with food?', ask: /\b(food|cook|eat|kitchen)\b/, yes: 'chef pressure_cooker farmer kitchen farm market refrigerator hen cow', some: 'knife hotel' },
+  { q: 'Is it to do with sport?', ask: /\b(sport|play|game|ball|exercise)\b/, yes: 'cricketer football stadium bicycle cricket_bat swimming_pool', some: 'kite horse park balloon' },
+  { q: 'Do they wear a uniform?', ask: /\b(uniform|wear|clothes|costume|helmet)\b/, yes: 'pilot doctor chef astronaut cricketer firefighter nurse police_officer soldier bus_driver', some: 'magician teacher dentist clown judge king' },
+  { q: 'Do they help people in trouble?', ask: /\b(help|save|rescue|emergency|hero)\b/, yes: 'doctor firefighter detective hospital nurse police_officer soldier', some: 'teacher pilot judge dentist' },
   { q: 'Is it to do with space?', ask: /\b(space|planet|star|rocket|earth)\b/, yes: 'astronaut moon' },
-  { q: 'Do you need a ticket?', ask: /\b(ticket|pay|entry)\b/, yes: 'zoo cinema_hall stadium railway_station' },
-  { q: 'Is it usually quiet there?', ask: /\b(quiet|silent|calm|peaceful)\b/, yes: 'library temple desert moon hospital' },
-  { q: 'Is it hot there?', ask: /\b(hot|heat|warm|sand|sun)\b/, yes: 'desert beach camel pressure_cooker' },
-  { q: 'Do you use it every day?', ask: /\b(every ?day|daily|often|use it)\b/, yes: 'pencil mirror laptop clock toothbrush', some: 'umbrella bicycle pressure_cooker' },
-  { q: 'Does it have wheels?', ask: /\b(wheels?|ride|drive|vehicle|travel)\b/, yes: 'bicycle', some: 'railway_station' },
-  { q: 'Is it more active at night?', ask: /\b(night|dark|nocturnal)\b/, yes: 'owl moon', some: 'cat tiger cinema_hall' },
-  { q: 'Do they perform for an audience?', ask: /\b(perform|audience|famous|stage|entertain|show)\b/, yes: 'magician cricketer', some: 'cinema_hall stadium' },
+  { q: 'Do you need a ticket?', ask: /\b(ticket|pay|entry)\b/, yes: 'zoo cinema_hall stadium railway_station airport museum aeroplane', some: 'swimming_pool castle bus_driver park' },
+  { q: 'Is it usually quiet there?', ask: /\b(quiet|silent|calm|peaceful)\b/, yes: 'library temple desert moon hospital museum mountain', some: 'park farm island haunted_house' },
+  { q: 'Is it hot there?', ask: /\b(hot|heat|warm|sand|sun)\b/, yes: 'desert beach camel pressure_cooker kitchen island candle', some: 'jungle farm' },
+  { q: 'Do you use it every day?', ask: /\b(every ?day|daily|often|use it)\b/, yes: 'pencil mirror laptop clock toothbrush chair mobile_phone refrigerator pillow school_bag', some: 'umbrella bicycle pressure_cooker book pair_of_glasses knife television kitchen ring' },
+  { q: 'Does it have wheels?', ask: /\b(wheels?|ride|drive|vehicle|travel)\b/, yes: 'bicycle aeroplane bus_driver', some: 'railway_station airport' },
+  { q: 'Is it more active at night?', ask: /\b(night|dark|nocturnal)\b/, yes: 'owl moon bat ghost haunted_house', some: 'cat tiger cinema_hall mosquito spider candle' },
+  { q: 'Do they perform for an audience?', ask: /\b(perform|audience|famous|stage|entertain|show)\b/, yes: 'magician cricketer singer clown', some: 'cinema_hall stadium painter guitar monkey king' },
   { q: 'Is it used when it rains?', ask: /\b(rain|monsoon|weather)\b/, yes: 'umbrella', some: 'frog' },
-  { q: 'Do they solve mysteries?', ask: /\b(mystery|crime|clue|solve)\b/, yes: 'detective' },
-  { q: 'Does it make a loud noise?', ask: /\b(noise|loud|sound|noisy)\b/, yes: 'pressure_cooker railway_station stadium elephant tiger parrot frog', some: 'clock owl' },
+  { q: 'Do they solve mysteries?', ask: /\b(mystery|crime|clue|solve)\b/, yes: 'detective police_officer', some: 'judge haunted_house' },
+  { q: 'Does it make a loud noise?', ask: /\b(noise|loud|sound|noisy)\b/, yes: 'pressure_cooker railway_station stadium elephant tiger parrot frog singer baby airport market dog cow peacock hen aeroplane television school balloon guitar', some: 'clock owl soldier mosquito monkey' },
+  { q: 'Does it lay eggs?', ask: /\b(eggs?|lay|hatch)\b/, yes: 'penguin snake parrot frog owl peacock crocodile butterfly tortoise mosquito spider hen' },
+  { q: 'Do people wear it, or put it on?', ask: /\b(wear it|put it on|wearing)\b/, yes: 'pair_of_glasses ring school_bag' },
+  { q: 'Does it have stripes or spots?', ask: /\b(stripes?|spots?|pattern)\b/, yes: 'tiger giraffe', some: 'cat dog cow butterfly snake' },
+  { q: 'Is it very small?', ask: /\b(very small|insect|tiny)\b/, yes: 'butterfly mosquito spider ring', some: 'frog pencil' },
+  { q: 'Can you read or watch it?', ask: /\b(read|watch|look at)\b/, yes: 'book television mobile_phone laptop clock', some: 'cinema_hall' },
+  { q: 'Does it make music?', ask: /\b(music|sing|song|instrument|tune)\b/, yes: 'singer guitar', some: 'mobile_phone parrot television' },
+  { q: 'Do children like to play there or with it?', ask: /\b(children|kids?|toy|fun)\b/, yes: 'park kite balloon football swimming_pool beach zoo clown cricket_bat', some: 'school television bicycle' },
+  { q: 'Is it from stories or long ago?', ask: /\b(story|stories|old|history|fairy|long ago|real)\b/, yes: 'king pirate ghost castle haunted_house magician', some: 'museum temple candle' },
+  { q: 'Do they work with their hands or tools?', ask: /\b(tools?|hands|cut|scissors)\b/, yes: 'tailor barber painter dentist doctor chef farmer', some: 'magician' },
+  { q: 'Would you sleep there or on it?', ask: /\b(sleep|bed|rest|night there)\b/, yes: 'hotel pillow prison', some: 'castle island hospital' },
+  { q: 'Does it give us something to eat or drink?', ask: /\b(milk|give us|drink)\b/, yes: 'cow hen farm refrigerator market kitchen' },
+  { q: 'Does it break easily?', ask: /\b(break|fragile|glass|burst|pop)\b/, yes: 'mirror balloon pair_of_glasses candle mobile_phone television', some: 'laptop umbrella clock' },
+  { q: 'Do they decide what others must do?', ask: /\b(boss|rule|rules|decide|order|power|law)\b/, yes: 'king judge police_officer teacher', some: 'soldier prison' },
+  { q: 'Can it swim well?', ask: /\b(swims? well|good swimmer|dive)\b/, yes: 'dolphin crocodile shark penguin frog', some: 'tortoise dog pirate' },
+  { q: 'Is it made mostly of metal?', ask: /\b(metal|steel|iron|gold)\b/, yes: 'knife ring aeroplane bicycle pressure_cooker refrigerator', some: 'laptop clock' },
+  { q: 'Does it hop, jump or climb a lot?', ask: /\b(hop|jump|climb|tree)\b/, yes: 'frog rabbit monkey cat', some: 'butterfly spider tiger' },
 ];
 const bare = (s: string) => s.toLowerCase().replace(/^(a|an|the) /, '').replace(/ /g, '_');
 export function factAnswer(f: Fact, secret: string): 'yes' | 'no' | 'sometimes' {
@@ -4730,6 +4786,7 @@ export const accentClass: Record<string, string> = {
 
 ````tsx
 const U = 40; // grid unit
+const RIM = 13; // margin around the squares
 type XY = [number, number];
 
 /** The 52 shared squares, clockwise from red's start (left arm). */
@@ -4755,8 +4812,9 @@ const HOME_COL: Record<LudoColour, XY[]> = {
   blue: [13, 12, 11, 10, 9].map((r) => [7, r]),
 };
 const YARD: Record<LudoColour, XY> = { red: [0, 0], green: [9, 0], yellow: [9, 9], blue: [0, 9] };
-const FINISH: Record<LudoColour, XY> = { red: [6.35, 7], green: [7, 6.35], yellow: [7.65, 7], blue: [7, 7.65] };
-const FILL: Record<LudoColour, string> = { red: 'var(--c-red)', green: 'var(--c-green)', yellow: 'var(--c-yellow)', blue: 'var(--c-blue)' };
+const FINISH: Record<LudoColour, XY> = { red: [6.55, 7.5], green: [7.5, 6.55], yellow: [8.45, 7.5], blue: [7.5, 8.45] };
+/** Where tokens stand together: side by side, or two by two (grid units from the middle of the square). */
+const HUDDLE: XY[][] = [[[0, 0]], [[-0.22, 0], [0.22, 0]], [[-0.22, -0.16], [0.22, -0.16], [0, 0.2]], [[-0.22, -0.18], [0.22, -0.18], [-0.22, 0.2], [0.22, 0.2]]];
 ````
 
 **Snake and Ladder squares and shapes**
@@ -4922,7 +4980,7 @@ const PIPS: Record<number, [number, number][]> = {
 };
 
 const DICE_SKINS: Record<string, { face: string; edge: string; pip: string; glow?: string }> = {
-  classic: { face: 'var(--paper-2)', edge: 'currentColor', pip: 'currentColor' },
+  classic: { face: '#fffaf0', edge: '#1e2b5c', pip: '#1e2b5c' },
   gold: { face: 'url(#die-gold)', edge: '#8a6508', pip: '#6b4e05' },
   wood: { face: 'url(#die-wood)', edge: '#5a3a1e', pip: '#3b2512' },
   neon: { face: '#10131f', edge: '#31e7ff', pip: '#31e7ff', glow: 'drop-shadow(0 0 4px #31e7ff)' },
@@ -5012,59 +5070,6 @@ export function TokenName({ name, y, size, width = 118 }: { name: string; y: num
       {lines.map((l, i) => <tspan key={i} x="0" y={y + i * fs * 1.02}>{l}</tspan>)}
     </text>
   );
-}
-
-// ── Physics shot replay ──────────────────────────────────────────────────────
-
-export interface ReplayShot { frames: number[][]; ids: string[]; durationMs: number }
-
-const shotSig = (s: ReplayShot | null) => (s ? `${s.durationMs}:${s.frames.length}:${s.frames[0]?.join(',')}:${s.frames.at(-1)?.join(',')}` : '');
-
-/**
- * Plays back a server-simulated shot. Returns interpolated positions for the discs that moved,
- * or null when nothing is playing (draw the state's resting positions then).
- * Shots already on screen when the board mounts are not replayed.
- */
-export function useReplay(shot: ReplayShot | null): Map<string, [number, number]> | null {
-  const [pos, setPos] = useState<Map<string, [number, number]> | null>(null);
-  // Every update from the server brings a new copy of the same shot, so go by its content. Otherwise any
-  // update that lands mid-shot (one always does as a game ends) would cut the shot off.
-  const sig = shotSig(shot);
-  const seen = useRef(sig);
-  const latest = useRef(shot);
-  latest.current = shot;
-  useEffect(() => {
-    const shot = latest.current;
-    if (!shot || shot.frames.length < 2 || sig === seen.current) return;
-    seen.current = sig;
-    if (reducedMotion()) return;
-    const start = performance.now();
-    let raf = 0;
-    const frame = () => {
-      const t = performance.now() - start;
-      const f = shot.frames;
-      let i = 0;
-      while (i < f.length - 2 && f[i + 1]![0]! <= t) i++;
-      const a = f[i]!;
-      const b = f[Math.min(i + 1, f.length - 1)]!;
-      const span = Math.max(1, b[0]! - a[0]!);
-      const k = Math.min(1, Math.max(0, (t - a[0]!) / span));
-      const m = new Map<string, [number, number]>();
-      for (let j = 1; j + 2 < a.length; j += 3) {
-        const id = shot.ids[a[j]!]!;
-        m.set(id, [a[j + 1]! + (b[j + 1]! - a[j + 1]!) * k, a[j + 2]! + (b[j + 2]! - a[j + 2]!) * k]);
-      }
-      setPos(m);
-      if (t < shot.durationMs) raf = requestAnimationFrame(frame);
-      else setPos(null);
-    };
-    raf = requestAnimationFrame(frame);
-    return () => {
-      cancelAnimationFrame(raf);
-      setPos(null);
-    };
-  }, [sig]);
-  return pos;
 }
 
 // ── Aiming (slingshot drag) ──────────────────────────────────────────────────
@@ -7208,7 +7213,7 @@ SERVE_WEB_DIST=
 
 LOG_LEVEL=info
 # How long quick play looks for a real opponent before it offers a bot.
-BOT_OFFER_SECONDS=7
+BOT_OFFER_SECONDS=5
 # Seconds a dropped player has to reconnect before forfeiting a running game.
 RECONNECT_GRACE_SECONDS=60
 # Close a room after this many minutes without anyone doing anything (0 = never).
@@ -7234,7 +7239,7 @@ AUTH_RATE_LIMIT=
 {
   "name": "recess",
   "private": true,
-  "version": "0.7.1",
+  "version": "0.8.0",
   "type": "module",
   "workspaces": [
     "packages/*",

@@ -186,6 +186,12 @@ h2.font-display { font-stretch: 88%; letter-spacing: -0.022em; text-wrap: balanc
   75% { transform: rotate(3deg); }
 }
 .wiggle { animation: wiggle 400ms ease-in-out; }
+/* Tokens you may move bounce on the spot. */
+@keyframes token-hop {
+  0%, 60%, 100% { transform: translateY(0); }
+  30% { transform: translateY(-7px); }
+}
+.token-hop { animation: token-hop 1.1s ease-in-out infinite; }
 
 /* A thrown stone dropping onto the court. */
 @keyframes stone-drop {

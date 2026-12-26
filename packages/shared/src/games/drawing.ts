@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import { assertGame, normalizeText, type GameModule } from '../engine.js';
+import { assertGame, normalizeText, type GameModule, type GameContext } from '../engine.js';
 import { DRAWING_WORDS } from '../data/packs.js';
+import { deal } from '../deal.js';
 import { SKETCHABLE } from '../data/sketches.js';
 import { containsProfanity } from '../moderation.js';
 import { parseWith } from './util.js';
@@ -138,7 +139,7 @@ export const guessTheDrawing: GameModule<DrawingState, DrawingAction, DrawingCon
       bots: players.filter((p) => p.bot).map((p) => p.id),
       deadline: null,
     };
-    return beginTurn(s, ctx.rng, ctx.now);
+    return beginTurn(s, ctx);
   },
 
   apply(state, playerId, act, ctx) {
@@ -236,7 +237,7 @@ export const guessTheDrawing: GameModule<DrawingState, DrawingAction, DrawingCon
     }
     if (s.phase === 'reveal') {
       s.turnIndex += 1;
-      return beginTurn(s, ctx.rng, ctx.now);
+      return beginTurn(s, ctx);
     }
     return s;
   },
@@ -284,7 +285,8 @@ export const guessTheDrawing: GameModule<DrawingState, DrawingAction, DrawingCon
 
 const guessers = (s: DrawingState) => s.players.filter((p) => p !== s.drawer && !s.left.includes(p));
 
-function beginTurn(s: DrawingState, rng: { shuffle<T>(a: readonly T[]): T[]; pick<T>(a: readonly T[]): T }, now: number): DrawingState {
+function beginTurn(s: DrawingState, ctx: Pick<GameContext, 'rng' | 'seen' | 'now'>): DrawingState {
+  const { rng, now } = ctx;
   while (s.turnIndex < s.queue.length && s.left.includes(s.queue[s.turnIndex]!)) s.turnIndex++;
   if (s.turnIndex >= s.queue.length) {
     s.phase = 'done';
@@ -295,8 +297,8 @@ function beginTurn(s: DrawingState, rng: { shuffle<T>(a: readonly T[]): T[]; pic
   const level = s.cfg.difficulty === 'mixed' ? rng.pick(['easy', 'medium', 'hard'] as const) : s.cfg.difficulty;
   const pool = s.bots?.includes(s.drawer) ? SKETCHABLE.filter((w) => w !== s.word) : s.cfg.customOnly ? s.cfg.customWords : [...(DRAWING_WORDS[level] as readonly string[]), ...s.cfg.customWords];
   // Custom words get a fair chance even in a big built-in pool.
-  const custom = s.bots?.includes(s.drawer) || s.cfg.customOnly || !s.cfg.customWords.length ? [] : rng.shuffle(s.cfg.customWords).slice(0, 1);
-  s.options = [...new Set([...custom, ...rng.shuffle(pool)])].slice(0, s.cfg.wordChoices);
+  const custom = s.bots?.includes(s.drawer) || s.cfg.customOnly || !s.cfg.customWords.length ? [] : deal(ctx, s.cfg.customWords);
+  s.options = [...custom, ...deal(ctx, [...new Set(pool)].filter((w) => !custom.includes(w)), s.cfg.wordChoices)].slice(0, s.cfg.wordChoices);
   s.ratings = {};
   s.word = '';
   s.strokes = [];

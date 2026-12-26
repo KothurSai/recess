@@ -1,7 +1,7 @@
 import { nameAmong } from '../services/names.js';
 import { PUBLIC_ROUND } from '../services/economy.js';
 import { Recorder, type Seat } from '../services/replays.js';
-import { hasReplay,
+import { dealer, hasReplay,
   BOT_BRAINS,
   BOT_PERSONAS,
   GameError,
@@ -32,6 +32,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { newRoomCode, secureRng } from '../lib/crypto.js';
 import { maskProfanity } from '../lib/errors.js';
 import type { EphemeralStore } from '../lib/store.js';
+import { SeenMemory } from './seen.js';
 import { botWords, isWord } from '../lib/dictionary.js';
 
 /**
@@ -178,6 +179,8 @@ export class RoomManager {
   private emptyTimers = new Map<string, NodeJS.Timeout>();
   private rng = secureRng();
   private idleTimer: NodeJS.Timeout | null = null;
+  /** Which questions and words each player has already had. */
+  readonly seen: SeenMemory;
 
   constructor(
     private emit: Emit,
@@ -185,6 +188,7 @@ export class RoomManager {
     private store: EphemeralStore,
     private opts: { graceMs: number; idleMs?: number; log?: { warn(o: object, m: string): void; error(o: object, m: string): void } },
   ) {
+    this.seen = new SeenMemory(store, (err) => opts.log?.warn({ err }, 'could not load or save seen questions'));
     if (opts.idleMs) {
       this.idleTimer = setInterval(() => this.closeIdle(), Math.min(5000, opts.idleMs / 10));
       this.idleTimer.unref();
@@ -292,6 +296,7 @@ export class RoomManager {
     const code = this.create(users[0]!, gameId, false);
     this.rooms.get(code)!.matched = true;
     for (const u of users.slice(1)) await this.join(u, code);
+    await this.seen.load(gameId, users.map((u) => u.id));
     this.forceStart(code);
     return code;
   }
@@ -332,7 +337,7 @@ export class RoomManager {
 
   /** A private table with just this player and bots, started straight away. */
   async createWithBots(user: Member['user'], gameId: string, level?: BotLevel): Promise<string> {
-    const skill = await this.hooks.botSkill?.([user.id], gameId).catch(() => DEFAULT_SKILL);
+    const [skill] = await Promise.all([this.hooks.botSkill?.([user.id], gameId).catch(() => DEFAULT_SKILL), this.seen.load(gameId, [user.id])]);
     const code = this.create(user, gameId, true);
     const room = this.rooms.get(code)!;
     if (skill !== undefined) room.botSkill = skill;
@@ -516,6 +521,7 @@ export class RoomManager {
     const players = [...room.members.values()].filter((m) => !m.spectator).length;
     if (players > mod.meta.maxPlayers) throw new RoomError(`${mod.meta.name} allows at most ${mod.meta.maxPlayers} players`);
     room.gameId = gameId;
+    void this.seen.load(gameId, people(room).map((m) => m.user.id));
     room.config = mod.defaultConfig;
     if (mod.meta.privateOnly) {
       room.isPrivate = true;
@@ -865,6 +871,7 @@ export class RoomManager {
             continue;
           }
           this.userRoom.set(id, room.code);
+          void this.seen.load(room.gameId, [id]);
           room.graceTimers.set(id, setTimeout(() => this.leave(id, 'timeout'), this.opts.graceMs));
         }
         for (const id of moved) {
@@ -903,7 +910,7 @@ export class RoomManager {
     const codes = [...this.persistTimers.keys()];
     for (const t of this.persistTimers.values()) clearTimeout(t);
     this.persistTimers.clear();
-    await Promise.all(codes.map((c) => this.persistNow(c)));
+    await Promise.all([...codes.map((c) => this.persistNow(c)), this.seen.flush()]);
   }
 
   // ── Internals ─────────────────────────────────────────────────────────────
@@ -921,7 +928,7 @@ export class RoomManager {
   }
 
   private gameCtx(room: Room) {
-    return { rng: this.rng, now: Date.now(), hostId: room.hostId, services: { isWord } };
+    return { rng: this.rng, now: Date.now(), hostId: room.hostId, services: { isWord }, seen: this.seen.for(room.gameId, people(room).filter((m) => !m.spectator).map((m) => m.user.id)) };
   }
 
   private ctx(userId: string) {
@@ -961,7 +968,10 @@ export class RoomManager {
       lastChatAt: 0,
       lastReactAt: 0,
     });
-    if (!bot) this.userRoom.set(user.id, room.code);
+    if (!bot) {
+      this.userRoom.set(user.id, room.code);
+      void this.seen.load(room.gameId, [user.id]);
+    }
     clearTimeout(this.emptyTimers.get(room.code));
     this.emptyTimers.delete(room.code);
     if (!spectator) this.assignTeams(room);
@@ -1188,9 +1198,10 @@ export class RoomManager {
     const mod = this.mod(room);
     const now = Date.now();
     const past = this.pastFor(room);
+    const words = { ...botWords, fresh: dealer(this.gameCtx(room)) };
     for (const seat of room.bots) {
       try {
-        consult(seat, brain, mod.view(room.state, seat.id), now, this.rng, botWords, past);
+        consult(seat, brain, mod.view(room.state, seat.id), now, this.rng, words, past);
       } catch (e) {
         // A confused bot sits still; the game's own turn timer keeps things moving.
         seat.due = null;

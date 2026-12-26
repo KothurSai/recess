@@ -93,9 +93,9 @@ export const SETTINGS: Record<string, Field[]> = {
     { key: 'turnSeconds', label: 'Move timer', kind: 'choice', options: secs(0, 15, 30, 60) },
   ],
   'chinese-whispers': [
-    { key: 'peekSeconds', label: 'Time to memorise', kind: 'choice', options: secs(4, 6, 10) },
-    { key: 'writeSeconds', label: 'Time to write', kind: 'choice', options: secs(20, 40, 60) },
-    { key: 'voteSeconds', label: 'Time to vote', kind: 'choice', options: secs(20, 40, 60) },
+    { key: 'peekSeconds', label: 'Time to memorise', kind: 'choice', options: secs(3, 5, 8) },
+    { key: 'writeSeconds', label: 'Time to write', kind: 'choice', options: secs(15, 25, 40) },
+    { key: 'voteSeconds', label: 'Time to vote', kind: 'choice', options: secs(15, 20, 40) },
   ],
   'truth-or-dare': [
     { key: 'pack', label: 'Prompts', kind: 'choice', options: packs(TRUTH_OR_DARE_PACKS) },

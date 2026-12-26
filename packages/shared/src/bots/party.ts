@@ -243,9 +243,9 @@ export const whispersBot: BotBrain = {
     const v = view as WhisperView;
     if (v.phase === 'peek' && v.incoming) mem.heard = v.incoming;
   },
-  plan({ view, id, skill, rng, mem }) {
+  plan({ view, id, skill, rng, mem, words }) {
     const v = view as WhisperView;
-    if (v.phase === 'write-first') return { action: { type: 'write', text: rng.pick(WHISPER_STARTERS as readonly string[]) }, delay: think(rng, 6000) };
+    if (v.phase === 'write-first') return { action: { type: 'write', text: (words?.fresh ?? rng.pick)(WHISPER_STARTERS as readonly string[]) }, delay: think(rng, 6000) };
     if (v.phase === 'write') return { action: { type: 'write', text: mutate((mem.heard as string) ?? 'Something about a penguin', skill, rng) }, delay: think(rng, 7000) };
     const lines = (v.chains as WhispersState['chains']).flatMap((c, chain) => c.map((x, step) => ({ chain, step, x, prev: c[step - 1]?.text })));
     const others = lines.filter((q) => q.x.author !== id);

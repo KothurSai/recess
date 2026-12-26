@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { assertGame, type GameModule } from '../engine.js';
-import { simulate, shotVelocity, type Disc, type Table } from '../physics.js';
+import { SHOT_INTRO_MS, simulate, shotVelocity, type Disc, type Table } from '../physics.js';
 import { parseWith } from './util.js';
 import { later } from './turns.js';
 
@@ -59,7 +59,7 @@ export type CarromAction = z.infer<typeof action>;
 export type CarromColour = 'white' | 'black';
 export interface CarromSeat { player: string; colour: CarromColour }
 
-export interface CarromShot { seat: number; frames: number[][]; ids: string[]; durationMs: number; pocketed: string[]; foul: string | null; continues: boolean }
+export interface CarromShot { seat: number; pos: number; angle: number; power: number; tracks: number[][]; hits: [number, number][]; ids: string[]; durationMs: number; pocketed: string[]; foul: string | null; continues: boolean }
 
 export interface CarromState {
   cfg: CarromConfig;
@@ -311,7 +311,7 @@ function strike(s: CarromState, pos: number, angle: number, power: number, now: 
     }
   }
 
-  s.last = { seat: s.turn, frames: res.frames, ids: res.ids, durationMs: res.durationMs, pocketed: sunk, foul, continues };
+  s.last = { seat: s.turn, pos, angle, power, tracks: res.tracks, hits: res.hits, ids: res.ids, durationMs: res.durationMs, pocketed: sunk, foul, continues };
   for (const colour of ['white', 'black'] as const) {
     if (s.pocketed[colour] === 9 && s.queenCoveredBy) {
       s.winner = colour;
@@ -321,10 +321,10 @@ function strike(s: CarromState, pos: number, angle: number, power: number, now: 
   }
   if (continues) {
     // Give the replay time to play before the next shot clock starts.
-    s.deadline = later(now + res.durationMs, s.cfg.turnSeconds);
+    s.deadline = later(now + SHOT_INTRO_MS + res.durationMs, s.cfg.turnSeconds);
     return s;
   }
   passTurn(s, now);
-  s.deadline = later(now + res.durationMs, s.cfg.turnSeconds);
+  s.deadline = later(now + SHOT_INTRO_MS + res.durationMs, s.cfg.turnSeconds);
   return s;
 }

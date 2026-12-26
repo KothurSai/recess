@@ -227,6 +227,7 @@ export default function DrawingBoard({ game: g, snap, me, isPlayer, act, send, p
         yourTurn={g.phase === 'pick' ? 'Pick something to draw' : 'Draw it — no letters or numbers!'}
         waitingFor={g.phase === 'pick' ? `${nameOf(g.names, g.drawer)} is choosing…` : g.phase === 'reveal' ? 'Time’s up!' : solved ? 'You got it! Watch the others squirm' : `Guess what ${nameOf(g.names, g.drawer)} is drawing`}
         total={g.phase === 'draw' ? g.cfg.drawSeconds : undefined}
+        upNext={g.phase === 'reveal' && (g.turnIndex + 1 < g.queue.length ? 'Next drawing coming up…' : 'Final scores coming up…')}
       >
         <span className="text-sm font-semibold text-ink-2">Turn {g.turnIndex + 1} of {g.queue.length}</span>
       </TurnBanner>

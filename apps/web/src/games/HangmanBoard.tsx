@@ -72,6 +72,7 @@ export default function HangmanBoard({ game: g, snap, me, isPlayer, act, pending
         yourTurn={g.phase === 'setting' ? 'Choose a secret word' : 'Your guess — pick a letter'}
         waitingFor={g.phase === 'setting' ? `${nameOf(g.names, g.setter)} is choosing a word…` : g.phase === 'reveal' ? (g.result === 'solved' ? 'Solved!' : 'Hanged!') : undefined}
         total={g.cfg.turnSeconds || undefined}
+        upNext={g.phase === 'reveal' && (g.round + 1 < g.totalRounds ? 'Next word coming up…' : 'Final scores coming up…')}
       >
         <span className="text-sm font-semibold text-ink-2">Round {g.round + 1} of {g.totalRounds}</span>
       </TurnBanner>

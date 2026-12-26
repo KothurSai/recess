@@ -124,7 +124,7 @@ export const tambola: GameModule<TambolaState, TambolaAction, TambolaConfig> = {
     accent: 'red',
     rules: [
       'Everyone gets a ticket with 15 numbers between 1 and 90.',
-      'Numbers are called one by one. Tap them on your ticket as they’re called.',
+      'Numbers are called one by one. Tap them on your ticket once they’re called.',
       'Claim a prize as soon as you have it: Early Five, any of the three lines, or Full House.',
       'Each prize goes to the first valid claim. A false claim is a strike; three strikes and you can’t claim any more.',
     ],

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { RoomSnapshot } from '@recess/shared';
+import { SHOT_INTRO_MS, type RoomSnapshot } from '@recess/shared';
 import { useMoments } from '@/stores/moments';
 import { reducedMotion } from './motion';
 
@@ -10,10 +10,10 @@ const LAST_MOVE_MS: Record<string, number> = {
 };
 const DEFAULT_MS = 1800;
 
-/** For physics games: as long as the shot itself takes to roll out. */
+/** For physics games: as long as the shot itself takes to line up and roll out. */
 export function finaleMs(snap: Pick<RoomSnapshot, 'gameId' | 'game'>): number {
   const shot = (snap.game as { last?: { durationMs?: number } | null } | null)?.last?.durationMs;
-  if (typeof shot === 'number') return reducedMotion() ? 1000 : Math.min(9000, shot + 1100);
+  if (typeof shot === 'number') return reducedMotion() ? 1000 : Math.min(11_500, SHOT_INTRO_MS + shot + 1100);
   return LAST_MOVE_MS[snap.gameId] ?? DEFAULT_MS;
 }
 

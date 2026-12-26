@@ -63,6 +63,7 @@ export default function WordleBoard({ game: g, snap, me, isPlayer, act, pending 
         yourTurn="Guess the five-letter word"
         waitingFor={g.phase === 'reveal' ? 'Round over!' : board?.solvedAt ? `Solved in ${board.guesses.length}! Waiting for the others…` : board && board.guesses.length >= ROWS ? 'Out of guesses this round' : undefined}
         total={g.cfg.roundSeconds}
+        upNext={g.phase === 'reveal' && (g.round + 1 < g.cfg.rounds ? 'Next word coming up…' : 'Final scores coming up…')}
       >
         <span className="text-sm font-semibold text-ink-2">Word {g.round + 1} of {g.cfg.rounds}</span>
       </TurnBanner>

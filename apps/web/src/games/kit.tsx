@@ -18,7 +18,7 @@ const PIPS: Record<number, [number, number][]> = {
 };
 
 const DICE_SKINS: Record<string, { face: string; edge: string; pip: string; glow?: string }> = {
-  classic: { face: 'var(--paper-2)', edge: 'currentColor', pip: 'currentColor' },
+  classic: { face: '#fffaf0', edge: '#1e2b5c', pip: '#1e2b5c' },
   gold: { face: 'url(#die-gold)', edge: '#8a6508', pip: '#6b4e05' },
   wood: { face: 'url(#die-wood)', edge: '#5a3a1e', pip: '#3b2512' },
   neon: { face: '#10131f', edge: '#31e7ff', pip: '#31e7ff', glow: 'drop-shadow(0 0 4px #31e7ff)' },
@@ -108,59 +108,6 @@ export function TokenName({ name, y, size, width = 118 }: { name: string; y: num
       {lines.map((l, i) => <tspan key={i} x="0" y={y + i * fs * 1.02}>{l}</tspan>)}
     </text>
   );
-}
-
-// ── Physics shot replay ──────────────────────────────────────────────────────
-
-export interface ReplayShot { frames: number[][]; ids: string[]; durationMs: number }
-
-const shotSig = (s: ReplayShot | null) => (s ? `${s.durationMs}:${s.frames.length}:${s.frames[0]?.join(',')}:${s.frames.at(-1)?.join(',')}` : '');
-
-/**
- * Plays back a server-simulated shot. Returns interpolated positions for the discs that moved,
- * or null when nothing is playing (draw the state's resting positions then).
- * Shots already on screen when the board mounts are not replayed.
- */
-export function useReplay(shot: ReplayShot | null): Map<string, [number, number]> | null {
-  const [pos, setPos] = useState<Map<string, [number, number]> | null>(null);
-  // Every update from the server brings a new copy of the same shot, so go by its content. Otherwise any
-  // update that lands mid-shot (one always does as a game ends) would cut the shot off.
-  const sig = shotSig(shot);
-  const seen = useRef(sig);
-  const latest = useRef(shot);
-  latest.current = shot;
-  useEffect(() => {
-    const shot = latest.current;
-    if (!shot || shot.frames.length < 2 || sig === seen.current) return;
-    seen.current = sig;
-    if (reducedMotion()) return;
-    const start = performance.now();
-    let raf = 0;
-    const frame = () => {
-      const t = performance.now() - start;
-      const f = shot.frames;
-      let i = 0;
-      while (i < f.length - 2 && f[i + 1]![0]! <= t) i++;
-      const a = f[i]!;
-      const b = f[Math.min(i + 1, f.length - 1)]!;
-      const span = Math.max(1, b[0]! - a[0]!);
-      const k = Math.min(1, Math.max(0, (t - a[0]!) / span));
-      const m = new Map<string, [number, number]>();
-      for (let j = 1; j + 2 < a.length; j += 3) {
-        const id = shot.ids[a[j]!]!;
-        m.set(id, [a[j + 1]! + (b[j + 1]! - a[j + 1]!) * k, a[j + 2]! + (b[j + 2]! - a[j + 2]!) * k]);
-      }
-      setPos(m);
-      if (t < shot.durationMs) raf = requestAnimationFrame(frame);
-      else setPos(null);
-    };
-    raf = requestAnimationFrame(frame);
-    return () => {
-      cancelAnimationFrame(raf);
-      setPos(null);
-    };
-  }, [sig]);
-  return pos;
 }
 
 // ── Aiming (slingshot drag) ──────────────────────────────────────────────────

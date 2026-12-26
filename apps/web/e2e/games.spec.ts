@@ -116,6 +116,9 @@ test('would you rather: both vote and see the reveal', async ({ browser }) => {
     await p.getByRole('button', { name: 'Lock in my answer' }).click();
   }
   await expect(ps[0]!.getByText('100%')).toBeVisible();
+  // No clock ticking over the results.
+  await expect(ps[0]!.getByText('Next question coming up…')).toBeVisible();
+  await expect(ps[0]!.getByRole('timer')).toHaveCount(0);
   await shot(ps[0]!, 'would-you-rather');
   await noErrors(ps);
 });
@@ -137,6 +140,17 @@ test('tambola: numbers are called onto private tickets', async ({ browser }) => 
   const ps = await start(browser, 'tambola');
   await expect(ps[0]!.getByRole('table', { name: 'Ticket 1' })).toBeVisible();
   await expect(ps[0]!.getByLabel(/^Number \d+$/)).toBeVisible({ timeout: 12_000 });
+  // A number can't be marked before it's called.
+  const called = async () => new Set(await ps[0]!.getByLabel('Called numbers board').locator('.font-bold').allTextContents());
+  const cells = ps[0]!.getByRole('table', { name: 'Ticket 1' }).getByRole('button');
+  const had = await called();
+  const i = (await cells.allTextContents()).findIndex((t) => !had.has(t));
+  const n = (await cells.nth(i).textContent())!;
+  await cells.nth(i).click();
+  if (!(await called()).has(n)) {
+    await expect(cells.nth(i)).toHaveAttribute('aria-pressed', 'false');
+    await expect(ps[0]!.getByText(`${n} hasn’t been called yet`)).toBeVisible();
+  }
   await ps[0]!.getByRole('button', { name: /Early Five/ }).click(); // a false claim
   await expect(ps[0]!.getByText(/bogus/)).toBeVisible();
   await shot(ps[0]!, 'tambola');
@@ -232,8 +246,23 @@ test('carrom: a strike is simulated and replayed', async ({ browser }) => {
   await p.getByRole('button', { name: 'Shoot' }).click();
   await ps[0]!.waitForTimeout(300);
   await shot(ps[0]!, 'carrom-mid');
-  await expect(ps[0]!.getByText(/no coins|pocketed|Foul/)).toBeVisible({ timeout: 8000 });
+  await expect(ps[0]!.getByText(/no coins|pocketed|Foul/)).toBeVisible({ timeout: 12_000 });
   await shot(ps[0]!, 'carrom');
+  await noErrors(ps);
+});
+
+test('carrom: the other player sees the striker slide into place, line up and hit', async ({ browser }) => {
+  const ps = await start(browser, 'carrom');
+  const p = await whoever(ps, (x) => x.getByRole('button', { name: 'Shoot' }));
+  const other = ps.find((x) => x !== p)!;
+  await p.getByLabel('Striker position').fill('22');
+  await other.evaluate(`window.at = []; (function f() { var e = document.querySelector('[data-piece="S"]'); if (e) window.at.push(e.style.transform); requestAnimationFrame(f); })()`);
+  await p.getByRole('button', { name: 'Shoot' }).click();
+  await expect(other.locator('[data-shot="playing"]')).toHaveCount(1);
+  await expect(other.getByText(/no coins|pocketed|Foul/)).toBeVisible({ timeout: 12_000 });
+  // Many small steps, not one jump.
+  const spots = new Set(await other.evaluate(() => (window as unknown as { at: string[] }).at));
+  expect(spots.size).toBeGreaterThan(40);
   await noErrors(ps);
 });
 
@@ -241,7 +270,7 @@ test('goli: a shot is taken', async ({ browser }) => {
   const ps = await start(browser, 'goli');
   const p = await whoever(ps, (x) => x.getByRole('button', { name: 'Shoot' }));
   await p.getByRole('button', { name: 'Shoot' }).click();
-  await expect(ps[0]!.getByText(/knocked out|missed/)).toBeVisible({ timeout: 8000 });
+  await expect(ps[0]!.getByText(/knocked out|missed/)).toBeVisible({ timeout: 12_000 });
   await shot(ps[0]!, 'goli');
   await noErrors(ps);
 });

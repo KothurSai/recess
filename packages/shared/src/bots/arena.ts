@@ -1,4 +1,4 @@
-import { shotVelocity, simulate, type Disc } from '../physics.js';
+import { SHOT_INTRO_MS, shotVelocity, simulate, type Disc } from '../physics.js';
 import { BASELINES, CARROM_TABLE, strikerSpot, type CarromState } from '../games/carrom.js';
 import { GOLI_TABLE, RING, type GoliState } from '../games/goli.js';
 import { BOX_W, ROW_DEPTH, STAPOO_ROWS, THROW_OFFSET, boxCentre, type StapooState } from '../games/stapoo.js';
@@ -69,7 +69,7 @@ export const carromBot: BotBrain = {
       shot = { pos: p.pos, angle: Math.atan2(t.y - p.y, t.x - p.x), power: 0.5, s: 0 };
     }
     const err = 0.002 + (1 - skill) * 0.055;
-    const wait = Math.min(s.last?.durationMs ?? 0, 6000);
+    const wait = s.last ? s.last.durationMs + SHOT_INTRO_MS : 0;
     return { action: { type: 'strike', pos: shot.pos, angle: shot.angle + noise(rng) * err, power: Math.min(1, Math.max(0.08, shot.power * (1 + noise(rng) * (1 - skill) * 0.25))) }, delay: wait + think(rng, 1700) };
   },
 };
@@ -103,7 +103,7 @@ export const goliBot: BotBrain = {
         best = o;
       }
     }
-    return { action: { type: 'shoot', from: best.from, angle: best.angle + noise(rng) * (0.004 + (1 - skill) * 0.06), power: best.power }, delay: Math.min(s.last?.durationMs ?? 0, 5000) + think(rng, 1500) };
+    return { action: { type: 'shoot', from: best.from, angle: best.angle + noise(rng) * (0.004 + (1 - skill) * 0.06), power: best.power }, delay: (s.last ? s.last.durationMs + SHOT_INTRO_MS : 0) + think(rng, 1500) };
   },
 };
 

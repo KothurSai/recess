@@ -44,6 +44,7 @@ export default function TwentyQBoard({ game: g, snap, me, isPlayer, act, pending
         yourTurn={g.phase === 'secret' ? 'Think of something secret' : g.phase === 'answering' ? 'Answer the question' : 'Your question'}
         waitingFor={g.phase === 'secret' ? `${nameOf(g.names, g.answerer)} is thinking of something…` : g.phase === 'reveal' ? (g.solvedBy ? `${nameOf(g.names, g.solvedBy)} got it!` : 'Nobody got it!') : undefined}
         total={g.cfg.turnSeconds}
+        upNext={g.phase === 'reveal' && (g.round + 1 < g.players.length ? 'Next round coming up…' : 'Final scores coming up…')}
       >
         {g.phase !== 'secret' && <span key={left} className={clsx('stamp rounded-full px-3 py-1 font-display font-bold', left <= 5 ? 'bg-bad/15 text-bad' : 'bg-paper-3')}>{left} questions left</span>}
       </TurnBanner>

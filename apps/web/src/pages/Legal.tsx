@@ -27,7 +27,7 @@ export default function Legal() {
         <ul className="list-disc space-y-2 pl-6">
           <li><strong>Guests:</strong> the name and avatar you pick, and your games, scores and XP. Guests appear on the leaderboards, marked as guests.</li>
           <li><strong>Accounts:</strong> your username, display name, avatar, bio, email address and a securely hashed password (we never see or store the password itself). If you sign in with Google, we receive your name, email and a Google account ID.</li>
-          <li><strong>Gameplay:</strong> match results, scores, statistics, XP, coins, achievements and leaderboard positions, including how you do against bots. Your profile, record and place on the leaderboards can be seen by other players.</li>
+          <li><strong>Gameplay:</strong> match results, scores, statistics, XP, coins, achievements and leaderboard positions, including how you do against bots. For two weeks after a game we also remember which questions and words you were given, so they don’t come round again. Your profile, record and place on the leaderboards can be seen by other players.</li>
           <li><strong>Social:</strong> your friends list, friend requests, blocks, and any reports you send.</li>
           <li><strong>Chat:</strong> room chat is shown only to people in that room and is not saved to our database. It disappears when the room closes. One exception: if someone reports a player from the room, that player’s last few messages are kept with the report so a moderator can judge it.</li>
           <li><strong>Replays:</strong> the moves of most finished games, for up to 30 days. Only the people who played can watch, unless one of them shares a link.</li>

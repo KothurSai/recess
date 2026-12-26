@@ -1,4 +1,5 @@
 export * from './engine.js';
+export * from './deal.js';
 export * from './registry.js';
 export * from './protocol.js';
 export * from './progression.js';
@@ -12,6 +13,8 @@ export * from './games/rps.js';
 export * from './games/charades.js';
 export * from './games/wordchain.js';
 export * from './data/packs.js';
+export * from './data/wyr.js';
+export * from './data/truthordare.js';
 export * from './games/snakeladder.js';
 export * from './games/memory.js';
 export * from './games/hangman.js';

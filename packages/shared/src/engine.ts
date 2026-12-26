@@ -10,6 +10,8 @@
  * comes from `ctx.now`. That makes every game unit-testable and replayable.
  */
 
+import type { Seen } from './deal.js';
+
 export interface Rng {
   /** Float in [0, 1). */
   next(): number;
@@ -74,6 +76,8 @@ export interface GameContext {
   /** Current room host (some games give the host referee powers). */
   hostId?: string;
   services?: GameServices;
+  /** What these players have been given before, so questions and words don't come round again (see deal.ts). */
+  seen?: Seen;
 }
 
 /** Thrown for any rejected player action. Message is safe to show players. */

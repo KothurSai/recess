@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { assertGame, type GameModule } from '../engine.js';
+import { dealer } from '../deal.js';
 import { WHISPER_STARTERS } from '../data/packs.js';
 import { containsProfanity, maskProfanity } from '../moderation.js';
 import { parseWith } from './util.js';
@@ -15,9 +16,9 @@ import { rankOutcome } from './turns.js';
  */
 
 const config = z.object({
-  peekSeconds: z.number().int().min(3).max(15).default(6),
-  writeSeconds: z.number().int().min(15).max(90).default(40),
-  voteSeconds: z.number().int().min(15).max(90).default(40),
+  peekSeconds: z.number().int().min(3).max(15).default(5),
+  writeSeconds: z.number().int().min(15).max(90).default(25),
+  voteSeconds: z.number().int().min(10).max(90).default(20),
 });
 export type WhispersConfig = z.infer<typeof config>;
 
@@ -95,7 +96,7 @@ export const chineseWhispers: GameModule<WhispersState, WhispersAction, Whispers
       const chain = chainFor(s.players.length, seat, s.step);
       s.chains[chain]!.push({ author: playerId, text: maskProfanity(act.text), auto: false });
       s.submitted.push(playerId);
-      return everyoneSubmitted(s) ? advance(s, ctx.rng.pick.bind(ctx.rng), ctx.now) : s;
+      return everyoneSubmitted(s) ? advance(s, dealer(ctx), ctx.now) : s;
     }
     assertGame(s.phase === 'reveal', 'Voting opens when the chains are revealed');
     const line = s.chains[act.chain]?.[act.step];
@@ -125,7 +126,7 @@ export const chineseWhispers: GameModule<WhispersState, WhispersAction, Whispers
       s.deadline = null;
       return s;
     }
-    return advance(s, ctx.rng.pick.bind(ctx.rng), ctx.now);
+    return advance(s, dealer(ctx), ctx.now);
   },
 
   removePlayer(state, playerId, ctx) {
@@ -134,10 +135,10 @@ export const chineseWhispers: GameModule<WhispersState, WhispersAction, Whispers
     s.left.push(playerId);
     if (s.players.length - s.left.length < 2) {
       s.phase = s.chains.every((c) => c.length > 0) ? 'reveal' : 'done';
-      s.deadline = s.phase === 'reveal' ? ctx.now + s.cfg.voteSeconds * 1000 : null;
+      s.deadline = s.phase === 'reveal' ? ctx.now + readingMs(s) : null;
       return s;
     }
-    if ((s.phase === 'write' || s.phase === 'write-first') && everyoneSubmitted(s)) return advance(s, ctx.rng.pick.bind(ctx.rng), ctx.now);
+    if ((s.phase === 'write' || s.phase === 'write-first') && everyoneSubmitted(s)) return advance(s, dealer(ctx), ctx.now);
     return s;
   },
 
@@ -167,6 +168,8 @@ export const chineseWhispers: GameModule<WhispersState, WhispersAction, Whispers
   },
 };
 
+/** Bigger tables have more lines to read before voting. */
+const readingMs = (s: WhispersState) => (s.cfg.voteSeconds + Math.max(0, s.players.length - 3) * 4) * 1000;
 const everyoneSubmitted = (s: WhispersState) => s.players.filter((p) => !s.left.includes(p)).every((p) => s.submitted.includes(p));
 
 function advance(s: WhispersState, pick: <T>(a: readonly T[]) => T, now: number): WhispersState {
@@ -182,7 +185,7 @@ function advance(s: WhispersState, pick: <T>(a: readonly T[]) => T, now: number)
   s.step += 1;
   if (s.step >= n) {
     s.phase = 'reveal';
-    s.deadline = now + s.cfg.voteSeconds * 1000;
+    s.deadline = now + readingMs(s);
     return s;
   }
   s.phase = 'peek';

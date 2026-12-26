@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { assertGame, normalizeText, type GameModule } from '../engine.js';
 import { TWENTY_Q_SECRETS } from '../data/packs.js';
+import { deal } from '../deal.js';
 import { parseWith } from './util.js';
 import { later, nextActive, rankOutcome } from './turns.js';
 
@@ -106,7 +107,7 @@ export const twentyQuestions: GameModule<TwentyQState, TwentyQAction, TwentyQCon
       case 'secret':
       case 'random':
         assertGame(s.phase === 'secret' && s.answerer === playerId, 'You’re not the answerer this round');
-        if (act.type === 'random') return pickRandom(s, ctx.rng.pick.bind(ctx.rng), ctx.now);
+        if (act.type === 'random') return pickRandom(s, (all) => deal(ctx, all, 1, (x) => x.secret)[0]!, ctx.now);
         s.secret = act.secret;
         s.kind = act.kind;
         return beginAsking(s, ctx.now);
@@ -143,7 +144,7 @@ export const twentyQuestions: GameModule<TwentyQState, TwentyQAction, TwentyQCon
     const s = structuredClone(state);
     switch (s.phase) {
       case 'secret':
-        return pickRandom(s, ctx.rng.pick.bind(ctx.rng), ctx.now);
+        return pickRandom(s, (all) => deal(ctx, all, 1, (x) => x.secret)[0]!, ctx.now);
       case 'asking':
         // Running out of time wastes the question, so an idle table still reaches the end.
         s.log.push({ player: s.players[s.turn]!, kind: 'question', text: '(ran out of time)', answer: null });
@@ -214,10 +215,9 @@ function startRound(s: TwentyQState, now: number): TwentyQState {
   return s;
 }
 
-function pickRandom(s: TwentyQState, pick: <T>(a: readonly T[]) => T, now: number): TwentyQState {
-  const kind = pick(KINDS);
-  s.kind = kind;
-  s.secret = pick(TWENTY_Q_SECRETS[kind]);
+const ALL_SECRETS = KINDS.flatMap((kind) => TWENTY_Q_SECRETS[kind].map((secret) => ({ kind, secret })));
+function pickRandom(s: TwentyQState, pick: (a: typeof ALL_SECRETS) => { kind: Kind; secret: string }, now: number): TwentyQState {
+  Object.assign(s, pick(ALL_SECRETS));
   return beginAsking(s, now);
 }
 

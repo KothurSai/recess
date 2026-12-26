@@ -124,6 +124,7 @@ export function statsRoutes(app: FastifyInstance, deps: Deps, rt: Realtime) {
     rt.rooms.leave(me.id);
     rt.matchmaker.leave(me.id);
     await db.delete(users).where(eq(users.id, me.id));
+    await rt.rooms.seen.forget(me.id);
     deps.drop({ user: me.id });
     reply.clearCookie('recess_sid', { path: '/' });
     return { ok: true };

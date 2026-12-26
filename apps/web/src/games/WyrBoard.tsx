@@ -55,7 +55,7 @@ export default function WyrBoard({ game: g, snap, me, isPlayer, act, pending }: 
   return (
     <div className="space-y-5">
       <PlayerStrip snap={snap} me={me} ids={g.players} scores={g.scores} />
-      <TurnBanner snap={snap} me={me} yourTurn={pair ? 'Pick one, then guess theirs' : 'Pick one, then guess the room'} waitingFor={voting ? `${votedCount} of ${g.players.length - g.left.length} voted` : r.majority === 'tie' ? 'A perfect split!' : 'The room has spoken'} total={voting ? g.cfg.voteSeconds : 6}>
+      <TurnBanner snap={snap} me={me} yourTurn={pair ? 'Pick one, then guess theirs' : 'Pick one, then guess the room'} waitingFor={voting ? `${votedCount} of ${g.players.length - g.left.length} voted` : r.majority === 'tie' ? 'A perfect split!' : 'The room has spoken'} total={g.cfg.voteSeconds} upNext={!voting && (g.round + 1 < g.rounds.length ? 'Next question coming up…' : 'Final scores coming up…')}>
         <span className="text-sm font-semibold text-ink-2">Question {Math.min(g.round + 1, g.rounds.length)} of {g.rounds.length}</span>
       </TurnBanner>
       <p className="text-center font-hand text-3xl">Would you rather…</p>

@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import { assertGame, type GameModule } from '../engine.js';
-import { TRUTH_OR_DARE_PACKS, type TruthOrDarePack } from '../data/packs.js';
+import { assertGame, type GameModule, type GameContext } from '../engine.js';
+import { TRUTH_OR_DARE_PACKS, type TruthOrDarePack } from '../data/truthordare.js';
+import { dealer } from '../deal.js';
 import { containsProfanity } from '../moderation.js';
 import { parseWith } from './util.js';
 import { rankOutcome } from './turns.js';
@@ -107,7 +108,7 @@ export const truthOrDare: GameModule<TruthOrDareState, TruthOrDareAction, TruthO
       bots: players.filter((p) => p.bot).map((p) => p.id),
       deadline: null,
     };
-    return spin(s, ctx.rng, ctx.now);
+    return spin(s, luck(ctx), ctx.now);
   },
 
   apply(state, playerId, act, ctx) {
@@ -116,7 +117,7 @@ export const truthOrDare: GameModule<TruthOrDareState, TruthOrDareAction, TruthO
     switch (act.type) {
       case 'choose':
         assertGame(s.phase === 'choose' && t.player === playerId, 'It’s not your turn to choose');
-        return chosen(s, act.kind, ctx.rng, ctx.now);
+        return chosen(s, act.kind, luck(ctx), ctx.now);
       case 'write':
         assertGame(s.phase === 'write' && t.asker === playerId, 'It’s not your turn to ask');
         assertGame(!containsProfanity(act.text), 'Keep it friendly: that has a blocked word in it');
@@ -124,13 +125,13 @@ export const truthOrDare: GameModule<TruthOrDareState, TruthOrDareAction, TruthO
         return ask(s, act.text, ctx.now);
       case 'pack':
         assertGame(s.phase === 'write' && t.asker === playerId, 'It’s not your turn to ask');
-        return ask(s, null, ctx.now, ctx.rng);
+        return ask(s, null, ctx.now, luck(ctx));
       case 'skip':
         assertGame(s.phase === 'perform' && t.player === playerId, 'Nothing to skip');
         assertGame((s.skipsLeft[playerId] ?? 0) > 0, 'No skips left');
         s.skipsLeft[playerId]! -= 1;
         t.result = 'skipped';
-        return finishTurn(s, ctx.rng, ctx.now);
+        return finishTurn(s, luck(ctx), ctx.now);
       case 'done':
         assertGame(s.phase === 'perform' && t.player === playerId, 'Only the player on the spot can tap Done');
         t.result = 'done';
@@ -142,7 +143,7 @@ export const truthOrDare: GameModule<TruthOrDareState, TruthOrDareAction, TruthO
         assertGame(t.player !== playerId, 'You can’t judge your own turn');
         t.judges[playerId] = act.ok;
         const judges = s.players.filter((p) => p !== t.player && !s.left.includes(p));
-        return judges.every((p) => p in t.judges) ? finishTurn(s, ctx.rng, ctx.now) : s;
+        return judges.every((p) => p in t.judges) ? finishTurn(s, luck(ctx), ctx.now) : s;
       }
     }
   },
@@ -154,11 +155,11 @@ export const truthOrDare: GameModule<TruthOrDareState, TruthOrDareAction, TruthO
     const s = structuredClone(state);
     const t = s.turn!;
     if (s.phase === 'choose') {
-      return chosen(s, ctx.rng.pick(['truth', 'dare'] as const), ctx.rng, ctx.now);
+      return chosen(s, ctx.rng.pick(['truth', 'dare'] as const), luck(ctx), ctx.now);
     }
-    if (s.phase === 'write') return ask(s, null, ctx.now, ctx.rng);
+    if (s.phase === 'write') return ask(s, null, ctx.now, luck(ctx));
     if (s.phase === 'perform') t.result = 'timeout';
-    return finishTurn(s, ctx.rng, ctx.now);
+    return finishTurn(s, luck(ctx), ctx.now);
   },
 
   removePlayer(state, playerId, ctx) {
@@ -172,13 +173,13 @@ export const truthOrDare: GameModule<TruthOrDareState, TruthOrDareAction, TruthO
     }
     if (s.turn?.player === playerId) {
       s.turn.result = 'skipped';
-      return finishTurn(s, ctx.rng, ctx.now);
+      return finishTurn(s, luck(ctx), ctx.now);
     }
     // Whoever was asking has gone: use the pack.
-    if (s.phase === 'write' && s.turn?.asker === playerId) return ask(s, null, ctx.now, ctx.rng);
+    if (s.phase === 'write' && s.turn?.asker === playerId) return ask(s, null, ctx.now, luck(ctx));
     if (s.phase === 'judge') {
       const judges = s.players.filter((p) => p !== s.turn!.player && !s.left.includes(p));
-      if (judges.every((p) => p in s.turn!.judges)) return finishTurn(s, ctx.rng, ctx.now);
+      if (judges.every((p) => p in s.turn!.judges)) return finishTurn(s, luck(ctx), ctx.now);
     }
     return s;
   },
@@ -201,10 +202,13 @@ export const truthOrDare: GameModule<TruthOrDareState, TruthOrDareAction, TruthO
   },
 };
 
-type Pick = { pick<T>(a: readonly T[]): T };
+type Choose = <T>(a: readonly T[]) => T;
+/** `pick` chooses people; `fresh` chooses prompts nobody has had yet. */
+interface Luck { pick: Choose; fresh: Choose }
+const luck = (ctx: GameContext): Luck => ({ pick: ctx.rng.pick.bind(ctx.rng) as Choose, fresh: dealer(ctx) });
 
 /** Truth or dare is settled: hand over to a person who can ask, or draw from the pack. */
-function chosen(s: TruthOrDareState, kind: 'truth' | 'dare', rng: Pick, now: number): TruthOrDareState {
+function chosen(s: TruthOrDareState, kind: 'truth' | 'dare', rng: Luck, now: number): TruthOrDareState {
   const t = s.turn!;
   t.kind = kind;
   const people = s.players.filter((p) => p !== t.player && !s.left.includes(p) && !s.bots?.includes(p));
@@ -218,9 +222,9 @@ function chosen(s: TruthOrDareState, kind: 'truth' | 'dare', rng: Pick, now: num
   return s;
 }
 
-function ask(s: TruthOrDareState, text: string | null, now: number, rng?: Pick): TruthOrDareState {
+function ask(s: TruthOrDareState, text: string | null, now: number, rng?: Luck): TruthOrDareState {
   const t = s.turn!;
-  t.prompt = text ?? drawPrompt(s, t.kind!, rng!.pick.bind(rng));
+  t.prompt = text ?? drawPrompt(s, t.kind!, rng!.fresh);
   s.phase = 'perform';
   s.deadline = now + s.cfg.performSeconds * 1000;
   return s;
@@ -235,7 +239,7 @@ function drawPrompt(s: TruthOrDareState, kind: 'truth' | 'dare', pick: <T>(a: re
   return prompt;
 }
 
-function spin(s: TruthOrDareState, rng: { pick<T>(a: readonly T[]): T }, now: number): TruthOrDareState {
+function spin(s: TruthOrDareState, rng: Luck, now: number): TruthOrDareState {
   const alive = s.players.filter((p) => !s.left.includes(p) && (s.turnsTaken[p] ?? 0) < s.cfg.turnsEach);
   if (!alive.length) {
     s.phase = 'done';
@@ -253,7 +257,7 @@ function spin(s: TruthOrDareState, rng: { pick<T>(a: readonly T[]): T }, now: nu
   return s;
 }
 
-function finishTurn(s: TruthOrDareState, rng: { pick<T>(a: readonly T[]): T }, now: number): TruthOrDareState {
+function finishTurn(s: TruthOrDareState, rng: Luck, now: number): TruthOrDareState {
   const t = s.turn!;
   if (t.result === 'done') {
     const votes = Object.values(t.judges);

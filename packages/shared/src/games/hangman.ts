@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { assertGame, normalizeText, type GameModule } from '../engine.js';
+import { dealer } from '../deal.js';
 import { HANGMAN_CATEGORIES, type HangmanCategory } from '../data/packs.js';
 import { parseWith } from './util.js';
 import { later, nextActive, rankOutcome } from './turns.js';
@@ -104,7 +105,7 @@ export const hangman: GameModule<HangmanState, HangmanAction, HangmanConfig> = {
       left: [],
       deadline: null,
     };
-    return startRound(s, ctx.rng.pick.bind(ctx.rng), ctx.now);
+    return startRound(s, dealer(ctx), ctx.now);
   },
 
   apply(state, playerId, act, ctx) {
@@ -113,7 +114,7 @@ export const hangman: GameModule<HangmanState, HangmanAction, HangmanConfig> = {
       case 'set':
       case 'random': {
         assertGame(s.phase === 'setting' && s.setter === playerId, 'You’re not choosing the word this round');
-        if (act.type === 'random') return chooseRandom(s, ctx.rng.pick.bind(ctx.rng), ctx.now);
+        if (act.type === 'random') return chooseRandom(s, dealer(ctx), ctx.now);
         const word = act.word.toLowerCase().replace(/\s+/g, ' ').trim();
         assertGame(/^[a-z ]+$/.test(word), 'Use letters and spaces only');
         assertGame(word.replace(/ /g, '').length >= 3, 'Pick something with at least 3 letters');
@@ -167,7 +168,7 @@ export const hangman: GameModule<HangmanState, HangmanAction, HangmanConfig> = {
   tick(state, ctx) {
     if (state.phase === 'done' || state.deadline === null || ctx.now < state.deadline) return state;
     const s = structuredClone(state);
-    if (s.phase === 'setting') return chooseRandom(s, ctx.rng.pick.bind(ctx.rng), ctx.now);
+    if (s.phase === 'setting') return chooseRandom(s, dealer(ctx), ctx.now);
     if (s.phase === 'guessing') {
       // Too slow costs the group a life (keeps idle games moving to an end).
       s.events.push({ player: s.players[s.turn]!, kind: 'timeout' });
@@ -183,7 +184,7 @@ export const hangman: GameModule<HangmanState, HangmanAction, HangmanConfig> = {
         s.deadline = null;
         return s;
       }
-      return startRound(s, ctx.rng.pick.bind(ctx.rng), ctx.now);
+      return startRound(s, dealer(ctx), ctx.now);
     }
     return s;
   },

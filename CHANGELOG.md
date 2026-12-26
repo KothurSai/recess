@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.8.0, 26 December 2026
+
+### Added
+- Much bigger question sets, all written for RECESS around what research says gets people talking: close choices, small confessions, shared memories. Would You Rather 38 → 360, Truth or Dare 40 → 400, Dumb Charades 148 → 509, Hangman 125 → 368, Skribbl 180 → 732 words, 20 Questions 40 → 100, Type Racer 25 → 45, Chinese Whispers starters 10 → 60
+- Nobody gets the same question, word or prompt again until the set runs out, across rematches and rooms, for everyone at the table. Remembered for two weeks as short codes
+- Carrom and Goli: other players' shots start with the striker sliding along the line, being drawn back and let go. Bots try a few spots first
+- Ludo shows where each token would land
+
+### Changed
+- Ludo has a new board, pawns and dice, and the dice sit under the board on phones
+- A bot is offered after 5 seconds of searching
+- Chinese Whispers is quicker: 5 s to read, 25 s to write, 20 s to vote (more with bigger groups)
+- Between rounds the clock is replaced by “Next question coming up…”
+
+### Fixed
+- Carrom and Goli stuttered: pieces now move at the screen's full rate, and a shot takes about a tenth of the data
+- Tambola let you mark numbers that hadn't been called
+
 ## 0.7.1, 25 December 2026
 
 ### Added

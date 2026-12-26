@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { assertGame, type GameModule } from '../engine.js';
-import { WYR_PACKS, type WyrPack } from '../data/packs.js';
+import { WYR_PACKS, type WyrPack } from '../data/wyr.js';
+import { deal } from '../deal.js';
 import { parseWith } from './util.js';
 import { rankOutcome } from './turns.js';
 
@@ -79,7 +80,7 @@ export const wouldYouRather: GameModule<WyrState, WyrAction, WyrConfig> = {
       cfg.pack === 'custom'
         ? cfg.custom
         : [...(cfg.pack === 'mixed' ? PACK_IDS.flatMap((p) => promptsOf(p)) : promptsOf(cfg.pack)), ...cfg.custom];
-    const chosen = ctx.rng.shuffle(pool).slice(0, cfg.rounds);
+    const chosen = deal(ctx, pool, cfg.rounds, (q) => q.join('|'));
     return {
       cfg,
       names: Object.fromEntries(players.map((p) => [p.id, p.name])),
