@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1, not published yet
+
+### Fixed
+- The word filter joined separate words, so harmless phrases like “who reads” were refused in names, Chinese Whispers, and custom Truth or Dare and drawing prompts. Each word is now checked on its own; words spelled out letter by letter are still caught
+
 ## 0.8.0, 26 December 2026
 
 ### Added

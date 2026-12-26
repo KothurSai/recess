@@ -2,7 +2,8 @@
  * A small blocklist for names, chat and custom prompts. Not a moderation system: just a floor, so obviously
  * abusive words don't show up by default. Staff deal with the rest.
  *
- * PARTS are blocked wherever they appear, spaced out or not. WORDS are only blocked on their own, because
+ * PARTS are blocked anywhere inside a word. Separate words are never joined up to look for them (“who reads” is
+ * fine); only text spelled out letter by letter (“f u c k”, “fu_ck”) is put back together. WORDS are only blocked on their own, because
  * they also turn up inside real names and words (Harshit, Kshitij, Gandhi, Brandi).
  */
 const PARTS = ['fuck', 'bitch', 'cunt', 'nigger', 'nigga', 'faggot', 'retard', 'whore', 'slut', 'bullshit', 'shithead', 'asshole', 'pornhub', 'xvideos', 'xhamster', 'xnxx', 'chutiya', 'chutya', 'madarchod', 'maderchod', 'madharchod', 'behenchod', 'bhenchod', 'behnchod', 'bhosdi', 'bhosadi', 'gaandu', 'lanjakodaka', 'lanjakodk', 'lanjakoduku', 'erripuku'];
@@ -18,11 +19,16 @@ export const maskProfanity = (s: string) => s.replace(PART_RE, mask).replace(WOR
 export function containsProfanity(s: string): boolean {
   const plain = s.normalize('NFKC').toLowerCase();
   for (const t of [plain, plain.replace(/[013457@$!]/g, (c) => LOOKALIKE[c]!)]) {
-    const letters = t.replace(/[^a-z]/g, '');
-    if (letters.search(PART_RE) >= 0) return true;
     const words = t.split(/[^\p{L}]+/u).filter(Boolean);
-    // “s h i t” and “gaaandu”: put single letters back together, and squeeze repeats.
-    if (words.length > 1 && words.every((w) => w.length === 1)) words.push(words.join(''));
+    // Spelled out: a run of single letters (“s h i t”, “f.u.c.k”)…
+    for (const run of t.matchAll(/(?<!\p{L})\p{L}(?:[^\p{L}]+\p{L}(?!\p{L})){2,}/gu)) words.push(run[0].replace(/[^\p{L}]/gu, ''));
+    // …or bits of one or two letters stuck together without a space (“fu_ck”).
+    for (const chunk of t.split(/\s+/)) {
+      const bits = chunk.split(/[^\p{L}]+/u).filter(Boolean);
+      if (bits.length > 1 && bits.every((x) => x.length <= 2)) words.push(bits.join(''));
+    }
+    if (words.some((w) => w.search(PART_RE) >= 0)) return true;
+    // Repeated letters (“gaaandu”) count as one.
     if (words.some((w) => [w, w.replace(/(.)\1+/g, '$1')].some((x) => new RegExp(`^(?:${WORDS.join('|')})s?$`).test(x)))) return true;
   }
   return false;
