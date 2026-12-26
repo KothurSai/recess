@@ -1,9 +1,10 @@
 import clsx from 'clsx';
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { RoomPlayer, RoomSnapshot } from '@recess/shared';
 import { Avatar, BotBadge, Countdown, PlayerName } from '@/components/ui';
 import { Emblem, gearOf, lookOf } from '@/components/Gear';
 import { motion } from 'framer-motion';
+import { serverNow } from '@/stores/room';
 
 export interface BoardProps<G = unknown> {
   game: G;
@@ -76,7 +77,7 @@ export function PlayerStrip({
 }
 
 /** One line telling the viewer exactly what's happening, plus the turn clock. */
-export function TurnBanner({ snap, me, yourTurn, waitingFor, total, upNext, children }: { snap: RoomSnapshot; me: string; yourTurn: ReactNode; waitingFor?: ReactNode; total?: number; upNext?: string | false; children?: ReactNode }) {
+export function TurnBanner({ snap, me, yourTurn, waitingFor, total, upNext, noClock, children }: { snap: RoomSnapshot; me: string; yourTurn: ReactNode; waitingFor?: ReactNode; total?: number; /** What the pause leads to: counts down “Next question in 4”. */ upNext?: string | false; /** A pause too short to count. */ noClock?: boolean; children?: ReactNode }) {
   const mine = snap.activePlayers.includes(me);
   const names = snap.activePlayers.map((id) => playerById(snap, id)?.displayName ?? 'Player');
   return (
@@ -92,15 +93,26 @@ export function TurnBanner({ snap, me, yourTurn, waitingFor, total, upNext, chil
       </motion.p>
       <div className="flex items-center gap-3">
         {children}
-        {upNext ? <UpNext>{upNext}</UpNext> : <Countdown deadline={snap.deadline} total={total} />}
+        {upNext ? <UpNext deadline={snap.deadline}>{upNext}</UpNext> : noClock ? null : <Countdown deadline={snap.deadline} total={total} />}
       </div>
     </div>
   );
 }
 
 /** Shown instead of the clock while results are up: there's nothing to hurry for. */
-export function UpNext({ children }: { children: ReactNode }) {
-  return <span className="text-sm font-semibold text-ink-2">{children}</span>;
+export function UpNext({ children, deadline }: { /** “Next question”, “Final scores”… */ children: ReactNode; deadline: number | null }) {
+  const [now, setNow] = useState(serverNow);
+  useEffect(() => {
+    const t = setInterval(() => setNow(serverNow()), 200);
+    return () => clearInterval(t);
+  }, []);
+  if (!deadline) return null;
+  const secs = Math.max(1, Math.ceil((deadline - now) / 1000));
+  return (
+    <span className="flex items-baseline gap-1.5 whitespace-nowrap font-semibold text-ink-2">
+      {children} in <b key={secs} className="stamp inline-block min-w-[1ch] font-hand text-3xl leading-none text-ink tabular-nums">{secs}</b>
+    </span>
+  );
 }
 
 /** Hand-drawn X mark. */

@@ -26,6 +26,8 @@ const action = z.discriminatedUnion('type', [
   z.object({ type: z.literal('random') }),
   z.object({ type: z.literal('ask'), text: z.string().trim().min(3).max(120) }),
   z.object({ type: z.literal('guess'), text: z.string().trim().min(1).max(60) }),
+  /** Agree to give up (or suggest it), or say no and carry on. */
+  z.object({ type: z.literal('give-up'), agree: z.boolean() }),
   z.object({ type: z.literal('answer'), answer: z.enum(['yes', 'no', 'sometimes', 'unknown', 'correct', 'wrong']) }),
 ]);
 export type TwentyQAction = z.infer<typeof action>;
@@ -45,12 +47,17 @@ export interface TwentyQState {
   log: TwentyQEntry[];
   used: number;
   solvedBy: string | null;
+  /** Guessers who want to give up; null when nobody has suggested it. */
+  giveUp?: string[] | null;
+  /** Questions used when the last suggestion was turned down: it can come up again after the next one. */
+  keptGoingAt?: number | null;
+  gaveUp?: boolean;
   scores: Record<string, number>;
   left: string[];
   deadline: number | null;
 }
 
-const REVEAL_MS = 5000;
+const REVEAL_MS = 4000;
 
 const strip = (s: string) => normalizeText(s).replace(/^(a|an|the) /, '');
 
@@ -70,6 +77,7 @@ export const twentyQuestions: GameModule<TwentyQState, TwentyQAction, TwentyQCon
       'Everyone else takes turns asking yes-or-no questions, or making a guess.',
       'Every question and every wrong guess uses one of the 20.',
       'Solve it early to score big. If nobody gets it, the answerer scores.',
+      'Stuck? The guessers can give up if they all agree.',
     ],
   },
   defaultConfig: config.parse({}),
@@ -134,6 +142,19 @@ export const twentyQuestions: GameModule<TwentyQState, TwentyQAction, TwentyQCon
         if (act.answer === 'correct') return solved(s, entry.player, ctx.now);
         return afterAnswer(s, ctx.now);
       }
+      case 'give-up': {
+        assertGame(s.phase === 'asking' || s.phase === 'answering', 'There’s nothing to give up yet');
+        assertGame(guessers(s).includes(playerId), 'Only the people guessing can give up');
+        if (!act.agree) {
+          assertGame(s.giveUp?.length, 'Nobody is giving up');
+          s.giveUp = null;
+          s.keptGoingAt = s.used;
+          return s;
+        }
+        assertGame(s.giveUp?.length || s.keptGoingAt !== s.used, 'You just decided to keep going. Try another question first');
+        if (!s.giveUp?.includes(playerId)) s.giveUp = [...(s.giveUp ?? []), playerId];
+        return everyoneGaveUp(s) ? unsolved(s, ctx.now, true) : s;
+      }
     }
   },
 
@@ -172,6 +193,11 @@ export const twentyQuestions: GameModule<TwentyQState, TwentyQAction, TwentyQCon
       return s;
     }
     if (s.answerer === playerId && s.phase !== 'reveal') return endRound(s, ctx.now);
+    if (s.giveUp) {
+      s.giveUp = s.giveUp.filter((p) => p !== playerId);
+      if (!s.giveUp.length) s.giveUp = null;
+      else if (everyoneGaveUp(s)) return unsolved(s, ctx.now, true);
+    }
     if (s.phase === 'asking' && s.players[s.turn] === playerId) {
       s.turn = nextActive(s.players, s.turn, (p) => p === s.answerer || s.left.includes(p));
       s.deadline = later(ctx.now, s.cfg.turnSeconds);
@@ -210,6 +236,9 @@ function startRound(s: TwentyQState, now: number): TwentyQState {
   s.log = [];
   s.used = 0;
   s.solvedBy = null;
+  s.giveUp = null;
+  s.keptGoingAt = null;
+  s.gaveUp = false;
   s.phase = 'secret';
   s.deadline = now + 45_000;
   return s;
@@ -229,14 +258,21 @@ function beginAsking(s: TwentyQState, now: number): TwentyQState {
 }
 
 function afterAnswer(s: TwentyQState, now: number): TwentyQState {
-  if (s.used >= s.cfg.questions) {
-    s.scores[s.answerer] = (s.scores[s.answerer] ?? 0) + 10;
-    return endRound(s, now);
-  }
+  if (s.used >= s.cfg.questions) return unsolved(s, now, false);
   s.phase = 'asking';
   s.turn = nextActive(s.players, s.turn, (p) => p === s.answerer || s.left.includes(p));
   s.deadline = later(now, s.cfg.turnSeconds);
   return s;
+}
+
+const guessers = (s: TwentyQState) => s.players.filter((p) => p !== s.answerer && !s.left.includes(p));
+const everyoneGaveUp = (s: TwentyQState) => guessers(s).every((p) => s.giveUp?.includes(p));
+
+/** Out of questions, or out of ideas: the answerer scores either way. */
+function unsolved(s: TwentyQState, now: number, gaveUp: boolean): TwentyQState {
+  s.gaveUp = gaveUp;
+  s.scores[s.answerer] = (s.scores[s.answerer] ?? 0) + 10;
+  return endRound(s, now);
 }
 
 function solved(s: TwentyQState, by: string, now: number): TwentyQState {
@@ -248,6 +284,7 @@ function solved(s: TwentyQState, by: string, now: number): TwentyQState {
 }
 
 function endRound(s: TwentyQState, now: number): TwentyQState {
+  s.giveUp = null;
   s.phase = 'reveal';
   s.deadline = now + REVEAL_MS;
   return s;

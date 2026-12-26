@@ -106,11 +106,14 @@ export function answerQuestion(text: string, secret: string): 'yes' | 'no' | 'so
 
 export const twentyQBot: BotBrain = {
   key(v: TwentyQState, id) {
+    // A bot never holds people back from giving up.
+    if (v.giveUp?.length && v.answerer !== id && !v.giveUp.includes(id)) return `quit${v.round}:${v.used}:${v.giveUp.length}`;
     if (v.phase === 'secret' || v.phase === 'answering') return v.answerer === id ? `${v.phase}${v.round}:${v.used}` : null;
     return v.phase === 'asking' && v.players[v.turn] === id ? `ask${v.round}:${v.used}` : null;
   },
-  plan({ view, skill, rng }) {
+  plan({ view, id, skill, rng }) {
     const s = view as TwentyQState;
+    if (s.giveUp?.length && s.answerer !== id && !s.giveUp.includes(id)) return { action: { type: 'give-up', agree: true }, delay: think(rng, 1200) };
     if (s.phase === 'secret') return { action: { type: 'random' }, delay: think(rng, 2200) };
     if (s.phase === 'answering') {
       const e = s.log.at(-1)!;

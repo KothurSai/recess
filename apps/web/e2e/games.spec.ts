@@ -25,7 +25,7 @@ test.afterEach(async () => {
 
 async function players(browser: Browser, n: number) {
   const pages: Page[] = [];
-  const names = ['Asha', 'Rohan', 'Meera'];
+  const names = ['Asha', 'Rohan', 'Meera', 'Kabir'];
   for (let i = 0; i < n; i++) {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     contexts.push(ctx);
@@ -117,7 +117,7 @@ test('would you rather: both vote and see the reveal', async ({ browser }) => {
   }
   await expect(ps[0]!.getByText('100%')).toBeVisible();
   // No clock ticking over the results.
-  await expect(ps[0]!.getByText('Next question coming up…')).toBeVisible();
+  await expect(ps[0]!.getByText(/^Next question in \d$/)).toBeVisible();
   await expect(ps[0]!.getByRole('timer')).toHaveCount(0);
   await shot(ps[0]!, 'would-you-rather');
   await noErrors(ps);
@@ -133,6 +133,40 @@ test('twenty questions: secret, question, answer', async ({ browser }) => {
   await answerer.getByRole('button', { name: 'Yes', exact: true }).click();
   await expect(asker.getByText('Yes', { exact: true })).toBeVisible();
   await shot(asker, 'twenty-questions');
+  // Out of ideas: a quick “are you sure”, then the answer and the countdown.
+  await expect(answerer.getByRole('button', { name: 'Give up' })).toHaveCount(0);
+  await asker.getByRole('button', { name: 'Give up' }).click();
+  await asker.getByRole('button', { name: 'Yes, give up' }).click();
+  await expect(asker.getByText('Everyone gave up!')).toBeVisible();
+  await expect(asker.getByText(/^It was /)).toBeVisible();
+  await expect(asker.getByText(/^Next round in \d$/)).toBeVisible();
+  await noErrors(ps);
+});
+
+test('twenty questions: three guessers vote on giving up', async ({ browser }) => {
+  const ps = await players(browser, 4);
+  await ps[0]!.goto('/games/twenty-questions');
+  await ps[0]!.getByRole('button', { name: 'Create a room' }).click();
+  await ps[0]!.waitForURL('**/r/*');
+  const code = ps[0]!.url().split('/r/')[1];
+  for (const p of ps.slice(1)) {
+    await p.goto(`/r/${code}`);
+    await p.getByRole('button', { name: 'I’m ready' }).click();
+  }
+  await ps[0]!.getByRole('button', { name: 'Start game' }).click();
+  const answerer = await whoever(ps, (x) => x.getByRole('button', { name: 'Pick one for me' }));
+  await answerer.getByRole('button', { name: 'Pick one for me' }).click();
+  const [a, b, c] = ps.filter((p) => p !== answerer) as [Page, Page, Page];
+  await a.getByRole('button', { name: 'Give up' }).click();
+  await a.getByRole('button', { name: 'Ask them' }).click();
+  await expect(answerer.getByText('1 of 3 agree')).toBeVisible();
+  await expect(answerer.getByRole('button', { name: 'Give up too' })).toHaveCount(0);
+  await b.getByRole('button', { name: 'Give up too' }).click();
+  await expect(c.getByText('2 of 3 agree')).toBeVisible();
+  await c.setViewportSize({ width: 390, height: 844 });
+  await shot(c, 'twenty-questions-vote');
+  await c.getByRole('button', { name: 'Give up too' }).click();
+  for (const p of ps) await expect(p.getByText('Everyone gave up!')).toBeVisible();
   await noErrors(ps);
 });
 

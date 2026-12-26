@@ -75,7 +75,7 @@ export interface DrawingState {
 const PICK_SECONDS = 15;
 const FILL_INK = 20;
 const LIKE_POINTS = 5;
-const REVEAL_MS = 5000;
+const REVEAL_MS = 4000;
 
 const norm = (s: string) => normalizeText(s).replace(/ /g, '');
 function editDistance(a: string, b: string): number {

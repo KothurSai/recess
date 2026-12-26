@@ -70,7 +70,7 @@ export interface CharadesState {
 }
 
 const READY_MS = 15000;
-const REVEAL_MS = 4500;
+const REVEAL_MS = 4000;
 
 export function guessMatches(guess: string, prompt: string): boolean {
   const strip = (s: string) => normalizeText(s).replace(/^(the|a|an) /, '').replace(/ /g, '');

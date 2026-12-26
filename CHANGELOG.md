@@ -2,6 +2,12 @@
 
 ## 0.8.1, not published yet
 
+### Added
+- 20 Questions: the people guessing can give up. With several of them it's a vote and everyone has to agree
+
+### Changed
+- Between rounds, a countdown says what's next (“Next question in 4”). Results stay up for 4 seconds, or 6 in Name Place Animal Thing
+
 ### Fixed
 - The word filter joined separate words, so harmless phrases like “who reads” were refused in names, Chinese Whispers, and custom Truth or Dare and drawing prompts. Each word is now checked on its own; words spelled out letter by letter are still caught
 

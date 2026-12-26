@@ -45,7 +45,7 @@ export interface WyrState {
   deadline: number | null;
 }
 
-const REVEAL_MS = 6000;
+const REVEAL_MS = 4000;
 
 export const wouldYouRather: GameModule<WyrState, WyrAction, WyrConfig> = {
   meta: {

@@ -30,6 +30,11 @@ export default function TwentyQBoard({ game: g, snap, me, isPlayer, act, pending
   }, [g.log.length]);
   const left = g.cfg.questions - g.used;
   const botAnswers = !!snap.players.find((p) => p.id === g.answerer)?.isBot;
+  const guessers = g.players.filter((p) => p !== g.answerer && !g.left.includes(p));
+  const playing = g.phase === 'asking' || g.phase === 'answering';
+  const iGuess = isPlayer && guessers.includes(me);
+  const [sure, setSure] = useState(false);
+  useEffect(() => setSure(false), [g.round, g.phase]);
   const asked = new Set(g.log.map((e) => e.text));
   // Broad questions first, then a few fresh ones each turn.
   const open = FACTS.filter((f) => !asked.has(f.q));
@@ -42,9 +47,9 @@ export default function TwentyQBoard({ game: g, snap, me, isPlayer, act, pending
         snap={snap}
         me={me}
         yourTurn={g.phase === 'secret' ? 'Think of something secret' : g.phase === 'answering' ? 'Answer the question' : 'Your question'}
-        waitingFor={g.phase === 'secret' ? `${nameOf(g.names, g.answerer)} is thinking of something…` : g.phase === 'reveal' ? (g.solvedBy ? `${nameOf(g.names, g.solvedBy)} got it!` : 'Nobody got it!') : undefined}
+        waitingFor={g.phase === 'secret' ? `${nameOf(g.names, g.answerer)} is thinking of something…` : g.phase === 'reveal' ? (g.solvedBy ? `${nameOf(g.names, g.solvedBy)} got it!` : g.gaveUp ? 'Everyone gave up!' : 'Nobody got it!') : undefined}
         total={g.cfg.turnSeconds}
-        upNext={g.phase === 'reveal' && (g.round + 1 < g.players.length ? 'Next round coming up…' : 'Final scores coming up…')}
+        upNext={g.phase === 'reveal' && (g.round + 1 < g.players.length ? 'Next round' : 'Final scores')}
       >
         {g.phase !== 'secret' && <span key={left} className={clsx('stamp rounded-full px-3 py-1 font-display font-bold', left <= 5 ? 'bg-bad/15 text-bad' : 'bg-paper-3')}>{left} questions left</span>}
       </TurnBanner>
@@ -95,6 +100,18 @@ export default function TwentyQBoard({ game: g, snap, me, isPlayer, act, pending
             ))}
           </ol>
           <aside className="space-y-3">
+            {playing && !!g.giveUp?.length && (
+              <div className="rise space-y-2 rounded-2xl border-2 border-[var(--edge)] bg-paper-3 p-4" role="status">
+                <p className="name font-semibold">{g.giveUp[0] === me ? 'You want to give up' : `${nameOf(g.names, g.giveUp[0]!)} wants to give up`}</p>
+                <p className="text-sm text-ink-2">{g.giveUp.length} of {guessers.length} agree. Everyone guessing has to.</p>
+                {iGuess && (
+                  <div className="flex flex-wrap gap-2">
+                    {!g.giveUp.includes(me) && <Button size="sm" variant="secondary" disabled={pending} onClick={() => void act({ type: 'give-up', agree: true })}>Give up too</Button>}
+                    <Button size="sm" disabled={pending} onClick={() => void act({ type: 'give-up', agree: false })}>Keep going</Button>
+                  </div>
+                )}
+              </div>
+            )}
             {iAnswer && g.secret && g.phase !== 'reveal' && g.phase !== 'done' && (
               <p className="rounded-xl bg-hi/40 p-3 dark:bg-hi/15 text-center">
                 Your secret: <b>{g.secret}</b>
@@ -148,6 +165,19 @@ export default function TwentyQBoard({ game: g, snap, me, isPlayer, act, pending
                   </div>
                 )}
               </form>
+            )}
+            {playing && iGuess && !g.giveUp?.length && g.keptGoingAt !== g.used && (
+              sure ? (
+                <div className="space-y-2 rounded-2xl border-2 border-rule p-4">
+                  <p className="font-semibold">{guessers.length > 1 ? 'Ask everyone to give up?' : 'Give up and see the answer?'}</p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="secondary" loading={pending} onClick={() => void act({ type: 'give-up', agree: true }).then(() => setSure(false))}>{guessers.length > 1 ? 'Ask them' : 'Yes, give up'}</Button>
+                    <Button size="sm" onClick={() => setSure(false)}>Keep going</Button>
+                  </div>
+                </div>
+              ) : (
+                <Button variant="ghost" size="sm" className="w-full" onClick={() => setSure(true)}>Give up</Button>
+              )
             )}
           </aside>
         </div>

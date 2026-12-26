@@ -4,6 +4,7 @@ import { snakeAndLadder, CLASSIC_JUMPS, randomJumps } from './snakeladder.js';
 import { memoryCards, type MemoryState } from './memory.js';
 import { hangman, type HangmanState } from './hangman.js';
 import { wouldYouRather } from './wouldyourather.js';
+import { BOT_BRAINS } from '../bots/index.js';
 import { twentyQuestions } from './twentyquestions.js';
 import { tambola, makeTicket, prizeMet } from './tambola.js';
 import { P, start } from './test-helpers.js';
@@ -195,6 +196,66 @@ describe('20 Questions', () => {
     }
     expect(state.phase).toBe('reveal');
     expect(state.scores[ans]).toBe(10);
+  });
+
+  it('gives up only when every guesser agrees', () => {
+    let { state, ctx } = start(twentyQuestions, P(4));
+    const ans = state.answerer;
+    const [a, b, c] = state.players.filter((p) => p !== ans) as [string, string, string];
+    const say = (p: string, agree: boolean) => { state = twentyQuestions.apply(state, p, { type: 'give-up', agree }, ctx); };
+    expect(() => say(a, true)).toThrow(/nothing to give up/);
+    state = twentyQuestions.apply(state, ans, { type: 'random' }, ctx);
+    expect(() => say(ans, true)).toThrow(/Only the people guessing/);
+    expect(() => say(a, false)).toThrow(/Nobody/);
+    say(a, true);
+    say(a, true); // twice is still once
+    say(b, true);
+    expect(state.giveUp).toEqual([a, b]);
+    expect(state.phase).toBe('asking');
+    // One “keep going” ends the vote, and it can't come straight back.
+    say(c, false);
+    expect(state.giveUp).toBeNull();
+    expect(() => say(a, true)).toThrow(/keep going/);
+    state = twentyQuestions.apply(state, state.players[state.turn]!, { type: 'ask', text: 'Is it alive?' }, ctx);
+    // The game goes on during a vote, and the secret stays secret.
+    say(a, true);
+    state = twentyQuestions.apply(state, ans, { type: 'answer', answer: 'no' }, ctx);
+    expect(state.giveUp).toEqual([a]);
+    expect((twentyQuestions.view(state, a) as { secret: string | null }).secret).toBeNull();
+    say(b, true);
+    say(c, true);
+    expect(state).toMatchObject({ phase: 'reveal', gaveUp: true, solvedBy: null, giveUp: null });
+    expect(state.scores[ans]).toBe(10);
+    expect(() => say(a, true)).toThrow(/nothing to give up/);
+    state = twentyQuestions.tick!(state, { ...ctx, now: state.deadline! });
+    expect(state).toMatchObject({ phase: 'secret', gaveUp: false });
+  });
+
+  it('bots go along with giving up, but never suggest it', () => {
+    let { state, ctx } = start(twentyQuestions, P(3));
+    state = twentyQuestions.apply(state, state.answerer, { type: 'random' }, ctx);
+    const [me, bot] = state.players.filter((p) => p !== state.answerer) as [string, string];
+    const brain = BOT_BRAINS['twenty-questions']!;
+    expect(brain.key(state, bot) ?? '').not.toMatch(/^quit/);
+    state = twentyQuestions.apply(state, me, { type: 'give-up', agree: true }, ctx);
+    expect(brain.key(state, state.answerer) ?? '').not.toMatch(/^quit/);
+    expect(brain.key(state, bot)).toMatch(/^quit/);
+    const { action } = brain.plan({ view: state, id: bot, skill: 0.5, rng: seededRng(1), mem: {} } as never);
+    expect(twentyQuestions.apply(state, bot, twentyQuestions.parseAction(action), ctx).phase).toBe('reveal');
+  });
+
+  it('a lone guesser gives up at once, and someone leaving can settle the vote', () => {
+    let { state, ctx } = start(twentyQuestions, P(2));
+    state = twentyQuestions.apply(state, state.answerer, { type: 'random' }, ctx);
+    const guesser = state.players.find((p) => p !== state.answerer)!;
+    expect(twentyQuestions.apply(state, guesser, { type: 'give-up', agree: true }, ctx).phase).toBe('reveal');
+    ({ state, ctx } = start(twentyQuestions, P(3)));
+    state = twentyQuestions.apply(state, state.answerer, { type: 'random' }, ctx);
+    const [a, b] = state.players.filter((p) => p !== state.answerer) as [string, string];
+    state = twentyQuestions.apply(state, a, { type: 'give-up', agree: true }, ctx);
+    expect(twentyQuestions.removePlayer!(state, b, ctx).phase).toBe('reveal');
+    // The one who suggested it leaves: no vote any more.
+    expect(twentyQuestions.removePlayer!(state, a, ctx)).toMatchObject({ phase: 'asking', giveUp: null });
   });
 });
 

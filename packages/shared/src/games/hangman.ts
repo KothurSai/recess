@@ -58,7 +58,7 @@ export interface HangmanState {
 }
 
 const SETTING_SECONDS = 40;
-const REVEAL_MS = 4500;
+const REVEAL_MS = 4000;
 
 export const hangman: GameModule<HangmanState, HangmanAction, HangmanConfig> = {
   meta: {

@@ -56,7 +56,7 @@ export default function CharadesBoard({ game: g, snap, me, isPlayer, act, pendin
           {g.phase === 'acting' && (isActor ? <span className="hl">Act it out — no words!</span> : canGuess ? <span className="hl">Guess what {name(t.actor)} is acting</span> : `${name(t.actor)} is acting for ${TEAM_LABEL[actorTeam as 0 | 1] ?? 'everyone'}`)}
           {g.phase === 'reveal' && (t.solvedBy ? `${name(t.solvedBy)} got it!` : 'Time’s up!')}
         </p>
-        {g.phase === 'reveal' ? <UpNext>{g.turnIndex + 1 < g.queue.length ? 'Next turn coming up…' : 'Final scores coming up…'}</UpNext> : <Countdown deadline={snap.deadline} total={g.phase === 'acting' ? g.cfg.turnSeconds : undefined} />}
+        {g.phase === 'reveal' ? <UpNext deadline={snap.deadline}>{g.turnIndex + 1 < g.queue.length ? 'Next turn' : 'Final scores'}</UpNext> : <Countdown deadline={snap.deadline} total={g.phase === 'acting' ? g.cfg.turnSeconds : undefined} />}
       </div>
 
       {/* Prompt card */}

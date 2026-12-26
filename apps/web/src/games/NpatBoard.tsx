@@ -26,7 +26,7 @@ export default function NpatBoard({ game: g, snap, me, isPlayer, act, pending }:
             <p className="text-ink-2">{g.phase === 'answering' ? 'Fill every box with this letter' : g.phase === 'review' ? 'Check everyone’s answers' : 'Round scores'}</p>
           </div>
         </div>
-        {g.phase !== 'answering' && g.phase !== 'review' ? <UpNext>{g.round + 1 < g.cfg.rounds ? 'Next letter coming up…' : 'Final scores coming up…'}</UpNext> : <Countdown deadline={snap.deadline} total={g.phase === 'answering' ? g.cfg.roundSeconds : g.phase === 'review' ? g.cfg.reviewSeconds : undefined} />}
+        {g.phase !== 'answering' && g.phase !== 'review' ? <UpNext deadline={snap.deadline}>{g.round + 1 < g.cfg.rounds ? 'Next letter' : 'Final scores'}</UpNext> : <Countdown deadline={snap.deadline} total={g.phase === 'answering' ? g.cfg.roundSeconds : g.phase === 'review' ? g.cfg.reviewSeconds : undefined} />}
       </div>
       {g.stopCalledBy && g.phase === 'answering' && (
         <p className="stamp rounded-xl bg-bad/10 px-4 py-2 text-center font-display text-lg font-bold text-bad" role="alert">

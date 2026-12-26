@@ -13,7 +13,7 @@ import { rankOutcome } from './turns.js';
 
 export type Mark = 'g' | 'y' | 'x';
 const MAX_GUESSES = 6;
-const REVEAL_MS = 6000;
+const REVEAL_MS = 4000;
 
 const config = z.object({
   rounds: z.number().int().min(1).max(7).default(3),
