@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.1, not published yet
+## 0.8.1, 26 December 2026
 
 ### Added
 - 20 Questions: the people guessing can give up. With several of them it's a vote and everyone has to agree
